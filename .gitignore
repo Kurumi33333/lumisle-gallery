@@ -34,3 +34,8 @@ blender_output/
 
 # Exclude unused >100MB model to prevent GitHub 100MB push rejection
 public/models/magic_book_closed.glb
+
+# Local experiment snapshots and retired candidate assets
+docs/temp_demo/
+docs/temp_fixed/
+public/models/book_candidates/
