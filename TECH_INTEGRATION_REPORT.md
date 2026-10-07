@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> **Historical Phase 1.5 snapshot.** This report records the integration gate at the time it was written. The current runtime source of truth is `src/App.jsx -> src/components/SceneStage.jsx -> src/components/Book/GrayboxBook.jsx`. Performance figures below are historical measurements/estimates, not a standing guarantee for every device or later commit.
+
 # Phase 1.5 — Blender ↔ R3F Minimum Integration Gate Technical Report
 
 **Project:** Lumisle Gallery  
