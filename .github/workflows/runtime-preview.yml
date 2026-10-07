@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - preview/runtime-screenshot
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
