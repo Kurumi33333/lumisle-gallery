@@ -1,0 +1,111 @@
+name: Runtime Preview Screenshots
+
+on:
+  push:
+    branches:
+      - preview/runtime-screenshot
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start Vite
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4173 > vite.log 2>&1 &
+          echo $! > vite.pid
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:4173 >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat vite.log
+          exit 1
+
+      - name: Capture runtime states
+        run: |
+          node --input-type=module <<'EOF'
+          import { chromium } from 'playwright'
+          import fs from 'node:fs'
+
+          fs.mkdirSync('runtime-preview', { recursive: true })
+
+          const browser = await chromium.launch({
+            headless: true,
+            args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist']
+          })
+
+          const page = await browser.newPage({
+            viewport: { width: 1920, height: 1080 },
+            deviceScaleFactor: 1
+          })
+
+          page.on('console', msg => console.log('[browser]', msg.type(), msg.text()))
+          page.on('pageerror', err => console.log('[pageerror]', err.message))
+
+          await page.goto('http://127.0.0.1:4173', { waitUntil: 'networkidle' })
+          await page.waitForTimeout(6000)
+
+          await page.screenshot({
+            path: 'runtime-preview/00-default-after-6s.jpg',
+            type: 'jpeg',
+            quality: 82,
+            fullPage: true
+          })
+
+          await page.evaluate(() => window.__TEST_STAGE__?.skipIntro?.())
+          await page.waitForTimeout(1200)
+
+          await page.screenshot({
+            path: 'runtime-preview/01-stable-open.jpg',
+            type: 'jpeg',
+            quality: 82,
+            fullPage: true
+          })
+
+          await page.evaluate(() => window.__TEST_STAGE__?.setFlipProgress?.(0.5, 1))
+          await page.waitForTimeout(500)
+
+          await page.screenshot({
+            path: 'runtime-preview/02-flip-50.jpg',
+            type: 'jpeg',
+            quality: 82,
+            fullPage: true
+          })
+
+          await page.evaluate(() => window.__TEST_STAGE__?.setFlipProgress?.(0.75, 1))
+          await page.waitForTimeout(500)
+
+          await page.screenshot({
+            path: 'runtime-preview/03-flip-75.jpg',
+            type: 'jpeg',
+            quality: 82,
+            fullPage: true
+          })
+
+          await browser.close()
+          EOF
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-preview
+          path: runtime-preview/
+          retention-days: 3
