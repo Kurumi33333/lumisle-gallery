@@ -1,38 +1,58 @@
-# Lumisle Gallery — R3F Hero Demo v0.2
+# Lumisle Gallery
 
-## Windows 最省事的运行方式
+Interactive 3D photo-album prototype built with React, React Three Fiber, Three.js and GSAP.
 
-**不要双击 `index.html`。** 这是 Vite + React Three Fiber 项目，浏览器通过 `file://` 打开会因为 ES Module / CORS 被拦截。
+## Current runtime
 
-直接双击：
+The active application path is:
 
-`START_DEMO.bat`
+```
+src/main.jsx
+  -> src/App.jsx
+     -> src/components/SceneStage.jsx
+        -> src/components/Book/GrayboxBook.jsx
+           -> src/components/Book/SkinnedDynamicPage.jsx
+```
 
-第一次运行会自动执行 `npm install`，随后启动本地开发服务器并打开：
+Page state and gestures live in `src/hooks/useBookInteraction.js`. Album content and texture handoff rules live in `src/data/albumData.js`.
 
-`http://127.0.0.1:5173`
+The old `Scene.jsx / ModelBookCover / BookPages / TurningPage` prototype chain has been retired and is not part of the current app.
 
-以后再次运行会直接启动。
+## Features
 
-## 手动方式
+- Real R3F / Three.js scene
+- Physical bidirectional page turning
+- Skinned dynamic page with bone deformation
+- Drag-to-peel, fling completion, click navigation and queued turns
+- Static -> dynamic -> static texture handoff
+- PBR desk / props / lighting
+- Responsive calibrated camera
+- Intro animation and scene studio controls
 
-在项目目录打开终端：
+## Run locally
+
+Requires Node.js 20+.
 
 ```bash
 npm install
 npm run dev
 ```
 
-然后访问终端显示的 localhost 地址。
+Open the Vite URL shown in the terminal. On Windows, `START_DEMO.bat` is also available.
 
-## 当前 Demo
+## Build
 
-- 真 R3F / Three.js 3D 场景
-- 分段几何动态翻页
-- 深棕浮雕皮革书壳
-- 厚页块 / 书脊筋条
-- 暖色主光 + 冷轮廓光
-- Contact Shadows / DOF / Vignette / Noise
-- 鼠标轻微视差
+```bash
+npm run build
+npm run preview
+```
 
-当前阶段用于 Hero 视觉验收，不代表最终产品架构。
+## Album data status
+
+`TOTAL_PAGES` is currently 48, but only pages 1-8 have unique authored album entries and textures. Pages 9-48 intentionally cycle the eight master pages while the interaction engine is being validated.
+
+See `docs/ARCHITECTURE.md` for the code ownership boundaries and cleanup rules.
+
+## Historical notes
+
+`TECH_INTEGRATION_REPORT.md` is a Phase 1.5 technical snapshot. It documents an earlier integration gate and should not be treated as a live benchmark for the current build.
