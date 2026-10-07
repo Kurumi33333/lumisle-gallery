@@ -1,0 +1,662 @@
+import React, { useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import { useTexture, useGLTF } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
+import { SkinnedDynamicPage } from './SkinnedDynamicPage'
+import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
+
+const COVER_W = 0.246   // 246mm width per board
+const COVER_L = 0.322   // 322mm length
+const COVER_THICK = 0.008 // 8mm thick luxury leather board
+const BLOCK_W = 0.208   // 208mm archival page width
+const BLOCK_L = 0.286   // 286mm archival page length
+const TOTAL_BLOCK_THICK = 0.024 // 24mm combined page block thickness
+
+// Shallow V-shape wing tilt: 0.11 rad (~6.3 degrees) per wing -> 167.4° regal obtuse angle
+const WING_TILT = 0.11
+
+/**
+ * MagicGrimoireAlbum (GrayboxBook):
+ * High-definition interactive photo album encased in the user's baroque luxury magical grimoire.
+ * Features:
+ *  - 100% authentic physical front-cover opening (0° closed on table -> 167° open winged album)
+ *  - Continuous 4-page cascading riffle turn ("页面一直翻、一直翻、一直翻")
+ *  - Zero light-burst explosions or model swaps
+ *  - Authentic 3D Baroque Gold Corner Protectors on both inside and outside faces
+ *  - Authentic 3D Central Gold Astrolabe Medallions on both outside covers
+ *  - Authentic PBR Italian leather and gilded deckle paper edges
+ *  - 167.4° regal obtuse winged posture with physical cotton paper simulation
+ */
+export function GrayboxBook({
+  flipProgress = 0, // 0 to 1
+  isFlipping = false,
+  isDragging = false,
+  flipDirection = 1, // 1 = forward (1->2), -1 = backward
+  cornerTease = 0,   // 0 to 1 hover corner lift factor
+  currentPage = 1,   // Base page index
+  onFlip,            // Interactive page click handler
+  rightBlockProps,
+  leftBlockProps,
+  introAnimation,
+}) {
+  // Preload all 8 high-resolution archival album textures, gilded deckle edge, and PBR leather
+  const [
+    album01,
+    album02,
+    album03,
+    album04,
+    album05,
+    album06,
+    album07,
+    album08,
+    gildedDeckleEdge,
+    leatherDiff,
+    leatherNor,
+    leatherRough,
+  ] = useTexture([
+    '/textures/album/page_01.jpg',
+    '/textures/album/page_02.jpg',
+    '/textures/album/page_03.jpg',
+    '/textures/album/page_04.jpg',
+    '/textures/album/page_05.jpg',
+    '/textures/album/page_06.jpg',
+    '/textures/album/page_07.jpg',
+    '/textures/album/page_08.jpg',
+    '/textures/album/gilded_deckle_edge.jpg',
+    '/textures/pbr_leather/leather_diff_2k.jpg',
+    '/textures/pbr_leather/leather_nor_gl_2k.jpg',
+    '/textures/pbr_leather/leather_rough_2k.jpg',
+  ])
+
+  // Load authentic 3D Baroque Gold Sculptures directly from user's grimoire
+  const frontCoverGltf = useGLTF('/models/grimoire_clean_front.glb')
+  const backCoverGltf = useGLTF('/models/grimoire_clean_back.glb')
+  const spineGltf = useGLTF('/models/grimoire_clean_spine.glb')
+
+  const albumTextures = useMemo(
+    () => [album01, album02, album03, album04, album05, album06, album07, album08],
+    [album01, album02, album03, album04, album05, album06, album07, album08]
+  )
+
+  // Setup color space & filtering for all textures
+  useMemo(() => {
+    for (const t of [...albumTextures, gildedDeckleEdge, leatherDiff]) {
+      t.colorSpace = THREE.SRGBColorSpace
+      t.generateMipmaps = true
+      t.minFilter = THREE.LinearMipmapLinearFilter
+      t.magFilter = THREE.LinearFilter
+      t.anisotropy = 16
+    }
+    for (const t of [leatherNor, leatherRough]) {
+      t.generateMipmaps = true
+      t.anisotropy = 16
+    }
+    gildedDeckleEdge.wrapS = THREE.RepeatWrapping
+    gildedDeckleEdge.wrapT = THREE.ClampToEdgeWrapping
+    gildedDeckleEdge.repeat.set(2.0, 1.0)
+
+    leatherDiff.wrapS = leatherDiff.wrapT = THREE.RepeatWrapping
+    leatherDiff.repeat.set(3.5, 3.5)
+    leatherNor.wrapS = leatherNor.wrapT = THREE.RepeatWrapping
+    leatherNor.repeat.set(3.5, 3.5)
+    leatherRough.wrapS = leatherRough.wrapT = THREE.RepeatWrapping
+    leatherRough.repeat.set(3.5, 3.5)
+  }, [albumTextures, gildedDeckleEdge, leatherDiff, leatherNor, leatherRough])
+
+  // Prepare cloned authentic 3D sculpts for front cover, back cover, and spine
+  const { frontCoverMesh, backCoverMesh, spineMesh } = useMemo(() => {
+    const tunePart = (scene) => {
+      const clone = scene.clone(true)
+      clone.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true
+          child.receiveShadow = true
+          if (child.material) {
+            child.material = child.material.clone()
+            child.material.roughness = THREE.MathUtils.clamp(child.material.roughness ?? 0.45, 0.25, 0.70)
+            child.material.metalness = THREE.MathUtils.clamp(child.material.metalness ?? 0.40, 0.15, 0.95)
+            child.material.envMapIntensity = 1.35
+          }
+        }
+      })
+      return clone
+    }
+
+    return {
+      frontCoverMesh: tunePart(frontCoverGltf.scene),
+      backCoverMesh: tunePart(backCoverGltf.scene),
+      spineMesh: tunePart(spineGltf.scene),
+    }
+  }, [frontCoverGltf.scene, backCoverGltf.scene, spineGltf.scene])
+
+  // Map path string from albumData to loaded texture
+  const resolveTexture = useMemo(() => {
+    return (path) => {
+      const match = path?.match(/page_0?(\d+)\.jpg/)
+      if (match) {
+        const idx = (parseInt(match[1], 10) - 1) % albumTextures.length
+        return albumTextures[idx]
+      }
+      return albumTextures[0]
+    }
+  }, [albumTextures])
+
+  // Resolve active spread textures dynamically
+  const {
+    currentLeftTex,
+    currentRightTex,
+    turnFrontTex,
+    turnBackTex,
+    targetLeftTex,
+    targetRightTex,
+  } = useMemo(() => {
+    return getSpreadTextures(currentPage, flipDirection)
+  }, [currentPage, flipDirection])
+
+  // Dynamic stack thickness calculation in 60fps
+  const minThick = 0.003
+  const usableThick = TOTAL_BLOCK_THICK - 2 * minThick
+
+  const baseRatio = Math.max(0, Math.min(1.0, (currentPage - 1) / (TOTAL_PAGES - 1)))
+  const targetPage = flipDirection > 0
+    ? Math.min(TOTAL_PAGES, currentPage + 2)
+    : Math.max(1, currentPage - 2)
+  const targetRatio = Math.max(0, Math.min(1.0, (targetPage - 1) / (TOTAL_PAGES - 1)))
+
+  const activeRatio = useMemo(() => {
+    if (!isFlipping && !isDragging && flipProgress < 0.0001) {
+      return baseRatio
+    }
+    const p = THREE.MathUtils.clamp(flipProgress, 0, 1)
+    return baseRatio + (targetRatio - baseRatio) * p
+  }, [currentPage, flipDirection, flipProgress, isFlipping, isDragging, baseRatio, targetRatio])
+
+  const leftBlockThick = minThick + usableThick * activeRatio
+  const rightBlockThick = minThick + usableThick * (1.0 - activeRatio)
+
+  const startLeftThick = minThick + usableThick * baseRatio
+  const startRightThick = minThick + usableThick * (1.0 - baseRatio)
+  const finalLeftThick = minThick + usableThick * (flipDirection > 0 ? targetRatio : baseRatio)
+  const finalRightThick = minThick + usableThick * (1.0 - (flipDirection < 0 ? targetRatio : baseRatio))
+
+  const dynamicLeftHeight = COVER_THICK + (flipDirection > 0 ? finalLeftThick : startLeftThick)
+  const dynamicRightHeight = COVER_THICK + (flipDirection > 0 ? startRightThick : finalRightThick)
+
+  // Antique dark grimoire leather material
+  const coverMaterial = useMemo(() => {
+    return new THREE.MeshStandardMaterial({
+      map: leatherDiff,
+      normalMap: leatherNor,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: leatherRough,
+      color: '#261309', // Deep royal antique grimoire leather
+      roughness: 0.38,
+      metalness: 0.08,
+      envMapIntensity: 1.3,
+    })
+  }, [leatherDiff, leatherNor, leatherRough])
+
+  // Ornate Gold filigree tooling material
+  const goldToolingMaterial = useMemo(() => {
+    return new THREE.MeshStandardMaterial({
+      color: '#d4af37',
+      metalness: 0.92,
+      roughness: 0.25,
+      envMapIntensity: 1.7,
+    })
+  }, [])
+
+  // Archival gilded deckle paper edge material
+  const paperDeckleMaterial = useMemo(() => {
+    return new THREE.MeshStandardMaterial({
+      map: gildedDeckleEdge,
+      roughness: 0.84,
+      metalness: 0.04,
+      envMapIntensity: 0.95,
+    })
+  }, [gildedDeckleEdge])
+
+  // Left and Right top page surface materials with ZERO-POP texture mapping
+  const leftSurfaceTex = useMemo(() => {
+    if (isFlipping || isDragging) {
+      return flipDirection < 0 ? resolveTexture(targetLeftTex) : resolveTexture(currentLeftTex)
+    }
+    return resolveTexture(currentLeftTex)
+  }, [isFlipping, isDragging, flipDirection, targetLeftTex, currentLeftTex, resolveTexture])
+
+  const rightSurfaceTex = useMemo(() => {
+    if (isFlipping || isDragging) {
+      return flipDirection > 0 ? resolveTexture(targetRightTex) : resolveTexture(currentRightTex)
+    }
+    return resolveTexture(currentRightTex)
+  }, [isFlipping, isDragging, flipDirection, targetRightTex, currentRightTex, resolveTexture])
+
+  const leftTopMat = useMemo(() => {
+    return new THREE.MeshStandardMaterial({
+      map: leftSurfaceTex,
+      roughness: 0.88,
+      metalness: 0.0,
+    })
+  }, [leftSurfaceTex])
+
+  const rightTopMat = useMemo(() => {
+    return new THREE.MeshStandardMaterial({
+      map: rightSurfaceTex,
+      roughness: 0.88,
+      metalness: 0.0,
+    })
+  }, [rightSurfaceTex])
+
+  // Multi-materials for page blocks: sides are gilded deckle edge, top is active album page
+  const leftBlockMaterials = useMemo(() => {
+    return [
+      paperDeckleMaterial, // +X (gutter side)
+      paperDeckleMaterial, // -X (outer side)
+      leftTopMat,          // +Y (top page surface)
+      paperDeckleMaterial, // -Y (bottom against cover)
+      paperDeckleMaterial, // +Z (front edge)
+      paperDeckleMaterial, // -Z (back edge)
+    ]
+  }, [paperDeckleMaterial, leftTopMat])
+
+  const rightBlockMaterials = useMemo(() => {
+    return [
+      paperDeckleMaterial, // +X (outer side)
+      paperDeckleMaterial, // -X (gutter side)
+      rightTopMat,         // +Y (top page surface)
+      paperDeckleMaterial, // -Y (bottom against cover)
+      paperDeckleMaterial, // +Z (front edge)
+      paperDeckleMaterial, // -Z (back edge)
+    ]
+  }, [paperDeckleMaterial, rightTopMat])
+
+  const dynamicPageVisible =
+    isFlipping ||
+    isDragging ||
+    (flipProgress > 0.001 && flipProgress < 0.999) ||
+    cornerTease > 0.001
+
+  const dynamicFrontTex = useMemo(() => resolveTexture(turnFrontTex), [turnFrontTex, resolveTexture])
+  const dynamicBackTex = useMemo(() => resolveTexture(turnBackTex), [turnBackTex, resolveTexture])
+
+  // Scale factor to map user's 0.928m grimoire sculpt to 0.330m luxury album length
+  const GRIMOIRE_SCALE = 0.3556
+
+  // Refs for 60fps GPU animation of cover opening and cascading page flips
+  const leftWingRef = useRef()
+  const leftBlockMeshRef = useRef()
+  const rightBlockMeshRef = useRef()
+
+  const slot1ProgRef = useRef(0)
+  const slot2ProgRef = useRef(0)
+  const slot3ProgRef = useRef(0)
+  const slot4ProgRef = useRef(0)
+
+  const slot1GroupRef = useRef()
+  const slot2GroupRef = useRef()
+  const slot3GroupRef = useRef()
+  const slot4GroupRef = useRef()
+  const closedSpineRef = useRef()
+  const openGutterRef = useRef()
+  const leftLinerRef = useRef()
+  const rightWingRef = useRef()
+  const rightLinerRef = useRef()
+
+  // Real-time animation loop for cover swing and continuous page cascade
+  useFrame(() => {
+    const isIntro = introAnimation?.introState === 'playing'
+
+    let c = 1.0
+    let f = 4.0
+    if (isIntro) {
+      c = introAnimation.coverOpenRef?.current?.val ?? 1.0
+      f = introAnimation.flipCascadeRef?.current?.val ?? 4.0
+    }
+
+    // 1. Cover Opening Kinematics (0° closed on right -> 167° open on left)
+    const cClamped = THREE.MathUtils.clamp(c, 0, 1)
+    const cEase = cClamped < 0.5 ? 4 * cClamped * cClamped * cClamped : 1 - Math.pow(-2 * cClamped + 2, 3) / 2
+    const leftAngle = THREE.MathUtils.lerp(-Math.PI, -WING_TILT, cEase)
+    const rightAngle = THREE.MathUtils.lerp(0, WING_TILT, cEase)
+    const leftY = THREE.MathUtils.lerp(COVER_THICK / 2 + TOTAL_BLOCK_THICK, COVER_THICK / 2, cEase) + 0.006 * Math.sin(cEase * Math.PI)
+
+    if (leftWingRef.current) {
+      leftWingRef.current.rotation.z = leftAngle
+      leftWingRef.current.position.y = leftY
+    }
+    if (rightWingRef.current) {
+      rightWingRef.current.rotation.z = rightAngle
+    }
+
+    if (closedSpineRef.current) {
+      closedSpineRef.current.visible = cEase < 0.15
+    }
+    if (openGutterRef.current) {
+      openGutterRef.current.visible = cEase >= 0.15
+    }
+    if (leftLinerRef.current) {
+      leftLinerRef.current.visible = cEase >= 0.5
+    }
+    if (rightLinerRef.current) {
+      rightLinerRef.current.visible = cEase >= 0.15
+    }
+
+    // 2. Cascading Continuous Page Flips (f: 0.0 to 4.0)
+    // Slot 1: f in [0.0, 1.0] (Chianti -> Epilogue)
+    const p1 = THREE.MathUtils.clamp(f / 0.85, 0, 1)
+    slot1ProgRef.current = p1
+    if (slot1GroupRef.current) {
+      slot1GroupRef.current.visible = isIntro && f >= 0.05 && f <= 0.95 && cEase >= 0.2
+    }
+
+    // Slot 2: f in [0.75, 1.85] (Historic Architecture -> Quiet Streets)
+    const p2 = THREE.MathUtils.clamp((f - 0.75) / 0.85, 0, 1)
+    slot2ProgRef.current = p2
+    if (slot2GroupRef.current) {
+      slot2GroupRef.current.visible = isIntro && f >= 0.75 && f <= 1.75
+    }
+
+    // Slot 3: f in [1.55, 2.65] (Together Always Tuscany -> Cobblestones)
+    const p3 = THREE.MathUtils.clamp((f - 1.55) / 0.85, 0, 1)
+    slot3ProgRef.current = p3
+    if (slot3GroupRef.current) {
+      slot3GroupRef.current.visible = isIntro && f >= 1.55 && f <= 2.55
+    }
+
+    // Slot 4: f in [2.35, 3.30] (settles smoothly on Spread 1: Page 1 Left, Page 2 Right)
+    const p4 = THREE.MathUtils.clamp((f - 2.35) / 0.95, 0, 1)
+    slot4ProgRef.current = p4
+    if (slot4GroupRef.current) {
+      slot4GroupRef.current.visible = isIntro && f >= 2.35
+    }
+
+    // 3. Dynamic Stack Heights & Reveal Textures during Intro
+    if (isIntro) {
+      if (leftBlockMeshRef.current) {
+        // Left stack appears once first page lands
+        leftBlockMeshRef.current.visible = f >= 0.75
+        leftBlockMeshRef.current.scale.y = leftBlockThick
+        leftBlockMeshRef.current.position.y = COVER_THICK / 2 + leftBlockThick / 2
+      }
+
+      if (rightBlockMeshRef.current) {
+        rightBlockMeshRef.current.visible = cEase >= 0.15
+        rightBlockMeshRef.current.scale.y = rightBlockThick
+        rightBlockMeshRef.current.position.y = COVER_THICK / 2 + rightBlockThick / 2
+      }
+
+      // Synchronize top surface textures during cascade so reveal matches lifting page
+      if (f < 0.85) {
+        if (rightTopMat.map !== album08) { rightTopMat.map = album08; rightTopMat.needsUpdate = true }
+      } else if (f < 1.65) {
+        if (leftTopMat.map !== album07) { leftTopMat.map = album07; leftTopMat.needsUpdate = true }
+        if (rightTopMat.map !== album06) { rightTopMat.map = album06; rightTopMat.needsUpdate = true }
+      } else if (f < 2.45) {
+        if (leftTopMat.map !== album05) { leftTopMat.map = album05; leftTopMat.needsUpdate = true }
+        if (rightTopMat.map !== album04) { rightTopMat.map = album04; rightTopMat.needsUpdate = true }
+      } else if (f < 3.25) {
+        if (leftTopMat.map !== album03) { leftTopMat.map = album03; leftTopMat.needsUpdate = true }
+        if (rightTopMat.map !== album02) { rightTopMat.map = album02; rightTopMat.needsUpdate = true }
+      } else {
+        if (leftTopMat.map !== album01) { leftTopMat.map = album01; leftTopMat.needsUpdate = true }
+        if (rightTopMat.map !== album02) { rightTopMat.map = album02; rightTopMat.needsUpdate = true }
+      }
+    } else {
+      if (leftBlockMeshRef.current) {
+        leftBlockMeshRef.current.visible = true
+        leftBlockMeshRef.current.scale.y = leftBlockThick
+        leftBlockMeshRef.current.position.y = COVER_THICK / 2 + leftBlockThick / 2
+      }
+      if (rightBlockMeshRef.current) {
+        rightBlockMeshRef.current.visible = true
+        rightBlockMeshRef.current.scale.y = rightBlockThick
+        rightBlockMeshRef.current.position.y = COVER_THICK / 2 + rightBlockThick / 2
+      }
+      if (leftTopMat.map !== leftSurfaceTex) {
+        leftTopMat.map = leftSurfaceTex
+        leftTopMat.needsUpdate = true
+      }
+      if (rightTopMat.map !== rightSurfaceTex) {
+        rightTopMat.map = rightSurfaceTex
+        rightTopMat.needsUpdate = true
+      }
+    }
+  })
+
+  return (
+    <group name="HeroMagicGrimoireAlbum" position={[0, 0, 0]} rotation={[0, -0.044, 0]}>
+      {/* =================================================================== */}
+      {/* 1. CENTRAL SPINE BINDING BASE */}
+      {/* =================================================================== */}
+      {/* A. When closed (cEase < 0.15): Authentic 3D Grimoire Spine on the left edge */}
+      <group ref={closedSpineRef} name="ClosedSpine" position={[0, COVER_THICK / 2, 0]}>
+        <group scale={[GRIMOIRE_SCALE, GRIMOIRE_SCALE, GRIMOIRE_SCALE]}>
+          <primitive object={spineMesh} />
+        </group>
+      </group>
+
+      {/* B. When open (cEase >= 0.15): Seamless Antique Leather Gutter Hinge Plate */}
+      <group ref={openGutterRef} name="OpenGutter" position={[0, COVER_THICK / 2, 0]}>
+        <mesh material={coverMaterial} castShadow receiveShadow>
+          <boxGeometry args={[0.026, COVER_THICK, COVER_L + 0.006]} />
+        </mesh>
+        <mesh
+          position={[0, 0.002, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          material={coverMaterial}
+          castShadow
+          receiveShadow
+        >
+          <cylinderGeometry args={[0.004, 0.004, COVER_L + 0.006, 16]} />
+        </mesh>
+      </group>
+
+      {/* =================================================================== */}
+      {/* 2. LEFT WING (Front Cover board swinging from 0° closed to 167° open) */}
+      {/* =================================================================== */}
+      <group
+        ref={leftWingRef}
+        name="LeftWing"
+        position={[-0.010, COVER_THICK / 2, 0]}
+        rotation={[0, 0, -WING_TILT]}
+      >
+        {/* Authentic Front Cover Sculpt from User's Grimoire */}
+        <group
+          name="FrontCoverSculpt"
+          position={[0, 0, 0]}
+          rotation={[0, 0, Math.PI]}
+          scale={[GRIMOIRE_SCALE, GRIMOIRE_SCALE, GRIMOIRE_SCALE]}
+        >
+          <primitive object={frontCoverMesh} />
+        </group>
+
+        {/* Clean Italian Leather Inside Liner Pad for Page Block */}
+        <mesh
+          ref={leftLinerRef}
+          position={[-BLOCK_W / 2 - 0.003, 0.001, 0]}
+          material={coverMaterial}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[BLOCK_W + 0.012, 0.002, BLOCK_L + 0.012]} />
+        </mesh>
+
+        {/* Left Page Block (Verso Stack) */}
+        <group
+          name="LeftPageBlock"
+          position={[-BLOCK_W / 2 - 0.003, 0, 0]}
+          {...(leftBlockProps || {
+            onClick: (e) => {
+              e.stopPropagation()
+              if (onFlip) onFlip(-1)
+            },
+            onPointerOver: () => {
+              document.body.style.cursor = 'pointer'
+            },
+            onPointerOut: () => {
+              document.body.style.cursor = 'default'
+            },
+          })}
+        >
+          <mesh
+            ref={leftBlockMeshRef}
+            position={[0, COVER_THICK / 2 + leftBlockThick / 2, 0]}
+            scale={[1, leftBlockThick, 1]}
+            material={leftBlockMaterials}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[BLOCK_W, 1, BLOCK_L]} />
+          </mesh>
+        </group>
+      </group>
+
+      {/* =================================================================== */}
+      {/* 3. RIGHT WING (Back Cover & Stack, tilted at +WING_TILT) */}
+      {/* =================================================================== */}
+      <group
+        ref={rightWingRef}
+        name="RightWing"
+        position={[0.010, COVER_THICK / 2, 0]}
+        rotation={[0, 0, WING_TILT]}
+      >
+        {/* Authentic Back Cover Sculpt from User's Grimoire */}
+        <group
+          name="BackCoverSculpt"
+          position={[0, 0, 0]}
+          scale={[GRIMOIRE_SCALE, GRIMOIRE_SCALE, GRIMOIRE_SCALE]}
+        >
+          <primitive object={backCoverMesh} />
+        </group>
+
+        {/* Clean Italian Leather Inside Liner Pad for Page Block */}
+        <mesh
+          ref={rightLinerRef}
+          position={[BLOCK_W / 2 + 0.003, 0.001, 0]}
+          material={coverMaterial}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[BLOCK_W + 0.012, 0.002, BLOCK_L + 0.012]} />
+        </mesh>
+
+        {/* Right Page Block (Recto Stack) */}
+        <group
+          name="RightPageBlock"
+          position={[BLOCK_W / 2 + 0.003, 0, 0]}
+          {...(rightBlockProps || {
+            onClick: (e) => {
+              e.stopPropagation()
+              if (onFlip) onFlip(1)
+            },
+            onPointerOver: () => {
+              document.body.style.cursor = 'pointer'
+            },
+            onPointerOut: () => {
+              document.body.style.cursor = 'default'
+            },
+          })}
+        >
+          <mesh
+            ref={rightBlockMeshRef}
+            position={[0, COVER_THICK / 2 + rightBlockThick / 2, 0]}
+            scale={[1, rightBlockThick, 1]}
+            material={rightBlockMaterials}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[BLOCK_W, 1, BLOCK_L]} />
+          </mesh>
+        </group>
+      </group>
+
+      {/* =================================================================== */}
+      {/* 4. INTRO CASCADE: CONTINUOUS FLIPPING PAGES ("一直翻，一直翻，一直翻") */}
+      {/* =================================================================== */}
+      {/* Slot 1: Chianti -> Epilogue */}
+      <group ref={slot1GroupRef} visible={false}>
+        <SkinnedDynamicPage
+          progressRef={slot1ProgRef}
+          direction={1}
+          frontTexture={album08}
+          backTexture={album07}
+          wingTilt={WING_TILT}
+          leftHeight={dynamicLeftHeight}
+          rightHeight={dynamicRightHeight}
+        />
+      </group>
+
+      {/* Slot 2: Historic Architecture -> Quiet Streets */}
+      <group ref={slot2GroupRef} visible={false}>
+        <SkinnedDynamicPage
+          progressRef={slot2ProgRef}
+          direction={1}
+          frontTexture={album08}
+          backTexture={album05}
+          wingTilt={WING_TILT}
+          leftHeight={dynamicLeftHeight}
+          rightHeight={dynamicRightHeight}
+        />
+      </group>
+
+      {/* Slot 3: Romantic Couple -> Tuscan Alleyway */}
+      <group ref={slot3GroupRef} visible={false}>
+        <SkinnedDynamicPage
+          progressRef={slot3ProgRef}
+          direction={1}
+          frontTexture={album06}
+          backTexture={album03}
+          wingTilt={WING_TILT}
+          leftHeight={dynamicLeftHeight}
+          rightHeight={dynamicRightHeight}
+        />
+      </group>
+
+      {/* Slot 4: Settles on Spread 1 (Page 1 Left, Page 2 Right) */}
+      <group ref={slot4GroupRef} visible={false}>
+        <SkinnedDynamicPage
+          progressRef={slot4ProgRef}
+          direction={1}
+          frontTexture={album04}
+          backTexture={album01}
+          wingTilt={WING_TILT}
+          leftHeight={dynamicLeftHeight}
+          rightHeight={dynamicRightHeight}
+        />
+      </group>
+
+      {/* =================================================================== */}
+      {/* 5. INTERACTIVE POST-INTRO FLIPPING PAGE */}
+      {/* =================================================================== */}
+      <SkinnedDynamicPage
+        progress={flipProgress}
+        direction={flipDirection}
+        wingTilt={WING_TILT}
+        frontTexture={dynamicFrontTex}
+        backTexture={dynamicBackTex}
+        visible={dynamicPageVisible && introAnimation?.introState !== 'playing'}
+        leftHeight={dynamicLeftHeight}
+        rightHeight={dynamicRightHeight}
+        cornerTease={cornerTease}
+        castShadow
+        receiveShadow
+      />
+    </group>
+  )
+}
+
+useGLTF.preload('/models/grimoire_clean_front.glb')
+useGLTF.preload('/models/grimoire_clean_back.glb')
+useGLTF.preload('/models/grimoire_clean_spine.glb')
+useTexture.preload('/textures/album/page_01.jpg')
+useTexture.preload('/textures/album/page_02.jpg')
+useTexture.preload('/textures/album/page_03.jpg')
+useTexture.preload('/textures/album/page_04.jpg')
+useTexture.preload('/textures/album/page_05.jpg')
+useTexture.preload('/textures/album/page_06.jpg')
+useTexture.preload('/textures/album/page_07.jpg')
+useTexture.preload('/textures/album/page_08.jpg')
+useTexture.preload('/textures/album/gilded_deckle_edge.jpg')
+useTexture.preload('/textures/pbr_leather/leather_diff_2k.jpg')
+useTexture.preload('/textures/pbr_leather/leather_nor_gl_2k.jpg')
+useTexture.preload('/textures/pbr_leather/leather_rough_2k.jpg')

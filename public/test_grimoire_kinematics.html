@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Grimoire Kinematics & Cover Opening Test</title>
+  <style>
+    body { margin: 0; background: #1a1612; overflow: hidden; }
+    #canvas { width: 100vw; height: 100vh; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const canvas = document.getElementById('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(1920, 1080);
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.35;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1920 / 1080, 0.1, 100);
+
+const amb = new THREE.AmbientLight(0xffecd4, 1.4);
+scene.add(amb);
+
+const keyLight = new THREE.DirectionalLight(0xfffaea, 3.8);
+keyLight.position.set(2.5, 4.5, 3.5);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.width = 2048;
+keyLight.shadow.mapSize.height = 2048;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight(0xbad4ff, 1.4);
+fillLight.position.set(-2.5, 3.0, -2.5);
+scene.add(fillLight);
+
+const deskGeo = new THREE.PlaneGeometry(3, 3);
+const deskMat = new THREE.MeshStandardMaterial({ color: 0x221810, roughness: 0.7 });
+const desk = new THREE.Mesh(deskGeo, deskMat);
+desk.rotation.x = -Math.PI / 2;
+desk.position.y = -0.01;
+desk.receiveShadow = true;
+scene.add(desk);
+
+const loader = new GLTFLoader();
+const bookRig = new THREE.Group();
+scene.add(bookRig);
+
+// Raw model length is 0.928m. Scale to ~0.33m length:
+const SCALE = 0.3556;
+
+// Hinge groups
+// In real grimoire:
+// Spine width is ~0.08m in raw model -> 0.08 * 0.3556 ≈ 0.028m.
+// Hinge for left cover (front) is at x = -0.012.
+// Hinge for right cover (back) is at x = +0.012.
+const frontCoverHinge = new THREE.Group();
+const backCoverHinge = new THREE.Group();
+const spineHinge = new THREE.Group();
+
+bookRig.add(frontCoverHinge);
+bookRig.add(backCoverHinge);
+bookRig.add(spineHinge);
+
+frontCoverHinge.position.set(-0.012, 0.014, 0);
+backCoverHinge.position.set(0.012, 0.014, 0);
+spineHinge.position.set(0, 0.014, 0);
+
+let frontScene, backScene, spineScene;
+
+Promise.all([
+  new Promise(res => loader.load('/models/grimoire_part_front.glb', gltf => { frontScene = gltf.scene; res(); })),
+  new Promise(res => loader.load('/models/grimoire_part_back.glb', gltf => { backScene = gltf.scene; res(); })),
+  new Promise(res => loader.load('/models/grimoire_part_spine.glb', gltf => { spineScene = gltf.scene; res(); }))
+]).then(() => {
+  [frontScene, backScene, spineScene].forEach(part => {
+    part.traverse(child => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+  });
+
+  // Let's understand raw model orientation:
+  // In raw frontScene:
+  // Hinge is at X = 0.
+  // Book length is along Z (-0.464 to +0.464).
+  // Extends from X = 0 to +0.672.
+  // Outer face is at +Y. Inner face is at -Y.
+  // When book is CLOSED on desk:
+  // Front cover lies on TOP of the book, extending to +X (to the right of the spine).
+  // Outer face points UP (+Y).
+  // This matches RAW orientation directly with NO rotation!
+  // At closed state: frontCoverHinge.rotation.z = 0!
+  // When front cover OPENS:
+  // It swings from +X towards -X around the hinge (rotates around +Z axis).
+  // When it swings open 180 degrees (Math.PI):
+  // It extends to -X, outer face points DOWN (-Y) onto the desk!
+  // Exactly like a real book cover!
+  
+  const frontMeshGroup = new THREE.Group();
+  frontMeshGroup.scale.set(SCALE, SCALE, SCALE);
+  // RAW frontScene is closed facing up at Z=0!
+  frontMeshGroup.add(frontScene);
+  frontCoverHinge.add(frontMeshGroup);
+
+  // In raw backScene:
+  // Hinge is at X = 0.
+  // Extends to +X.
+  // Outer face is at -Y. Inner face is at +Y.
+  // When book is on desk:
+  // Back cover lies on desk, extending to +X.
+  // Outer face points DOWN (-Y) onto desk.
+  // Inner face points UP (+Y).
+  // This ALSO matches RAW orientation directly with NO rotation!
+  // At open state: backCoverHinge tilted by WING_TILT (0.11 rad)
+  const backMeshGroup = new THREE.Group();
+  backMeshGroup.scale.set(SCALE, SCALE, SCALE);
+  backMeshGroup.add(backScene);
+  backCoverHinge.add(backMeshGroup);
+
+  // Spine:
+  const spineMeshGroup = new THREE.Group();
+  spineMeshGroup.scale.set(SCALE, SCALE, SCALE);
+  spineMeshGroup.add(spineScene);
+  spineHinge.add(spineMeshGroup);
+
+  // Page blocks inside:
+  // Right page block (sits on top of back cover)
+  const BLOCK_W = 0.208;
+  const BLOCK_L = 0.286;
+  const BLOCK_H = 0.022;
+
+  const pageMat = new THREE.MeshStandardMaterial({ color: 0xf5eedb, roughness: 0.85 });
+  const blockGeo = new THREE.BoxGeometry(BLOCK_W, BLOCK_H, BLOCK_L);
+
+  const rightBlock = new THREE.Mesh(blockGeo, pageMat);
+  rightBlock.position.set(BLOCK_W / 2 + 0.012, BLOCK_H / 2 + 0.006, 0);
+  rightBlock.castShadow = true;
+  rightBlock.receiveShadow = true;
+  backCoverHinge.add(rightBlock);
+
+  // Left page block (empty when closed; fills up as pages turn)
+  const leftBlock = new THREE.Mesh(blockGeo, pageMat);
+  leftBlock.position.set(BLOCK_W / 2 + 0.012, -(BLOCK_H / 2 + 0.006), 0);
+  leftBlock.castShadow = true;
+  leftBlock.receiveShadow = true;
+  leftBlock.visible = false;
+  frontCoverHinge.add(leftBlock);
+
+  window.__PARTS__ = {
+    frontCoverHinge,
+    backCoverHinge,
+    spineHinge,
+    leftBlock,
+    rightBlock
+  };
+
+  window.__ALL_READY__ = true;
+});
+
+window.setCoverOpenAngle = (angleRad) => {
+  // angleRad = 0 -> CLOSED (front cover on top facing up)
+  // angleRad = Math.PI - 0.11 (~2.98 rad) -> FULLY OPEN WINGED ALBUM (167.4 deg spread)
+  window.__PARTS__.frontCoverHinge.rotation.z = angleRad;
+  if (angleRad > 1.2) {
+    // When cover is open, left block is visible
+    window.__PARTS__.leftBlock.visible = true;
+    window.__PARTS__.backCoverHinge.rotation.z = 0.11;
+  } else {
+    window.__PARTS__.leftBlock.visible = false;
+    window.__PARTS__.backCoverHinge.rotation.z = 0.0;
+  }
+};
+
+window.setView = (camPos, camLook) => {
+  camera.position.set(...camPos);
+  camera.lookAt(...camLook);
+  renderer.render(scene, camera);
+};
+
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

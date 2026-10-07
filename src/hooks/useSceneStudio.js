@@ -1,0 +1,410 @@
+import { useState, useCallback, useRef, useEffect } from 'react'
+
+export const INITIAL_STUDIO_CONFIG = {
+  // Currently active selected target for 3D Gizmo and pose adjustments:
+  // 'book' | 'camera' | 'bookStack' | 'penLetter' | 'candle' | 'plant' | 'keyLight'
+  selectedTarget: 'book',
+
+  // 3D Objects in the scene (mm, deg, scale)
+  objects: {
+    // 1. Master Grimoire (Locked per user calibrated parameters)
+    book: {
+      name: '📖 主魔法书',
+      posX: 12.3,
+      posY: 133.6,
+      posZ: 183.1,
+      rotX: 50.9,
+      rotY: 2.8,
+      rotZ: -0.8,
+      scale: 0.59,
+      breathingEnabled: true,
+      breathAmp: 6.0,
+      breathSpeed: 3.9,
+    },
+    // 2. Vintage Rangefinder Camera
+    camera: {
+      name: '📷 复古相机',
+      posX: 250.5,
+      posY: -0.7,
+      posZ: -319.5,
+      rotX: 10.3,
+      rotY: -26.8,
+      rotZ: 5.6,
+      scale: 1.0,
+    },
+    // 3. Encyclopedia Book Stack (Grounded antique leather volumes)
+    bookStack: {
+      name: '📚 百科书堆',
+      posX: -195.0,
+      posY: 25.0, // Grounded firmly on desk surface
+      posZ: 190.0,
+      rotX: 0.0,
+      rotY: -42.0,
+      rotZ: 0.0,
+      scale: 1.0,
+    },
+    // 4. Parchment Manuscript & Fountain Pen
+    penLetter: {
+      name: '✒️ 钢笔信纸',
+      posX: 221.4,
+      posY: 4.5,
+      posZ: 141.2,
+      rotX: 0.0,
+      rotY: 55.7,
+      rotZ: 0.0,
+      scale: 1.0,
+    },
+    // 5. Brass Candleholder with Candle
+    candle: {
+      name: '🕯️ 黄铜烛台',
+      posX: 267.9,
+      posY: -0.4,
+      posZ: -53.5,
+      rotX: 0.0,
+      rotY: 0.0,
+      rotZ: 0.0,
+      scale: 1.0,
+    },
+    // 6. Potted Olive Plant (background greenery)
+    plant: {
+      name: '🌿 橄榄盆栽',
+      posX: -119.6,
+      posY: -112.6,
+      posZ: 89.6,
+      rotX: 0.0,
+      rotY: 0.0,
+      rotZ: 0.0,
+      scale: 1.0,
+    },
+    // 7. Key Sun Light Position (Upper-left window diagonal beam matching reference)
+    keyLight: {
+      name: '☀️ 暖阳主光',
+      posX: -1400.0,
+      posY: 1750.0,
+      posZ: 950.0,
+      rotX: 0.0,
+      rotY: 0.0,
+      rotZ: 0.0,
+      scale: 1.0,
+    },
+  },
+
+  // Studio Lighting & Atmosphere (Calibrated strictly against reference image)
+  lighting: {
+    exposure: 1.18,          // ACESFilmic filmic exposure
+    ambientIntensity: 0.62,  // Soft warm ambient fill with rich photographic contrast (no washed-out flat shadows)
+    skyColor: '#fff1de',     // Warm golden room ambient light
+    groundColor: '#6c4728',  // Honey walnut desk bounce light
+    keyLightIntensity: 3.5,  // Dramatic golden sunbeam pouring from upper-left window
+    keyLightColor: '#fff0db',// Warm 3200K golden sunlight
+    fillLightIntensity: 0.60,// Soft warm fill from right
+    fillLightColor: '#ffe9d2',
+    fillLightPos: [1.8, 1.2, 0.5],
+    rimLightIntensity: 0.75, // Golden edge backlight
+    rimLightColor: '#fff2e0',
+    rimLightPos: [-0.3, 1.5, -1.2],
+    deskColor: '#ffffff',    // Neutral tint letting calibrated golden oak wood shine naturally without reddish cast
+    deskRoughness: 0.38,     // Oiled satin finish (subtle creamy specular sheen matching reference table)
+    shadowOpacity: 0.55,     // Deep grounding contact shadows
+    shadowBlur: 1.8,
+  },
+
+  // Viewport Settings
+  viewport: {
+    cameraZoom: 1.0,
+    gizmoMode: 'none',   // 'none' | 'translate' | 'rotate' | 'scale'
+    gizmoSpace: 'local', // 'local' | 'world'
+    orbitEnabled: false,
+  },
+}
+
+// Artistic Lighting Presets
+export const LIGHTING_PRESETS = {
+  referenceMatch: {
+    name: '✨ 参考图基准 · 暖金书阁 (Master Reference)',
+    desc: '完美还原参考图：暖金斜阳斜照，油润金橡木桌，古董皮革典籍与深邃光影层级',
+    lighting: {
+      exposure: 1.18,
+      ambientIntensity: 0.62,
+      skyColor: '#fff1de',
+      groundColor: '#6c4728',
+      keyLightIntensity: 3.5,
+      keyLightColor: '#fff0db',
+      fillLightIntensity: 0.60,
+      fillLightColor: '#ffe9d2',
+      fillLightPos: [1.8, 1.2, 0.5],
+      rimLightIntensity: 0.75,
+      rimLightColor: '#fff2e0',
+      rimLightPos: [-0.3, 1.5, -1.2],
+      deskColor: '#ffffff',
+      deskRoughness: 0.38,
+      shadowOpacity: 0.55,
+      shadowBlur: 1.8,
+    },
+  },
+  goldenHour: {
+    name: '🌅 暖金黄昏',
+    desc: '午后斜阳照耀，深栗胡桃木桌泛出温润金光',
+    lighting: {
+      exposure: 1.18,
+      ambientIntensity: 0.95,
+      skyColor: '#fff1db',
+      groundColor: '#8c5832',
+      keyLightIntensity: 3.4,
+      keyLightColor: '#ffe2ba',
+      fillLightIntensity: 0.85,
+      fillLightColor: '#ffd9b8',
+      rimLightIntensity: 0.90,
+      rimLightColor: '#ffe8cc',
+      deskColor: '#7a4a28',
+      deskRoughness: 0.46,
+      shadowOpacity: 0.46,
+      shadowBlur: 2.0,
+    },
+  },
+  candlelight: {
+    name: '🕯️ 烛光夜读',
+    desc: '静谧深夜，暖黄烛火摇曳，深邃温馨暗调',
+    lighting: {
+      exposure: 1.05,
+      ambientIntensity: 0.65,
+      skyColor: '#ffe0b2',
+      groundColor: '#5c3317',
+      keyLightIntensity: 2.2,
+      keyLightColor: '#ffb366',
+      fillLightIntensity: 0.50,
+      fillLightColor: '#ffaa55',
+      rimLightIntensity: 0.75,
+      rimLightColor: '#ffd194',
+      deskColor: '#502812',
+      deskRoughness: 0.42,
+      shadowOpacity: 0.58,
+      shadowBlur: 1.8,
+    },
+  },
+  morningStudio: {
+    name: '🌤️ 晨曦清透',
+    desc: '5500K 晨曦漫射天光，清澈明朗，暗部细节丰沛',
+    lighting: {
+      exposure: 1.25,
+      ambientIntensity: 1.20,
+      skyColor: '#fff8f0',
+      groundColor: '#96653e',
+      keyLightIntensity: 3.8,
+      keyLightColor: '#fff5ea',
+      fillLightIntensity: 1.10,
+      fillLightColor: '#ffeede',
+      rimLightIntensity: 1.00,
+      rimLightColor: '#ffffff',
+      deskColor: '#845330',
+      deskRoughness: 0.48,
+      shadowOpacity: 0.40,
+      shadowBlur: 2.2,
+    },
+  },
+  mysticMoonlight: {
+    name: '🌙 幽蓝月华',
+    desc: '银蓝月色斜照古籍，典雅神秘冷暖交织',
+    lighting: {
+      exposure: 1.12,
+      ambientIntensity: 0.80,
+      skyColor: '#d6e4ff',
+      groundColor: '#4d3b30',
+      keyLightIntensity: 2.8,
+      keyLightColor: '#cce0ff',
+      fillLightIntensity: 0.70,
+      fillLightColor: '#ffdfba',
+      rimLightIntensity: 1.10,
+      rimLightColor: '#e0ecff',
+      deskColor: '#563826',
+      deskRoughness: 0.44,
+      shadowOpacity: 0.50,
+      shadowBlur: 2.0,
+    },
+  },
+}
+
+export function useSceneStudio(initialOverrides = {}) {
+  const [studioState, setStudioState] = useState(() => ({
+    ...INITIAL_STUDIO_CONFIG,
+    ...initialOverrides,
+  }))
+
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState('objects') // 'objects' | 'lighting' | 'presets'
+  const [isGizmoDragging, setIsGizmoDragging] = useState(false)
+  const [copiedNotification, setCopiedNotification] = useState(false)
+
+  const studioRef = useRef(studioState)
+  studioRef.current = studioState
+
+  // Update a specific object's transform
+  const updateObjectTransform = useCallback((targetKey, patch) => {
+    setStudioState((prev) => {
+      const currentObj = prev.objects[targetKey] || {}
+      const updatedObj = { ...currentObj, ...patch }
+      const next = {
+        ...prev,
+        objects: {
+          ...prev.objects,
+          [targetKey]: updatedObj,
+        },
+      }
+      studioRef.current = next
+      return next
+    })
+  }, [])
+
+  // Update lighting settings
+  const updateLighting = useCallback((patch) => {
+    setStudioState((prev) => {
+      const next = {
+        ...prev,
+        lighting: {
+          ...prev.lighting,
+          ...patch,
+        },
+      }
+      studioRef.current = next
+      return next
+    })
+  }, [])
+
+  // Update viewport settings
+  const updateViewport = useCallback((patch) => {
+    setStudioState((prev) => {
+      const next = {
+        ...prev,
+        viewport: {
+          ...prev.viewport,
+          ...patch,
+        },
+      }
+      studioRef.current = next
+      return next
+    })
+  }, [])
+
+  // Set active target for Gizmo manipulation
+  const setSelectedTarget = useCallback((targetKey) => {
+    setStudioState((prev) => {
+      if (prev.selectedTarget === targetKey) return prev
+      const next = { ...prev, selectedTarget: targetKey }
+      studioRef.current = next
+      return next
+    })
+  }, [])
+
+  // Apply lighting preset
+  const applyPreset = useCallback((presetKey) => {
+    const preset = LIGHTING_PRESETS[presetKey]
+    if (!preset) return
+    setStudioState((prev) => {
+      const next = {
+        ...prev,
+        lighting: {
+          ...prev.lighting,
+          ...preset.lighting,
+        },
+      }
+      studioRef.current = next
+      return next
+    })
+  }, [])
+
+  // Reset selected object to default
+  const resetSelectedObject = useCallback(() => {
+    const currentTarget = studioRef.current.selectedTarget
+    const defaultObj = INITIAL_STUDIO_CONFIG.objects[currentTarget]
+    if (defaultObj) {
+      updateObjectTransform(currentTarget, defaultObj)
+    }
+  }, [updateObjectTransform])
+
+  // Reset entire scene to default
+  const resetAllToDefaults = useCallback(() => {
+    setStudioState(INITIAL_STUDIO_CONFIG)
+    studioRef.current = INITIAL_STUDIO_CONFIG
+  }, [])
+
+  // Copy full configuration as clean code snippet
+  const copyConfigSnippet = useCallback(() => {
+    const { objects, lighting, viewport } = studioRef.current
+
+    const cleanConfig = {
+      objects,
+      lighting,
+      cameraZoom: viewport.cameraZoom,
+    }
+
+    const snippet = JSON.stringify(cleanConfig, null, 2)
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(snippet)
+      setCopiedNotification(true)
+      setTimeout(() => setCopiedNotification(false), 2000)
+    }
+    return snippet
+  }, [])
+
+  // Global hotkeys:
+  // W: Translate mode, E: Rotate mode, R: Scale mode, Q: Close Gizmo
+  // H: Toggle Panel
+  // 1-6: Quick target selection
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
+
+      const key = e.key.toLowerCase()
+      if (key === 'w') {
+        updateViewport({ gizmoMode: 'translate' })
+      } else if (key === 'e') {
+        updateViewport({ gizmoMode: 'rotate' })
+      } else if (key === 'r') {
+        updateViewport({ gizmoMode: 'scale' })
+      } else if (key === 'q') {
+        updateViewport({ gizmoMode: 'none' })
+      } else if (key === 'h') {
+        setPanelOpen((v) => !v)
+      } else if (key === '1') {
+        setSelectedTarget('book')
+      } else if (key === '2') {
+        setSelectedTarget('camera')
+      } else if (key === '3') {
+        setSelectedTarget('bookStack')
+      } else if (key === '4') {
+        setSelectedTarget('penLetter')
+      } else if (key === '5') {
+        setSelectedTarget('candle')
+      } else if (key === '6') {
+        setSelectedTarget('keyLight')
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [updateViewport, setSelectedTarget])
+
+  return {
+    studioState,
+    studioRef,
+    selectedTarget: studioState.selectedTarget,
+    objects: studioState.objects,
+    lighting: studioState.lighting,
+    viewport: studioState.viewport,
+    updateObjectTransform,
+    updateLighting,
+    updateViewport,
+    setSelectedTarget,
+    applyPreset,
+    resetSelectedObject,
+    resetAllToDefaults,
+    copyConfigSnippet,
+    panelOpen,
+    setPanelOpen,
+    activeTab,
+    setActiveTab,
+    isGizmoDragging,
+    setIsGizmoDragging,
+    copiedNotification,
+  }
+}

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Open Grimoire Back View Test</title>
+  <style>body { margin: 0; background: #1a1614; overflow: hidden; }</style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+renderer.setSize(1920, 1080);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1920 / 1080, 0.1, 100);
+
+// Warm atmospheric lighting
+scene.add(new THREE.AmbientLight(0xffeedd, 1.2));
+const d1 = new THREE.DirectionalLight(0xfffaea, 3.2);
+d1.position.set(3, 5, 4);
+d1.castShadow = true;
+scene.add(d1);
+const d2 = new THREE.DirectionalLight(0xbad4ff, 1.5);
+d2.position.set(-3, 3, -3);
+scene.add(d2);
+
+const loader = new GLTFLoader();
+const textureLoader = new THREE.TextureLoader();
+
+const COVER_W = 0.246;
+const COVER_L = 0.322;
+const COVER_THICK = 0.008;
+const WING_TILT = 0.11; // 167.4 deg
+
+// Textures
+const leatherDiff = textureLoader.load('/textures/pbr_leather/leather_diff_2k.jpg');
+const leatherNor = textureLoader.load('/textures/pbr_leather/leather_nor_gl_2k.jpg');
+const leatherRough = textureLoader.load('/textures/pbr_leather/leather_rough_2k.jpg');
+
+for (const t of [leatherDiff, leatherNor, leatherRough]) {
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3.5, 3.5);
+}
+leatherDiff.colorSpace = THREE.SRGBColorSpace;
+
+const coverMat = new THREE.MeshStandardMaterial({
+  map: leatherDiff,
+  normalMap: leatherNor,
+  normalScale: new THREE.Vector2(1.2, 1.2),
+  roughnessMap: leatherRough,
+  color: '#261309',
+  roughness: 0.38,
+  metalness: 0.08,
+});
+
+const goldMat = new THREE.MeshStandardMaterial({
+  color: '#d4af37',
+  metalness: 0.92,
+  roughness: 0.25,
+});
+
+const bookRoot = new THREE.Group();
+scene.add(bookRoot);
+
+// Spine in center
+const spine = new THREE.Group();
+const spineBox = new THREE.Mesh(new THREE.BoxGeometry(0.024, COVER_THICK, COVER_L + 0.006), coverMat);
+const spineCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, COVER_L + 0.006, 16), coverMat);
+spineCyl.rotation.x = Math.PI / 2;
+spineCyl.position.y = -0.002;
+spine.add(spineBox);
+spine.add(spineCyl);
+bookRoot.add(spine);
+
+Promise.all([
+  new Promise(res => loader.load('/models/grimoire_corner_bracket.glb', res)),
+  new Promise(res => loader.load('/models/grimoire_astrolabe.glb', res))
+]).then(([cornerGltf, astrolabeGltf]) => {
+  const bracketModel = cornerGltf.scene;
+  const astrolabeModel = astrolabeGltf.scene;
+
+  const BRACKET_S = 0.24;
+  const ASTRO_S = 0.38;
+
+  function buildWing(isLeft) {
+    const wing = new THREE.Group();
+    const sign = isLeft ? -1 : 1;
+    wing.position.set(sign * 0.010, COVER_THICK / 2, 0);
+    wing.rotation.z = sign * -WING_TILT;
+
+    const board = new THREE.Group();
+    board.position.set(sign * COVER_W / 2, 0, 0);
+    wing.add(board);
+
+    // Board mesh
+    const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(COVER_W, COVER_THICK, COVER_L), coverMat);
+    boardMesh.castShadow = true;
+    boardMesh.receiveShadow = true;
+    board.add(boardMesh);
+
+    // OUTSIDE FACE (-Y face, visible from the back)
+    const outFace = new THREE.Group();
+    outFace.position.set(0, -COVER_THICK / 2, 0);
+    board.add(outFace);
+
+    // 1. Outside gold frame pinstripes
+    const frame = new THREE.Group();
+    frame.position.y = -0.0004;
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(COVER_W - 0.028, 0.0006, 0.002), goldMat);
+    topBar.position.z = -COVER_L / 2 + 0.014;
+    const btmBar = new THREE.Mesh(new THREE.BoxGeometry(COVER_W - 0.028, 0.0006, 0.002), goldMat);
+    btmBar.position.z = COVER_L / 2 - 0.014;
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.0006, COVER_L - 0.028), goldMat);
+    leftBar.position.x = -COVER_W / 2 + 0.014;
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.0006, COVER_L - 0.028), goldMat);
+    rightBar.position.x = COVER_W / 2 - 0.014;
+    frame.add(topBar, btmBar, leftBar, rightBar);
+    outFace.add(frame);
+
+    // 2. 4 Baroque Gold Corner Protectors on outside face
+    const c1 = bracketModel.clone(true);
+    c1.position.set(-COVER_W / 2, 0, -COVER_L / 2);
+    c1.scale.set(-BRACKET_S, -BRACKET_S, -BRACKET_S);
+
+    const c2 = bracketModel.clone(true);
+    c2.position.set(-COVER_W / 2, 0, COVER_L / 2);
+    c2.scale.set(-BRACKET_S, -BRACKET_S, BRACKET_S);
+
+    const c3 = bracketModel.clone(true);
+    c3.position.set(COVER_W / 2, 0, -COVER_L / 2);
+    c3.scale.set(BRACKET_S, -BRACKET_S, -BRACKET_S);
+
+    const c4 = bracketModel.clone(true);
+    c4.position.set(COVER_W / 2, 0, COVER_L / 2);
+    c4.scale.set(BRACKET_S, -BRACKET_S, BRACKET_S);
+
+    outFace.add(c1, c2, c3, c4);
+
+    // 3. Central Authentic Astrolabe Medallion Relief
+    const astro = astrolabeModel.clone(true);
+    // Orient astrolabe so it lies flush on -Y face facing outward (-Y)
+    // Astrolabe raw model is in X-Z plane with normal along +Y
+    astro.rotation.x = Math.PI; // flip to face -Y
+    astro.position.set(0, -0.001, 0);
+    astro.scale.set(ASTRO_S, ASTRO_S, ASTRO_S);
+    outFace.add(astro);
+
+    return wing;
+  }
+
+  bookRoot.add(buildWing(true));  // Left Wing
+  bookRoot.add(buildWing(false)); // Right Wing
+
+  window.__READY__ = true;
+});
+
+window.setCam = (pos, look) => {
+  camera.position.set(...pos);
+  camera.lookAt(...look);
+  renderer.render(scene, camera);
+};
+</script>
+</body>
+</html>

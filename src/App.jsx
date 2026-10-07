@@ -1,0 +1,272 @@
+import React, { Suspense, useState, useRef, useEffect, useCallback } from 'react'
+import * as THREE from 'three'
+import { Canvas } from '@react-three/fiber'
+import gsap from 'gsap'
+import { SceneStage } from './components/SceneStage'
+import { useBookInteraction } from './hooks/useBookInteraction'
+import { useSceneStudio } from './hooks/useSceneStudio'
+import { useIntroAnimation } from './hooks/useIntroAnimation'
+import { SceneStudioPanel } from './components/Controls/SceneStudioPanel'
+
+// Limit GSAP ticker animation updates to strictly 60 FPS
+gsap.ticker.fps(60)
+
+export default function App() {
+  const intro = useIntroAnimation()
+
+  const {
+    page,
+    setPage,
+    flipProgress,
+    setFlipProgress,
+    setFlipProgressWithDir,
+    isFlipping,
+    isDragging,
+    flipDirection,
+    cornerTease,
+    triggerFlip,
+    flipNext,
+    flipPrev,
+    canFlipNext,
+    canFlipPrev,
+    rightBlockProps,
+    leftBlockProps,
+    getState,
+    setCornerTease,
+  } = useBookInteraction({
+    initialPage: 1,
+    minPage: 1,
+    maxPage: 47,
+    step: 2,
+    flipDuration: 650,
+  })
+
+  // Full-Scene Studio & Studio Lighting System
+  const studio = useSceneStudio()
+
+  const [metrics, setMetrics] = useState({
+    fps: 60,
+    drawCalls: 0,
+    triangles: 0,
+    textures: 0,
+    geometries: 0,
+  })
+
+  const fpsFramesRef = useRef(0)
+  const fpsTimeRef = useRef(performance.now())
+
+  // Keyboard navigation: Left Arrow (prev), Right Arrow (next)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Don't trigger page turns if user is typing in an input field
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
+
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        triggerFlip(1)
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        triggerFlip(-1)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [triggerFlip])
+
+  // Interactive mouse wheel zoom on 3D canvas (skips panel scrolling)
+  useEffect(() => {
+    const handleWheel = (e) => {
+      // If hovering or scrolling inside the HUD control panel, let panel scroll naturally
+      if (e.target && e.target.closest && e.target.closest('.book-transform-panel')) return
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
+
+      e.preventDefault()
+      const delta = -e.deltaY * 0.0008
+      const currentZoom = studio.viewport.cameraZoom || 1.0
+      const nextZoom = Number(Math.min(2.4, Math.max(0.6, currentZoom + delta)).toFixed(2))
+      studio.updateViewport({ cameraZoom: nextZoom })
+    }
+
+    window.addEventListener('wheel', handleWheel, { passive: false })
+    return () => window.removeEventListener('wheel', handleWheel)
+  }, [studio])
+
+  // Track FPS
+  const onMetricsUpdate = useCallback((data) => {
+    fpsFramesRef.current++
+    const now = performance.now()
+    if (now - fpsTimeRef.current >= 1000) {
+      const calculatedFps = Math.round(
+        (fpsFramesRef.current * 1000) / (now - fpsTimeRef.current)
+      )
+      setMetrics((m) => ({
+        ...m,
+        ...data,
+        fps: calculatedFps,
+      }))
+      fpsFramesRef.current = 0
+      fpsTimeRef.current = now
+    }
+  }, [])
+
+  // Expose test & studio controls to window for automated testing and interaction
+  useEffect(() => {
+    window.__TEST_STAGE__ = {
+      setFlipProgress: (val, dir = 1) => {
+        setFlipProgressWithDir(val, dir)
+      },
+      flipNext: () => triggerFlip(1),
+      flipPrev: () => triggerFlip(-1),
+      getMetrics: () => ({ ...metrics, ...getState() }),
+      setPage: (p) => setPage(p),
+      getState,
+      triggerFlip,
+      setCornerTease,
+      // Full Studio APIs
+      studio,
+      getStudioState: () => studio.studioState,
+      setSelectedTarget: studio.setSelectedTarget,
+      updateObjectTransform: studio.updateObjectTransform,
+      updateLighting: studio.updateLighting,
+      updateViewport: studio.updateViewport,
+      applyPreset: studio.applyPreset,
+      copyConfigSnippet: studio.copyConfigSnippet,
+      // Backward-compatible book transform helpers
+      getTransform: () => ({
+        ...studio.objects.book,
+        ...studio.lighting,
+        ...studio.viewport,
+      }),
+      updateTransform: (patch) => {
+        studio.updateObjectTransform('book', patch)
+      },
+      resetToDefaults: studio.resetAllToDefaults,
+      // Cinematic Intro Animation API
+      intro,
+      playIntro: intro.playIntro,
+      skipIntro: intro.skipIntro,
+      getIntroState: () => intro.introState,
+    }
+  }, [
+    metrics,
+    getState,
+    triggerFlip,
+    setFlipProgressWithDir,
+    setPage,
+    setCornerTease,
+    studio,
+    intro,
+  ])
+
+  return (
+    <div
+      className="app"
+      onClick={() => {
+        if (intro.introState === 'playing') {
+          intro.skipIntro()
+        }
+      }}
+    >
+      <Canvas
+        dpr={[1, 2]}
+        shadows
+        camera={{ position: [0.000, 0.540, 0.880], fov: 19.805 }}
+        gl={{
+          antialias: true,
+          powerPreference: 'high-performance',
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.18,
+        }}
+        onCreated={({ scene }) => {
+          window.__SCENE__ = scene
+        }}
+      >
+        <Suspense fallback={null}>
+          <SceneStage
+            flipProgress={flipProgress}
+            isFlipping={isFlipping}
+            isDragging={isDragging}
+            flipDirection={flipDirection}
+            cornerTease={cornerTease}
+            currentPage={page}
+            onFlip={triggerFlip}
+            rightBlockProps={rightBlockProps}
+            leftBlockProps={leftBlockProps}
+            onMetricsUpdate={onMetricsUpdate}
+            studio={studio}
+            introAnimation={intro}
+          />
+        </Suspense>
+      </Canvas>
+
+      {/* Floating HUD Panel for Multi-Object 3D Gizmos & Studio Lighting */}
+      <SceneStudioPanel
+        studioState={studio.studioState}
+        updateObjectTransform={studio.updateObjectTransform}
+        updateLighting={studio.updateLighting}
+        updateViewport={studio.updateViewport}
+        setSelectedTarget={studio.setSelectedTarget}
+        applyPreset={studio.applyPreset}
+        resetSelectedObject={studio.resetSelectedObject}
+        resetAllToDefaults={studio.resetAllToDefaults}
+        copyConfigSnippet={studio.copyConfigSnippet}
+        panelOpen={studio.panelOpen}
+        setPanelOpen={studio.setPanelOpen}
+        activeTab={studio.activeTab}
+        setActiveTab={studio.setActiveTab}
+        copiedNotification={studio.copiedNotification}
+      />
+
+      <div className="grain" />
+
+      {/* Cinematic Intro Skip Prompt */}
+      {intro.introState === 'playing' && (
+        <div className="intro-skip-hint">
+          点击屏幕任意处跳过开场 • Click to skip
+        </div>
+      )}
+
+      {/* Preserve existing UI headers untouched per instructions */}
+      <header className="heroCopy">
+        <h1>Lumisle Gallery</h1>
+        <p>YOUR STORIES. A BRIGHTER PLACE.</p>
+      </header>
+
+      <div className="meta">
+        <span>
+          A 3D PHOTO ALBUM
+          <br />
+          FOR YOUR BROWSER
+        </span>
+        <button
+          className="replay-intro-btn"
+          title="重播开场动画"
+          onClick={(e) => {
+            e.stopPropagation()
+            intro.playIntro()
+          }}
+        >
+          🎬 重播开场
+        </button>
+        <i />
+        <span className="icons">♫　⛶　•••</span>
+      </div>
+
+      <div className="pager">
+        <button
+          onClick={() => triggerFlip(-1)}
+          disabled={!canFlipPrev}
+          style={{ opacity: !canFlipPrev ? 0.4 : 1 }}
+        >
+          ‹
+        </button>
+        <span>{page} / 48</span>
+        <button
+          onClick={() => triggerFlip(1)}
+          disabled={!canFlipNext}
+          style={{ opacity: !canFlipNext ? 0.4 : 1 }}
+        >
+          ›
+        </button>
+      </div>
+    </div>
+  )
+}

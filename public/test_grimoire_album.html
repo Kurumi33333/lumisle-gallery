@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Grimoire Album Integrated Viewer</title>
+  <style>
+    body { margin: 0; background: #1a1612; overflow: hidden; }
+    #canvas { width: 100vw; height: 100vh; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const canvas = document.getElementById('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(1920, 1080);
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.35;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1920 / 1080, 0.1, 100);
+
+// Calibrated warm studio lighting matching Lumisle SceneStage
+const amb = new THREE.AmbientLight(0xffecd4, 1.3);
+scene.add(amb);
+
+const keyLight = new THREE.DirectionalLight(0xfffaea, 3.8);
+keyLight.position.set(2.5, 4.5, 3.5);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.width = 2048;
+keyLight.shadow.mapSize.height = 2048;
+keyLight.shadow.bias = -0.0001;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight(0xbad4ff, 1.4);
+fillLight.position.set(-2.5, 3.0, -2.5);
+scene.add(fillLight);
+
+// Desk plane
+const deskGeo = new THREE.PlaneGeometry(3, 3);
+const deskMat = new THREE.MeshStandardMaterial({ color: 0x221810, roughness: 0.7 });
+const desk = new THREE.Mesh(deskGeo, deskMat);
+desk.rotation.x = -Math.PI / 2;
+desk.position.y = -0.02;
+desk.receiveShadow = true;
+scene.add(desk);
+
+const loader = new GLTFLoader();
+
+// Load grimoire parts
+let frontScene, backScene, spineScene;
+const bookRoot = new THREE.Group();
+scene.add(bookRoot);
+
+// Part scale factor: original model length is 0.928m. Normalizing to ~0.33m length:
+// 0.33 / 0.928 = 0.3556
+const SCALE = 0.3556;
+
+// Left and Right wing hinges
+const leftWing = new THREE.Group();
+const rightWing = new THREE.Group();
+const spineGroup = new THREE.Group();
+
+bookRoot.add(leftWing);
+bookRoot.add(rightWing);
+bookRoot.add(spineGroup);
+
+const WING_TILT = 0.11; // 6.3 deg tilt per wing = 167.4 deg total spread
+
+window.__BOOK__ = {
+  bookRoot,
+  leftWing,
+  rightWing,
+  spineGroup,
+  SCALE
+};
+
+Promise.all([
+  new Promise(res => loader.load('/models/grimoire_part_front.glb', gltf => { frontScene = gltf.scene; res(); })),
+  new Promise(res => loader.load('/models/grimoire_part_back.glb', gltf => { backScene = gltf.scene; res(); })),
+  new Promise(res => loader.load('/models/grimoire_part_spine.glb', gltf => { spineScene = gltf.scene; res(); }))
+]).then(() => {
+  // Tune materials
+  [frontScene, backScene, spineScene].forEach(part => {
+    part.traverse(child => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+        if (child.material) {
+          child.material.roughness = THREE.MathUtils.clamp(child.material.roughness ?? 0.45, 0.25, 0.70);
+          child.material.metalness = THREE.MathUtils.clamp(child.material.metalness ?? 0.40, 0.15, 0.95);
+        }
+      }
+    });
+  });
+
+  // Setup Left Wing (Front Cover):
+  // When OPEN at Spread 1:
+  // leftWing is at position [-0.010, 0, 0], tilted at [0, 0, -WING_TILT]
+  // In frontScene: hinge is at X=0, length is along Z, thickness is along Y.
+  // Front cover outer face is towards +Y in raw model coordinates.
+  // When front cover opens 180 degrees onto desk:
+  // Its outer face points DOWN (-Y in world).
+  // So inside leftWing:
+  // frontScene needs to extend towards -X (to the left), with outer face pointing DOWN (-Y).
+  // Raw: extends to +X, outer face points +Y.
+  // Rotating around Z by Math.PI:
+  // +X -> -X (extends to left!)
+  // +Y -> -Y (outer face points DOWN onto desk!)
+  // +Z -> +Z (height preserved!)
+  const frontMeshGroup = new THREE.Group();
+  frontMeshGroup.scale.set(SCALE, SCALE, SCALE);
+  frontMeshGroup.rotation.z = Math.PI; 
+  frontMeshGroup.add(frontScene);
+  leftWing.add(frontMeshGroup);
+
+  // Setup Right Wing (Back Cover):
+  // rightWing is at position [0.010, 0, 0], tilted at [0, 0, WING_TILT]
+  // In backScene: hinge is at X=0, extends to +X, length along Z, thickness along Y.
+  // Back cover outer face in raw model was towards -Y.
+  // In rightWing, outer face should point DOWN (-Y in world).
+  // Since raw outer face already points -Y, and extends to +X:
+  // It naturally fits with NO Z-rotation!
+  const backMeshGroup = new THREE.Group();
+  backMeshGroup.scale.set(SCALE, SCALE, SCALE);
+  backMeshGroup.add(backScene);
+  rightWing.add(backMeshGroup);
+
+  // Setup Spine:
+  // spineScene origin X=0 at hinge, extends from -0.116 to 0.
+  // Center it at [0, 0, 0].
+  const spineMeshGroup = new THREE.Group();
+  spineMeshGroup.scale.set(SCALE, SCALE, SCALE);
+  spineMeshGroup.add(spineScene);
+  spineGroup.add(spineMeshGroup);
+
+  // Page blocks inside the wings:
+  const BLOCK_W = 0.208;
+  const BLOCK_L = 0.286;
+  const BLOCK_H = 0.018;
+
+  const pageMat = new THREE.MeshStandardMaterial({ color: 0xf5eedb, roughness: 0.9 });
+  const blockGeo = new THREE.BoxGeometry(BLOCK_W, BLOCK_H, BLOCK_L);
+
+  const leftBlock = new THREE.Mesh(blockGeo, pageMat);
+  leftBlock.position.set(-BLOCK_W / 2 - 0.012, BLOCK_H / 2 + 0.005, 0);
+  leftBlock.castShadow = true;
+  leftBlock.receiveShadow = true;
+  leftWing.add(leftBlock);
+
+  const rightBlock = new THREE.Mesh(blockGeo, pageMat);
+  rightBlock.position.set(BLOCK_W / 2 + 0.012, BLOCK_H / 2 + 0.005, 0);
+  rightBlock.castShadow = true;
+  rightBlock.receiveShadow = true;
+  rightWing.add(rightBlock);
+
+  // Initial Open Spread pose
+  leftWing.position.set(-0.010, 0.01, 0);
+  leftWing.rotation.set(0, 0, -WING_TILT);
+
+  rightWing.position.set(0.010, 0.01, 0);
+  rightWing.rotation.set(0, 0, WING_TILT);
+
+  window.__ALL_READY__ = true;
+});
+
+window.setInspectView = ({ camPos, camLook, leftAngle = -WING_TILT, rightAngle = WING_TILT }) => {
+  camera.position.set(...camPos);
+  camera.lookAt(...camLook);
+  leftWing.rotation.z = leftAngle;
+  rightWing.rotation.z = rightAngle;
+  renderer.render(scene, camera);
+};
+
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
