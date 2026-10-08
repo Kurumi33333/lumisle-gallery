@@ -52,7 +52,6 @@ function FloatingMagicBookRig({
   isGizmoDragging,
   setBookRigNode,
   introAnimation,
-  onBookReady,
 }) {
   const breathingRigRef = useRef()
   const glowLightRef = useRef()
@@ -222,6 +221,7 @@ export function SceneStage({
   // Comprehensive Studio System
   studio,
   introAnimation,
+  onBookReady,
 }) {
   const { gl } = useThree()
 
