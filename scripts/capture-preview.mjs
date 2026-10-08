@@ -66,6 +66,22 @@ try {
       cover:window.__TEST_STAGE__?.intro?.coverOpenRef?.current?.val}
   })
   console.log('[visual-qa] RIGS '+JSON.stringify(rigState))
+  const view=await page.evaluate(()=>{
+    const {scene,camera}=window.__RENDER_QA__||{}
+    if(!scene||!camera)return {}
+    const result={}
+    for(const name of ['cameraRig','bookStackRig','penLetterRig','candleRig','plantRig']){
+      const rig=scene.getObjectByName(name)
+      if(!rig){result[name]={missing:true};continue}
+      rig.updateWorldMatrix(true,true)
+      const origin=rig.getWorldPosition(rig.position.clone())
+      const projected=origin.clone().project(camera)
+      let meshes=0;rig.traverse(o=>{if(o.isMesh)meshes++})
+      result[name]={ndc:projected.toArray().map(v=>+v.toFixed(3)),meshes}
+    }
+    return result
+  })
+  console.log('[visual-qa] PROP_VIEW '+JSON.stringify(view))
   try {
     await page.evaluate(() => {
       const {gl,scene,camera}=window.__RENDER_QA__||{}

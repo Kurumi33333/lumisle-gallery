@@ -170,11 +170,11 @@ function Parchment() {
   return (
     <>
       <mesh position={[-0.016, 0.0015, 0.013]} rotation={[-Math.PI/2, 0, -0.08]} receiveShadow castShadow>
-        <planeGeometry args={[0.285, 0.195]} />
+        <planeGeometry args={[0.225, 0.151]} />
         <meshStandardMaterial color="#bea178" roughness={0.96} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0, 0.0028, 0]} rotation={[-Math.PI/2, 0, 0.06]} receiveShadow castShadow>
-        <planeGeometry args={[0.290, 0.193]} />
+        <planeGeometry args={[0.230, 0.153]} />
         <meshStandardMaterial map={map} roughness={0.94} side={THREE.DoubleSide} />
       </mesh>
     </>
@@ -254,7 +254,7 @@ export function ScenePropsV2({
         {phase >= 2 && <Suspense fallback={null}>
           <group position={[0.02, 0.010, 0.077]} rotation={[0, 0.18, 0]}>
             <PBRAsset asset={SRC.pen} names="stationery_supplies_pen_fancy"
-              fitAxis="maxHorizontal" size={0.176} />
+              fitAxis="maxHorizontal" size={0.140} />
           </group>
         </Suspense>}
       </StudioRig>
