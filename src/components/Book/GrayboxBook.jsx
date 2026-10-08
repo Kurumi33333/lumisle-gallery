@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react'
+import React, { useMemo, useRef, useState, useEffect } from 'react'
 import * as THREE from 'three'
 import { useTexture, useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
@@ -39,16 +39,11 @@ export function GrayboxBook({
   leftBlockProps,
   introAnimation,
 }) {
-  // Preload all 8 high-resolution archival album textures, gilded deckle edge, and PBR leather
+  // Keep only the currently visible spread on the critical path.
+  // Other pages are fetched after this component commits, without suspending the book.
   const [
     album01,
     album02,
-    album03,
-    album04,
-    album05,
-    album06,
-    album07,
-    album08,
     gildedDeckleEdge,
     leatherDiff,
     leatherNor,
@@ -56,17 +51,47 @@ export function GrayboxBook({
   ] = useTexture([
     '/textures/album/page_01.jpg',
     '/textures/album/page_02.jpg',
-    '/textures/album/page_03.jpg',
-    '/textures/album/page_04.jpg',
-    '/textures/album/page_05.jpg',
-    '/textures/album/page_06.jpg',
-    '/textures/album/page_07.jpg',
-    '/textures/album/page_08.jpg',
     '/textures/album/gilded_deckle_edge.jpg',
     '/textures/pbr_leather/leather_diff_2k.jpg',
     '/textures/pbr_leather/leather_nor_gl_2k.jpg',
     '/textures/pbr_leather/leather_rough_2k.jpg',
   ])
+
+  const [extraPages, setExtraPages] = useState({})
+  useEffect(() => {
+    let cancelled = false
+    // Defer full album hydration: the first spread is usable immediately.
+    const timer = setTimeout(() => {
+      const loader = new THREE.TextureLoader()
+      for (let number = 3; number <= 8; number++) {
+        const path = `/textures/album/page_${String(number).padStart(2, '0')}.jpg`
+        loader.load(path, (texture) => {
+          if (cancelled) { texture.dispose(); return }
+          texture.colorSpace = THREE.SRGBColorSpace
+          texture.generateMipmaps = true
+          texture.minFilter = THREE.LinearMipmapLinearFilter
+          texture.magFilter = THREE.LinearFilter
+          texture.anisotropy = 16
+          setExtraPages((current) => ({ ...current, [number]: texture }))
+        }, undefined, (error) => {
+          console.warn('Deferred album texture failed:', path, error)
+        })
+      }
+    }, 900)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [])
+
+  // While later spreads are loading, preserve a valid texture object in every
+  // mesh material. The correct images replace the temporary maps on arrival.
+  const album03 = extraPages[3] || album01
+  const album04 = extraPages[4] || album02
+  const album05 = extraPages[5] || album01
+  const album06 = extraPages[6] || album02
+  const album07 = extraPages[7] || album01
+  const album08 = extraPages[8] || album02
 
   // Load authentic 3D Baroque Gold Sculptures directly from user's grimoire
   const frontCoverGltf = useGLTF('/models/grimoire_clean_front.glb')
@@ -650,12 +675,6 @@ useGLTF.preload('/models/grimoire_clean_back.glb')
 useGLTF.preload('/models/grimoire_clean_spine.glb')
 useTexture.preload('/textures/album/page_01.jpg')
 useTexture.preload('/textures/album/page_02.jpg')
-useTexture.preload('/textures/album/page_03.jpg')
-useTexture.preload('/textures/album/page_04.jpg')
-useTexture.preload('/textures/album/page_05.jpg')
-useTexture.preload('/textures/album/page_06.jpg')
-useTexture.preload('/textures/album/page_07.jpg')
-useTexture.preload('/textures/album/page_08.jpg')
 useTexture.preload('/textures/album/gilded_deckle_edge.jpg')
 useTexture.preload('/textures/pbr_leather/leather_diff_2k.jpg')
 useTexture.preload('/textures/pbr_leather/leather_nor_gl_2k.jpg')
