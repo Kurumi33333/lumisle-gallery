@@ -16,11 +16,11 @@ import { useGLTF } from '@react-three/drei'
  */
 
 const SRC = Object.freeze({
-  camera: '/models/camera/Camera_01_v2.gltf',
-  books: '/models/books/book_encyclopedia_set_01_v2.gltf',
-  pen: '/models/stationery/stationery_supplies_v2.gltf',
-  candle: '/models/candleholder/brass_candleholder_01_v2.gltf',
-  branches: '/models/plant/potted_plant_01_v2.gltf',
+  camera: '/models/camera/Camera_01_v2.meshopt.glb',
+  books: '/models/books/book_encyclopedia_set_01_v2.meshopt.glb',
+  pen: '/models/stationery/stationery_supplies_v2.meshopt.glb',
+  candle: '/models/candleholder/brass_candleholder_01_v2.meshopt.glb',
+  branches: '/models/plant/potted_plant_01_v2.meshopt.glb',
   card: '/models/postcards/postcard_set_01_v2.gltf',
 })
 

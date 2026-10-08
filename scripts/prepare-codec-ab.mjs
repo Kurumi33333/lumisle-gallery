@@ -42,6 +42,48 @@ for (const [source, destination, names] of selections) {
   extractSelectedProps(root, source, destination, names)
 }
 
+for (const [, destination] of selections) {
+  const sourceFile = path.join(root, destination)
+  const packedFile = sourceFile.replace(/\.gltf$/, '.meshopt.glb')
+  const args = ['-y','@gltf-transform/cli@4.2.0', 'meshopt',sourceFile,packedFile,
+    '--quantize-position','16','--quantize-normal','16',
+    '--quantize-texcoord','16','--quantize-color','16']
+  console.log('[props-meshopt] npx '+args.join(' '))
+  const run=spawnSync('npx',args,{stdio:'inherit',timeout:240000})
+  if(run.status!==0)throw Error('Failed to encode prop: '+destination)
+  const packed=fs.readFileSync(packedFile)
+  if(packed.readUInt32LE(0)!==0x46546c67)throw Error('Invalid output GLB '+packedFile)
+  const jsonLength=packed.readUInt32LE(12)
+  const meta=JSON.parse(packed.subarray(20,20+jsonLength).toString('utf8'))
+  if(!meta.extensionsRequired?.includes('EXT_meshopt_compression'))
+    throw Error('Meshopt extension missing: '+packedFile)
+  const original=JSON.parse(fs.readFileSync(sourceFile,'utf8'))
+  const originalIndexCounts=original.meshes.flatMap(m=>m.primitives).map(p=>
+    [original.accessors[p.attributes.POSITION].count,p.indices===undefined?null:original.accessors[p.indices].count])
+  const packedIndexCounts=(meta.meshes||[]).flatMap(m=>m.primitives).map(p=>
+    [meta.accessors[p.attributes.POSITION].count,p.indices===undefined?null:meta.accessors[p.indices].count])
+  if(JSON.stringify(originalIndexCounts)!==JSON.stringify(packedIndexCounts))
+    throw Error('Topology changed by prop meshopt: '+packedFile)
+  if((meta.nodes||[]).length!==original.nodes.length || (meta.materials||[]).length!==original.materials.length)
+    throw Error('Node/material count changed: '+packedFile)
+  const inputImageHashes=(original.images||[]).map(img=>crypto.createHash('sha256')
+    .update(fs.readFileSync(path.join(path.dirname(sourceFile),img.uri))).digest('hex')).sort()
+  const binStart=20+jsonLength+8
+  const outputImageHashes=(meta.images||[]).map(img=>{
+    const view=meta.bufferViews[img.bufferView]
+    return crypto.createHash('sha256')
+      .update(packed.subarray(binStart+(view.byteOffset||0),binStart+(view.byteOffset||0)+view.byteLength))
+      .digest('hex')
+  }).sort()
+  if(JSON.stringify(inputImageHashes)!==JSON.stringify(outputImageHashes))
+    throw Error('Embedded texture bytes changed: '+packedFile)
+  console.log('[props-meshopt] VERIFIED '+JSON.stringify({
+    name:destination,rawGeometryBytes:original.buffers[0].byteLength,
+    packedAllBytes:packed.length,images:meta.images.length,
+    nodes:meta.nodes.length,primitives:packedIndexCounts.length
+  }))
+}
+
 const parts = ['grimoire_clean_front', 'grimoire_clean_back', 'grimoire_clean_spine']
 const formats = ['meshopt', 'draco']
 const records = []
