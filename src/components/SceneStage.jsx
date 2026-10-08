@@ -246,8 +246,10 @@ export function SceneStage({
   const keyLightRigRef = useRef()
 
   // Notify introAnimation that 3D canvas and SceneStage have mounted and are ready to render
+  const sceneReadySentRef = useRef(false)
   useEffect(() => {
-    if (!bookRigNode) return
+    if (!bookRigNode || sceneReadySentRef.current) return
+    sceneReadySentRef.current = true
     introAnimation?.onSceneReady?.()
     onBookReady?.()
   }, [bookRigNode, introAnimation?.onSceneReady, onBookReady])

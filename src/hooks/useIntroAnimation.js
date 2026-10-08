@@ -36,11 +36,15 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   const flipCascadeRef = useRef({ val: 0 })
 
   const timelineRef = useRef(null)
+  const skipRequestedRef = useRef(false)
+  const hasStartedRef = useRef(false)
   const onTriggerRef = useRef(onTriggerOpeningPage)
   onTriggerRef.current = onTriggerOpeningPage
 
-  // Skip animation immediately (Interruptible UX)
+  // Skip animation immediately. Cancel deferred on-ready animation start too.
   const skipIntro = useCallback(() => {
+    skipRequestedRef.current = true
+    hasStartedRef.current = true
     if (timelineRef.current) {
       timelineRef.current.kill()
     }
@@ -72,6 +76,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
   // Play / Replay opening cinematic animation
   const playIntro = useCallback(() => {
+    skipRequestedRef.current = false
     if (timelineRef.current) {
       timelineRef.current.kill()
     }
@@ -183,8 +188,6 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     )
   }, [])
 
-  const hasStartedRef = useRef(false)
-
   // Start animation only after 3D canvas and assets are fully loaded and painted
   const onSceneReady = useCallback(() => {
     if (!hasStartedRef.current) {
@@ -192,7 +195,9 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       // Double rAF ensures the first frame with the closed book is fully painted to the screen
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          playIntro()
+          // A user/test skip can occur while these two rAF callbacks are queued.
+          // Do not restart the cinematic after it has explicitly been skipped.
+          if (!skipRequestedRef.current) playIntro()
         })
       })
     }
