@@ -6,9 +6,11 @@ Base: `visual/photographic-stage-v1` at `ea4164baaf7ee9809acc7af7f6427c17dfda864
 - Intro now interpolates the Z pose; no final 98mm teleport.
 - Page turn angular motion is clamped and monotonic; tests cover 1001 samples and endpoints.
 - Unshown intro page rigs skip unnecessary CPU skinning work.
-- The six intro page images load concurrently after the book mounts, not after secondary props. Intro starts only with all 8 authored images loaded. If images fail, skip the cinematic rather than show repeated fallback photos.
+- The six intro page images load concurrently after the book mounts, not after secondary props. Intro starts only with all 8 authored images loaded. If any fail or stall beyond 12s, skip the cinematic rather than show repeated fallback photos.
 - First usable book frame is not gated by the five decorative props.
+- Interactive page-turn progress travels through shared refs instead of React state updates on every animation frame; page-stack thickness and skinned geometry sample that same progress.
 - Static photo materials remain stable across page turns to avoid untracked material churn.
+- Visual QA failures now return a nonzero exit status instead of silently passing the build.
 - Logic checks run in every Cloudflare build.
 
 ## Still outstanding

@@ -206,13 +206,16 @@ try {
   }
   await page.evaluate(()=>window.__TEST_STAGE__?.setFlipProgress?.(0,1))
   console.log('[visual-qa] TURN_FRAMES '+JSON.stringify(turnQA))
+  if (!allReady) throw new Error('Visual QA failed: required props did not mount')
+  if (errors.length) throw new Error('Visual QA failed: browser errors: '+errors.slice(0,5).join('; '))
 
   const encoded=data.toString('base64'),chunk=1700
   for(let i=0;i<encoded.length;i+=chunk){
     console.log('[visual-jpeg] '+String(i/chunk).padStart(3,'0')+':'+encoded.slice(i,i+chunk))
   }
 }catch(e){
-  console.log('[visual-qa] FAILED '+String(e))
+  console.error('[visual-qa] FAILED '+String(e))
+  process.exitCode = 1
 }finally{
   if(browser)await browser.close().catch(()=>{})
   server.kill('SIGTERM')

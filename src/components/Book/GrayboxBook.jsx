@@ -182,6 +182,17 @@ export function GrayboxBook({
     // independently of slow decorative props, and begin the intro only once
     // every page texture is ready. There is no placeholder-image roulette.
     let cancelled = false
+    let completed = false
+    const signalStatus = (status) => {
+      if (cancelled || completed) return
+      completed = true
+      introStatusCallbackRef.current?.(status)
+    }
+    // A failed or stalled CDN image must not leave the closed cover forever.
+    const guard = setTimeout(() => {
+      console.warn('[album] Intro photo loading timed out; showing settled book.')
+      signalStatus('error')
+    }, 12000)
     const loader = new THREE.TextureLoader()
     const loaded = []
     const pending = [3, 4, 5, 6, 7, 8].map((number) =>
@@ -201,6 +212,7 @@ export function GrayboxBook({
 
     Promise.allSettled(pending).then((results) => {
       if (cancelled) return
+      clearTimeout(guard)
       const complete = results.every((result) => result.status === 'fulfilled')
       const available = Object.fromEntries(results
         .filter((result) => result.status === 'fulfilled')
@@ -209,11 +221,12 @@ export function GrayboxBook({
       if (!complete) {
         console.error('[album] Intro photo loading failed; bypassing page cascade instead of displaying incorrect photos.')
       }
-      introStatusCallbackRef.current?.(complete ? 'ready' : 'error')
+      signalStatus(complete ? 'ready' : 'error')
     })
 
     return () => {
       cancelled = true
+      clearTimeout(guard)
       for (const texture of loaded) texture.dispose()
     }
   }, [])
