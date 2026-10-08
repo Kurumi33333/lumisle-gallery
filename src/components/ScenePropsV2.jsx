@@ -21,7 +21,7 @@ const SRC = Object.freeze({
   pen: '/models/stationery/stationery_supplies_v2.meshopt.glb',
   candle: '/models/candleholder/brass_candleholder_01_v2.meshopt.glb',
   branches: '/models/plant/potted_plant_01_v2.meshopt.glb',
-  antiqueVessel: '/models/vase/brass_vase_03_v2.meshopt.glb',
+  antiqueVessel: '/models/vase/brass_vase_03/brass_vase_03_v2.meshopt.glb',
   card: '/models/postcards/postcard_set_01_v2.gltf',
 })
 
