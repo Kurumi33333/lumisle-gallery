@@ -46,6 +46,32 @@ function parseGLB(file) {
     position: json.accessors[p.attributes.POSITION]?.count ?? null,
     material: p.material ?? null,
   }))
+  // Compare texture references by the actual embedded image bytes rather
+  // than glTF texture-array indices, which serializers may legally reorder.
+  const resolveImage = (index) => {
+    const texture = (json.textures || [])[index]
+    if (!texture) return null
+    const sourceIndex = texture.extensions?.EXT_texture_webp?.source ?? texture.extensions?.KHR_texture_basisu?.source ?? texture.source
+    return {
+      image: imageHashes[sourceIndex] ?? null,
+      sampler: (json.samplers || [])[texture.sampler] || null,
+    }
+  }
+  const normalize = (value, key = '') => {
+    if (Array.isArray(value)) return value.map((part) => normalize(part))
+    if (value && typeof value === 'object') {
+      if (key.endsWith('Texture') && typeof value.index === 'number') {
+        return canonical({ ...value, index: resolveImage(value.index) })
+      }
+      return canonical(Object.fromEntries(Object.entries(value).map(([k, v]) => [k, normalize(v, k)])))
+    }
+    return value
+  }
+  const canonical = (obj) => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj
+    return Object.fromEntries(Object.keys(obj).sort().map((k) => [k, obj[k]]))
+  }
+  const materialSemantics = JSON.stringify((json.materials || []).map((mat) => normalize(mat)))
   return {
     fileSize: buffer.byteLength,
     nodes: json.nodes?.length || 0,
@@ -54,6 +80,7 @@ function parseGLB(file) {
     primitives: primitives.length,
     counts,
     materials: JSON.stringify(json.materials || []),
+    materialSemantics,
     textures: json.textures?.length || 0,
     images: json.images?.length || 0,
     imageHashes,
@@ -66,7 +93,7 @@ function parseGLB(file) {
 function compareEquivalent(original, variant) {
   const differences = []
   // Exact topology, material settings and embedded texture bytes are measured.
-  for (const key of ['nodes', 'names', 'meshes', 'primitives', 'counts', 'materials', 'textures', 'images', 'imageHashes', 'animations', 'skins', 'scenes']) {
+  for (const key of ['nodes', 'names', 'meshes', 'primitives', 'counts', 'materialSemantics', 'textures', 'images', 'imageHashes', 'animations', 'skins', 'scenes']) {
     if (JSON.stringify(original[key]) !== JSON.stringify(variant[key])) {
       differences.push({
         key,
