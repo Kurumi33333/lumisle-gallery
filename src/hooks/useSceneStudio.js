@@ -12,7 +12,7 @@ export const INITIAL_STUDIO_CONFIG = {
       name: '📖 主魔法书',
       posX: 12.3,
       posY: 94.0,
-      posZ: 183.1,
+      posZ: 82.0,
       rotX: 34.0,
       rotY: -4.5,
       rotZ: -2.2,
