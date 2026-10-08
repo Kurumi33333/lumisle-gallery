@@ -5,6 +5,22 @@ import { useFrame } from '@react-three/fiber'
 import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 
+
+// Controlled codec test. Use one variant per reload, and keep all artistic
+// geometry, material and texture assets otherwise identical.
+const CODEC = (() => {
+  if (typeof window === 'undefined') return 'raw'
+  const input = new URLSearchParams(window.location.search).get('codec')
+  return input === 'meshopt' || input === 'draco' ? input : 'raw'
+})()
+const grimoireAsset = (name) => CODEC === 'raw'
+  ? `/models/${name}.glb`
+  : `/models/variants/${name}.${CODEC}.glb`
+if (CODEC === 'draco') useGLTF.setDecoderPath('/draco/')
+if (typeof window !== 'undefined') {
+  window.__CODEC_BENCH__ = { codec: CODEC, navigationStart: performance.timeOrigin }
+}
+
 const COVER_W = 0.246   // 246mm width per board
 const COVER_L = 0.322   // 322mm length
 const COVER_THICK = 0.008 // 8mm thick luxury leather board
@@ -94,9 +110,15 @@ export function GrayboxBook({
   const album08 = extraPages[8] || album02
 
   // Load authentic 3D Baroque Gold Sculptures directly from user's grimoire
-  const frontCoverGltf = useGLTF('/models/grimoire_clean_front.glb')
-  const backCoverGltf = useGLTF('/models/grimoire_clean_back.glb')
-  const spineGltf = useGLTF('/models/grimoire_clean_spine.glb')
+  const frontCoverGltf = useGLTF(grimoireAsset('grimoire_clean_front'), CODEC === 'draco', true)
+  const backCoverGltf = useGLTF(grimoireAsset('grimoire_clean_back'), CODEC === 'draco', true)
+  const spineGltf = useGLTF(grimoireAsset('grimoire_clean_spine'), CODEC === 'draco', true)
+  useEffect(() => {
+    if (window.__CODEC_BENCH__) {
+      window.__CODEC_BENCH__.allGrimoireGLBsParsedMs = Math.round(performance.now())
+    }
+  }, [])
+
 
   const albumTextures = useMemo(
     () => [album01, album02, album03, album04, album05, album06, album07, album08],
@@ -670,9 +692,9 @@ export function GrayboxBook({
   )
 }
 
-useGLTF.preload('/models/grimoire_clean_front.glb')
-useGLTF.preload('/models/grimoire_clean_back.glb')
-useGLTF.preload('/models/grimoire_clean_spine.glb')
+useGLTF.preload(grimoireAsset('grimoire_clean_front'), CODEC === 'draco', true)
+useGLTF.preload(grimoireAsset('grimoire_clean_back'), CODEC === 'draco', true)
+useGLTF.preload(grimoireAsset('grimoire_clean_spine'), CODEC === 'draco', true)
 useTexture.preload('/textures/album/page_01.jpg')
 useTexture.preload('/textures/album/page_02.jpg')
 useTexture.preload('/textures/album/gilded_deckle_edge.jpg')
