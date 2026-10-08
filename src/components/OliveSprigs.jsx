@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 
 // Studio-scale olive sprigs: tapered woody branches and narrow lanceolate leaves.
