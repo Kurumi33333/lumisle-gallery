@@ -69,7 +69,7 @@ export default function App() {
     document.body.appendChild(panel)
     const update = () => {
       const modelResources = performance.getEntriesByType('resource')
-        .filter((entry) => /grimoire_clean_(front|back|spine).*\\.glb/.test(entry.name))
+        .filter((entry) => entry.name.includes('grimoire_clean_') && entry.name.endsWith('.glb'))
         .map((entry) => ({
           name: entry.name.split('/').pop(),
           durationMs: Math.round(entry.duration),
