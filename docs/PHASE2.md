@@ -42,3 +42,14 @@ Do not cherry-pick into production before geometry regression is reviewed.
 
 Visual review and real-hardware check remain separate gates: this is not a
 claim of production readiness.
+
+## Visual correction — rounded leaf in flight
+- Replaced scattered per-bone bends with a single smooth mid-air tangent
+  envelope, so the 32 bones form a continuous arc, not a stiff vertical flap.
+- Reduced exaggerated root lift from 28mm to 12mm.
+- Disabled directional shadow casting on the four transient skinned leaves;
+  preserved their diffuse lighting and underlying book contact shadows.
+- Regression tests require nonzero, bounded distributed flex at 25/50/75% in
+  both directions, with zero extra bending at 0% and 100%.
+- Must still compare browser midpoint screenshots before declaring visual QA
+  passed.

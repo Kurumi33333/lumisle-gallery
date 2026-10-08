@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { flipRotationProgress } from '../../utils/flipKinematics.js'
 import { PAGE_WIDTH, PAGE_LENGTH, PAGE_THICKNESS, restingPageSlope } from '../../utils/boundPageMath.js'
+import { turningLeafTangent } from '../../utils/turningLeafProfile.js'
 
 const NUM_BONES = 32
 const PAGE_W = PAGE_WIDTH
@@ -38,7 +39,7 @@ export function SkinnedDynamicPage({
   rightHeight = 0.0268, // Elevation of right page block (e.g. 0.0268m)
   gutterOffset = 0.010, // 10mm gutter offset from spine centerline
   cornerTease = 0,    // 0 to 1: subtle hover lift of corner while idle
-  castShadow = true,
+  castShadow = false, // Deliberately disable large, razor-edged sun shadow on photo page.
   receiveShadow = true,
 }) {
   const meshRef = useRef()
@@ -331,77 +332,34 @@ export function SkinnedDynamicPage({
     const rootX = xStart + (xEnd - xStart) * pRot
 
     const rootLiftEnvelope = Math.sin(Math.pow(p, 0.92) * Math.PI)
-    const maxLift = 0.028 // 28mm peak lift clearance above stack
+    const maxLift = 0.012 // 12mm binding clearance without lifting the whole sheet unnaturally
     const liftY = maxLift * Math.pow(Math.max(0, rootLiftEnvelope), 1.2)
 
     const rootBone = bonesRef.current[0]
     rootBone.position.set(rootX, hBase + liftY, 0)
     rootBone.rotation.set(0, 0, rootAngle)
 
-    // =========================================================================
-    // 4. KINEMATIC ENVELOPES
-    // =========================================================================
-    // (a) Active Tease: hover curl decays seamlessly as flip starts
-    const activeTease = tease * Math.max(0, 1.0 - p / 0.16)
+    // The whole width follows a differentiable tangent profile. Previous
+    // per-bone ad-hoc bends had almost no visible distributed curvature and
+    // sometimes accumulated a triangular hinge at the photo edge.
+    const activeTease = tease * Math.max(0, 1 - p / 0.16)
+    const peelEnvelope = p < 0.32
+      ? Math.sin(Math.PI * p / 0.32) * Math.pow(1 - p / 0.32, 0.45)
+      : 0
+    const peelIntensity = Math.min(1, activeTease * 0.85 + peelEnvelope * 0.5)
 
-    // (b) Corner Peel Lead: outer tip bones lift and twist during p: 0 -> 0.28
-    let dynamicPeel = 0
-    if (p < 0.32) {
-      const peelNorm = p / 0.32
-      dynamicPeel = Math.sin(peelNorm * Math.PI) * Math.pow(1.0 - peelNorm, 0.45)
-    }
-    const peelIntensity = Math.min(1.0, activeTease * 0.85 + dynamicPeel * 1.25)
-
-    // (c) Gravity Draping (p > 0.42):
-    // Once past vertical (90°), heavy cotton paper (300gsm) sags downward
-    // under gravity acceleration toward the landing stack instead of staying stiff.
-    let gravityDrape = 0
-    if (p > 0.42) {
-      const drapeNorm = (p - 0.42) / 0.58
-      const drapeAccel = Math.pow(drapeNorm, 1.35) // Gravitational acceleration
-      // Pneumatic air cushioning as falling sheet approaches stack (p: 0.80 -> 1.0)
-      const airCushion = p > 0.80 ? Math.pow((1.0 - p) / 0.20, 1.35) : 1.0
-      gravityDrape = drapeAccel * airCushion
-    }
-
-    // (d) Aerodynamic Arch & S-Curve Traveling Wave
-    const archIntensity = Math.sin(p * Math.PI) * 0.025
-    const sWave = (p - 0.48) * Math.sin(p * Math.PI) * 0.018
-
-    // =========================================================================
-    // 5. PER-BONE FORWARD KINEMATICS (Bones 1 to 31)
-    // =========================================================================
     for (let i = 1; i < NUM_BONES; i++) {
       const bone = bonesRef.current[i]
-      const u = i / (NUM_BONES - 1) // 0 (near spine) to 1 (outer page tip)
+      const u = i / (NUM_BONES - 1)
+      const prevU = (i - 1) / (NUM_BONES - 1)
 
-      // Weight profiles across the bone chain:
-      // - tipWeight: strongly concentrates deformation at outer tip (i >= 20, u >= 0.65)
-      const tipWeight = Math.pow(u, 2.8)
+      const baseProfile = restingProfile ? dirSign * (1 - 2 * pRot) : 0
+      const restingJoint = baseProfile *
+        (restingPageSlope(u) - restingPageSlope(prevU))
+      const activeJoint = turningLeafTangent(u, p, dirSign, activeTease) -
+        turningLeafTangent(prevU, p, dirSign, activeTease)
 
-      // - drapeWeight: Euler-Bernoulli cantilever bending moment under uniform mass
-      const drapeWeight = u * Math.sin(u * Math.PI * 0.5) * (1.1 - 0.2 * u)
-
-      // - archWeight: catenary arch bending across mid-sheet
-      const archWeight = Math.sin(u * Math.PI) * (1.0 - 0.25 * u)
-
-      // --- ROTATION AROUND LOCAL Z (Pitch Curvature in Page Width Plane) ---
-      // 1. Corner peel & tease upward curl
-      const bendPeel = peelIntensity * tipWeight * 0.038
-      // 2. Aerodynamic arch lag and inflection traveling wave
-      const bendArch = -archIntensity * archWeight + sWave * tipWeight
-      // 3. Gravity draping: downward deflection toward landing stack
-      const bendDrape = gravityDrape * drapeWeight * 0.044
-
-      // At either resting endpoint, the static photo profile is the actual
-      // shape of the leaf. A flipped leaf's local normal faces the opposite
-      // way, hence the smoothly inverted tangent at the landing endpoint.
-      const profileSign = dirSign * (1 - 2 * pRot)
-      const restBend = restingProfile
-        ? profileSign * (restingPageSlope(u) - restingPageSlope((i - 1) / (NUM_BONES - 1)))
-        : 0
-      const totalBend = bendPeel + bendArch + bendDrape
-      bone.rotation.z = restBend + dirSign * totalBend
+      bone.rotation.z = restingJoint + activeJoint
 
       // --- ROTATION AROUND LOCAL X (Torsion / Roll: 3D Corner Peeling & Twisting) ---
       // Negative rotation around local X lifts the +Z edge (bottom corner facing reader)

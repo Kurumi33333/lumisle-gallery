@@ -733,6 +733,7 @@ export function GrayboxBook({
           restingProfile={CURVED_PAPER}
           progressRef={slot1ProgRef}
           direction={-1}
+          castShadow={false}
           frontTexture={album06}
           backTexture={album07}
           wingTilt={WING_TILT}
@@ -748,6 +749,7 @@ export function GrayboxBook({
           restingProfile={CURVED_PAPER}
           progressRef={slot2ProgRef}
           direction={-1}
+          castShadow={false}
           frontTexture={album04}
           backTexture={album05}
           wingTilt={WING_TILT}
@@ -763,6 +765,7 @@ export function GrayboxBook({
           restingProfile={CURVED_PAPER}
           progressRef={slot3ProgRef}
           direction={-1}
+          castShadow={false}
           frontTexture={album02}
           backTexture={album03}
           wingTilt={WING_TILT}
@@ -788,7 +791,7 @@ export function GrayboxBook({
         leftHeight={dynamicLeftHeight}
         rightHeight={dynamicRightHeight}
         cornerTease={cornerTease}
-        castShadow
+        castShadow={false}
         receiveShadow
       />
     </group>
