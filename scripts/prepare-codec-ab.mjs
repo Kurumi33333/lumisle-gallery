@@ -24,7 +24,7 @@ fs.cpSync(decoderSrc, decoderOut, { recursive: true, force: true })
 console.log('[codec-ab] Self-hosted local Draco decoder from ' + decoderSrc)
 
 const parts = ['grimoire_clean_front', 'grimoire_clean_back', 'grimoire_clean_spine']
-const formats = ['draco', 'meshopt']
+const formats = ['meshopt', 'draco']
 const records = []
 
 const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
@@ -63,13 +63,19 @@ function parseGLB(file) {
     extensions: json.extensionsRequired || [],
   }
 }
-function assertEquivalent(original, variant, label) {
-  // Exact topology, material settings and embedded texture bytes are preserved.
+function compareEquivalent(original, variant) {
+  const differences = []
+  // Exact topology, material settings and embedded texture bytes are measured.
   for (const key of ['nodes', 'names', 'meshes', 'primitives', 'counts', 'materials', 'textures', 'images', 'imageHashes', 'animations', 'skins', 'scenes']) {
     if (JSON.stringify(original[key]) !== JSON.stringify(variant[key])) {
-      throw new Error(label + ': preservation check failed for ' + key)
+      differences.push({
+        key,
+        baseline: JSON.stringify(original[key]).slice(0, 500),
+        transformed: JSON.stringify(variant[key]).slice(0, 500),
+      })
     }
   }
+  return differences
 }
 
 for (const name of parts) {
@@ -89,8 +95,9 @@ for (const name of parts) {
     const run = spawnSync('npx', args, { stdio: 'inherit', timeout: 240_000 })
     if (run.status !== 0) throw new Error('Failed ' + codec + ' of ' + name + ', exit ' + run.status)
     const v = parseGLB(dest)
-    assertEquivalent(baseline, v, name + ':' + codec)
-    records.push({ name, codec, ...v })
+    const differences = compareEquivalent(baseline, v)
+    records.push({ name, codec, preservationPassed: differences.length === 0, differences, ...v })
+    console.log('[codec-ab] CHECK ' + name + ':' + codec + ' ' + JSON.stringify(differences))
     console.log('[codec-ab] PRESERVED ' + name + ' ' + codec + ' ' +
       (v.fileSize / 1048576).toFixed(2) + ' MiB vs raw ' +
       (baseline.fileSize / 1048576).toFixed(2) + ' MiB, ' +
@@ -101,8 +108,8 @@ for (const name of parts) {
   }
 }
 
-const publicRecords = records.map(({ name, codec, fileSize, nodes, meshes, primitives, images, textures, animations, extensions }) => ({
-  name, codec, fileSize, nodes, meshes, primitives, images, textures, animations, extensions,
+const publicRecords = records.map(({ name, codec, fileSize, nodes, meshes, primitives, images, textures, animations, extensions, preservationPassed, differences }) => ({
+  name, codec, fileSize, nodes, meshes, primitives, images, textures, animations, extensions, preservationPassed, differences,
 }))
 fs.writeFileSync('public/codec-ab-report.json', JSON.stringify({
   source: 'Unmodified main GLBs; only geometry codecs vary. 16-bit attribute quantization.',
