@@ -4,6 +4,7 @@ import { useTexture, useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
+import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -90,8 +91,8 @@ export function GrayboxBook({
   // Keep only the currently visible spread on the critical path.
   // Other pages are fetched after this component commits, without suspending the book.
   const [
-    album01,
-    album02,
+    authoredAlbum01,
+    authoredAlbum02,
     gildedDeckleEdge,
     leatherDiff,
     leatherNor,
@@ -105,6 +106,9 @@ export function GrayboxBook({
     `/textures/pbr_leather/leather_rough_${LEATHER_DETAIL}.jpg`,
   ])
 
+  // Independent authored JPEG textures remain available as original comparison.
+  const album01 = useMemo(() => reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
+  const album02 = useMemo(() => reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
   const [extraPages, setExtraPages] = useState({})
   const [sceneSettled, setSceneSettled] = useState(
     () => typeof window !== 'undefined' && !!window.__LUMISLE_SCENE_READY__
