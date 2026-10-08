@@ -77,8 +77,22 @@ try {
       })
   }, null, {timeout:55000, polling:400}).then(()=>true).catch(()=>false)
   if(!allReady) {
-    console.log('[visual-qa] FAILED: missing one or more prop meshes at 55s')
-    throw new Error('Props did not finish rendering within 55 seconds')
+    const debug = await page.evaluate(() => {
+      const scene=window.__SCENE__
+      const rigs=['cameraRig','bookStackRig','penLetterRig','candleRig','plantRig']
+      return {
+        sceneMounted:!!scene, model:window.__CODEC_BENCH__,
+        ready:window.__LUMISLE_LOAD_STATE__,
+        props:window.__SCENE_PROPS_METRICS__,
+        rigs:rigs.map(name=>{
+          const g=scene?.getObjectByName(name)
+          let meshes=0;g?.traverse(x=>{if(x.isMesh)meshes++})
+          return {name,exists:!!g,meshes,childCount:g?.children?.length}
+        })
+      }
+    })
+    console.log('[visual-qa] NOT_READY '+JSON.stringify(debug))
+    console.log('[visual-qa] PAGE_ERRORS '+JSON.stringify(errors.slice(-20)))
   }
   await page.waitForTimeout(1500)
 
@@ -146,8 +160,51 @@ try {
     intro:introCheck,props:await page.evaluate(()=>window.__SCENE_PROPS_METRICS__||{}),
     errors,telemetry,rigState,view,allReady
   },null,2))
-  console.log('[visual-qa] VERIFIED five props visible at 1500x815')
+  console.log('[visual-qa] '+(allReady?'VERIFIED':'FAILED')+' five props / 1500x815 screenshot recorded')
   console.log('[visual-qa] SCREENSHOT '+data.length+' bytes /scene-props-v2-review.jpg')
+  // Dump a reduced exact original album page to assess PHOTO vs TEXT bounds before
+  // touching its baked raster design. This does not change production assets.
+  const pageTexturePreview=await page.evaluate(async()=>{
+    const img=new Image()
+    img.src='/textures/album/page_01.jpg'
+    await img.decode()
+    const c=document.createElement('canvas')
+    c.width=480
+    c.height=Math.round(480*img.naturalHeight/img.naturalWidth)
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height)
+    return c.toDataURL('image/jpeg',0.42).split(',')[1]
+  }).catch(()=>null)
+  if(pageTexturePreview){
+    const raw=Buffer.from(pageTexturePreview,'base64')
+    fs.writeFileSync('dist/album-page01-source-review.jpg',raw)
+    for(let i=0;i<pageTexturePreview.length;i+=1700){
+      console.log('[album-jpeg] '+(i/1700)+':'+pageTexturePreview.slice(i,i+1700))
+    }
+  }
+  // Physical page-turn regression: do not mistake an intact cover screenshot
+  // for proof that the dynamic skinned page still renders at intermediate angles.
+  const turnQA=[]
+  if(allReady)for(const progress of [0.25,0.50,0.75]){
+    const active=await page.evaluate(p=>{
+      const api=window.__TEST_STAGE__
+      if(!api?.setFlipProgress)return false
+      api.setFlipProgress(p,1)
+      return true
+    },progress)
+    await page.waitForTimeout(800)
+    await page.evaluate(()=>{
+      const {gl,scene,camera}=window.__RENDER_QA__||{}
+      if(gl&&scene&&camera)gl.render(scene,camera)
+    })
+    const label=Math.round(progress*100)
+    const output='dist/photographic-stage-turn-'+label+'.jpg'
+    const frame=await page.screenshot({type:'jpeg',quality:37,timeout:60000})
+    fs.writeFileSync(output,frame)
+    turnQA.push({progress,active,bytes:frame.length})
+  }
+  await page.evaluate(()=>window.__TEST_STAGE__?.setFlipProgress?.(0,1))
+  console.log('[visual-qa] TURN_FRAMES '+JSON.stringify(turnQA))
+
   const encoded=data.toString('base64'),chunk=1700
   for(let i=0;i<encoded.length;i+=chunk){
     console.log('[visual-jpeg] '+String(i/chunk).padStart(3,'0')+':'+encoded.slice(i,i+chunk))
