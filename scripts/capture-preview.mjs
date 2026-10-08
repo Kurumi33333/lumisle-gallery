@@ -21,7 +21,7 @@ try {
     '--enable-unsafe-swiftshader',
     '--enable-webgl'
   ]})
-  const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1})
+  const page=await browser.newPage({viewport:{width:800,height:450},deviceScaleFactor:1})
   const errors=[]
   page.on('pageerror', e=>errors.push(String(e).slice(0,250)))
   page.on('console', msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,240))})
@@ -29,7 +29,7 @@ try {
   await page.goto(origin+'/?codec=meshopt&qa=1',{waitUntil:'domcontentloaded',timeout:30000})
   await page.waitForFunction(()=>window.__CODEC_BENCH__?.bookRigMountedMs,{timeout:45000}).catch(()=>{})
   await page.evaluate(()=>window.__TEST_STAGE__?.skipIntro?.())
-  await page.waitForTimeout(7000)
+  await page.waitForTimeout(10000)
   const telemetry=await page.evaluate(()=>{
     let nodes=0,meshes=0
     window.__SCENE__?.traverse(o=>{nodes++;if(o.isMesh)meshes++})
@@ -40,7 +40,18 @@ try {
   })
   console.log('[visual-qa] TELEMETRY '+JSON.stringify(telemetry).slice(0,7000))
   console.log('[visual-qa] ERRORS '+JSON.stringify(errors.slice(-12)))
-  const data=await page.screenshot({type:'jpeg',quality:36,fullPage:false})
+  console.log('[visual-qa] Starting CDP direct screenshot 800x450')
+  const client = await page.context().newCDPSession(page)
+  let data
+  try {
+    const shot = await client.send('Page.captureScreenshot',{
+      format:'jpeg',quality:37,fromSurface:true,captureBeyondViewport:false
+    })
+    data = Buffer.from(shot.data,'base64')
+  } catch(e) {
+    console.log('[visual-qa] CDP failed, falling back to Playwright: '+String(e))
+    data = await page.screenshot({type:'jpeg',quality:30,fullPage:false,timeout:90000,animations:'disabled'})
+  }
   fs.writeFileSync('dist/scene-props-v2-review.jpg',data)
   console.log('[visual-qa] SCREENSHOT '+data.length+' bytes /scene-props-v2-review.jpg')
   const encoded=data.toString('base64'),chunk=1700
