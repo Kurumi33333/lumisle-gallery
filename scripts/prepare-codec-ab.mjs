@@ -28,6 +28,9 @@ const selections = [
     ['potted_plant_01_stem', 'potted_plant_01_leaves']],
   ['postcards/postcard_set_01_1k.gltf', 'postcards/postcard_set_01_v2.gltf',
     ['postcard_01']],
+  // Visually upgraded vessel for the olive branches. Original Poly Haven CC0.
+  ['brass_goblets/brass_goblets_1k.gltf', 'brass_goblets/brass_goblet_01_v2.gltf',
+    ['brass_goblet_01']],
 ]
 for (const [source, destination, names] of selections) {
   extractSelectedProps(root, source, destination, names)

@@ -248,12 +248,12 @@ export function GrayboxBook({
     return new THREE.MeshStandardMaterial({
       map: leatherDiff,
       normalMap: leatherNor,
-      normalScale: new THREE.Vector2(1.25, 1.25),
+      normalScale: new THREE.Vector2(0.78, 0.78),
       roughnessMap: leatherRough,
       color: '#261309', // Deep royal antique grimoire leather
-      roughness: 0.38,
+      roughness: 0.46,
       metalness: 0.08,
-      envMapIntensity: 1.3,
+      envMapIntensity: 1.15,
     })
   }, [leatherDiff, leatherNor, leatherRough])
 
@@ -262,8 +262,8 @@ export function GrayboxBook({
     return new THREE.MeshStandardMaterial({
       color: '#d4af37',
       metalness: 0.92,
-      roughness: 0.25,
-      envMapIntensity: 1.7,
+      roughness: 0.38,
+      envMapIntensity: 1.3,
     })
   }, [])
 
@@ -295,7 +295,8 @@ export function GrayboxBook({
   const leftTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
       map: leftSurfaceTex,
-      roughness: 0.88,
+      color: '#f4e9db',
+      roughness: 0.94,
       metalness: 0.0,
     })
   }, [leftSurfaceTex])
@@ -303,7 +304,8 @@ export function GrayboxBook({
   const rightTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
       map: rightSurfaceTex,
-      roughness: 0.88,
+      color: '#f4e9db',
+      roughness: 0.94,
       metalness: 0.0,
     })
   }, [rightSurfaceTex])
