@@ -52,9 +52,17 @@ function parseGLB(file) {
     const texture = (json.textures || [])[index]
     if (!texture) return null
     const sourceIndex = texture.extensions?.EXT_texture_webp?.source ?? texture.extensions?.KHR_texture_basisu?.source ?? texture.source
+    const sampler = (json.samplers || [])[texture.sampler] || {}
     return {
       image: imageHashes[sourceIndex] ?? null,
-      sampler: (json.samplers || [])[texture.sampler] || null,
+      // glTF defaults for omitted wrapping fields are REPEAT (10497).
+      // glTF Transform serializes those same defaults explicitly.
+      sampler: {
+        magFilter: sampler.magFilter ?? 9729,
+        minFilter: sampler.minFilter ?? 9987,
+        wrapS: sampler.wrapS ?? 10497,
+        wrapT: sampler.wrapT ?? 10497,
+      },
     }
   }
   const normalize = (value, key = '') => {
