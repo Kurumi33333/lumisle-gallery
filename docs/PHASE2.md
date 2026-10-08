@@ -16,8 +16,7 @@ Do not cherry-pick into production before geometry regression is reviewed.
 - At rest, the 32-bone leaf tangents integrate the very same restingPageLift()
   curve; while turning, the resting component gradually reverses handedness
   as the upward surface changes from the front to the back of the leaf.
-- Intro stack mass moves backward from spread 4 to spread 1; it no longer
-  displays fixed final thickness for all four intro flip slots.
+- Intro now uses **three backward** moving leaves: 7/8 → 5/6 → 3/4 → 1/2. Previous code drove four forward turns while trying to return to the first spread. Current moving faces match the corresponding outgoing/incoming photo content and the left-to-right mass transfer.
 
 ## Invariants to verify
 - 0% forward face coincides with the static right sheet; 100% forward reverse

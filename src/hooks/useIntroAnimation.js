@@ -52,7 +52,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     burstRef.current.val = 0
     lightFactorRef.current.val = 1.0
     coverOpenRef.current.val = 1.0
-    flipCascadeRef.current.val = 4.0
+    flipCascadeRef.current.val = 3.0
     setActiveModel('open')
     setUiOpacity(1)
     setIntroState('completed')
@@ -100,7 +100,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         setIntroState('completed')
         setUiOpacity(1)
         coverOpenRef.current.val = 1.0
-        flipCascadeRef.current.val = 3.4
+        flipCascadeRef.current.val = 3.0
         poseRef.current = { ...TARGET_BOOK_POSE }
       },
     })
@@ -153,12 +153,12 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     )
 
     // Stage 4: Paper riffling waits for the opening cover to settle.
-    // Continuous paper cascade (2.1s -> 4.0s)
-    // 4 successive spreads riffle through in fluid succession landing at Spread 1
+    // Three backwards page turns (2.1s -> 4.0s)
+    // Three physically backward page turns move spreads 4 → 3 → 2 → 1
     tl.to(
       flipCascadeRef.current,
       {
-        val: 3.4,
+        val: 3.0,
         duration: 1.9,
         ease: 'power1.inOut',
       },

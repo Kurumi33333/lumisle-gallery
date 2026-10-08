@@ -414,12 +414,10 @@ export function GrayboxBook({
   const slot1ProgRef = useRef(0)
   const slot2ProgRef = useRef(0)
   const slot3ProgRef = useRef(0)
-  const slot4ProgRef = useRef(0)
 
   const slot1GroupRef = useRef()
   const slot2GroupRef = useRef()
   const slot3GroupRef = useRef()
-  const slot4GroupRef = useRef()
   const closedSpineRef = useRef()
   const openGutterRef = useRef()
   const leftLinerRef = useRef()
@@ -465,39 +463,31 @@ export function GrayboxBook({
       rightLinerRef.current.visible = cEase >= 0.15
     }
 
-    // 2. Cascading Continuous Page Flips (f: 0.0 to 4.0)
-    // Slot 1: f in [0.0, 1.0] (Chianti -> Epilogue)
-    const p1 = THREE.MathUtils.clamp(f / 0.85, 0, 1)
+    // 2. Physically backward page-turn cascade: 7/8 -> 5/6 -> 3/4 -> 1/2.
+    // Three actual leaf transfers, not four forward turns that couldn't
+    // possibly land on spread 1. Side materials reveal the newly uncovered
+    // static sheet while the moving leaf carries the outgoing photograph.
+    const introCoverOpen = cEase >= 0.92
+    const p1 = THREE.MathUtils.clamp(f, 0, 1)
+    const p2 = THREE.MathUtils.clamp(f - 1, 0, 1)
+    const p3 = THREE.MathUtils.clamp(f - 2, 0, 1)
     slot1ProgRef.current = p1
-    if (slot1GroupRef.current) {
-      slot1GroupRef.current.visible = isIntro && f >= 0.05 && f <= 0.95 && cEase >= 0.2
-    }
-
-    // Slot 2: f in [0.75, 1.85] (Historic Architecture -> Quiet Streets)
-    const p2 = THREE.MathUtils.clamp((f - 0.75) / 0.85, 0, 1)
     slot2ProgRef.current = p2
-    if (slot2GroupRef.current) {
-      slot2GroupRef.current.visible = isIntro && f >= 0.75 && f <= 1.75
-    }
-
-    // Slot 3: f in [1.55, 2.65] (Together Always Tuscany -> Cobblestones)
-    const p3 = THREE.MathUtils.clamp((f - 1.55) / 0.85, 0, 1)
     slot3ProgRef.current = p3
-    if (slot3GroupRef.current) {
-      slot3GroupRef.current.visible = isIntro && f >= 1.55 && f <= 2.55
+    if (slot1GroupRef.current) {
+      slot1GroupRef.current.visible = isIntro && introCoverOpen && f >= 0.01 && f <= 1.005
     }
-
-    // Slot 4: f in [2.35, 3.30] (settles smoothly on Spread 1: Page 1 Left, Page 2 Right)
-    const p4 = THREE.MathUtils.clamp((f - 2.35) / 0.95, 0, 1)
-    slot4ProgRef.current = p4
-    if (slot4GroupRef.current) {
-      slot4GroupRef.current.visible = isIntro && f >= 2.35
+    if (slot2GroupRef.current) {
+      slot2GroupRef.current.visible = isIntro && introCoverOpen && f >= 1.00 && f <= 2.005
+    }
+    if (slot3GroupRef.current) {
+      slot3GroupRef.current.visible = isIntro && introCoverOpen && f >= 2.00 && f <= 3.0
     }
 
     const motionP = THREE.MathUtils.clamp(flipProgressRef?.current ?? flipProgress, 0, 1)
     // While the opening riffle turns backward through authored spreads 8..1,
     // the paper mass moves from the left stack to the right stack.
-    const introRatio = (7 / (TOTAL_PAGES - 1)) * Math.max(0, 1 - f / 3.4)
+    const introRatio = (6 / (TOTAL_PAGES - 1)) * Math.max(0, 1 - f / 3.0)
     const frameRatio = isIntro
       ? introRatio
       : baseRatio + (targetRatio - baseRatio) * motionP
@@ -512,43 +502,41 @@ export function GrayboxBook({
     // Hide them while the relevant stack is invisible in the opening sequence.
     if (leftPaperRef.current) {
       leftPaperRef.current.position.y = COVER_THICK / 2 + frameLeftThick + 0.0005
-      leftPaperRef.current.visible = !isIntro || f >= 0.75
+      leftPaperRef.current.visible = !isIntro || introCoverOpen
     }
     if (rightPaperRef.current) {
       rightPaperRef.current.position.y = COVER_THICK / 2 + frameRightThick + 0.0005
-      rightPaperRef.current.visible = !isIntro || cEase >= 0.15
+      rightPaperRef.current.visible = !isIntro || introCoverOpen
     }
 
     // 3. Dynamic Stack Heights & Reveal Textures during Intro
     if (isIntro) {
       if (leftBlockMeshRef.current) {
         // Left stack appears once first page lands
-        leftBlockMeshRef.current.visible = f >= 0.75
+        leftBlockMeshRef.current.visible = introCoverOpen
         leftBlockMeshRef.current.scale.y = frameLeftThick
         leftBlockMeshRef.current.position.y = COVER_THICK / 2 + frameLeftThick / 2
       }
 
       if (rightBlockMeshRef.current) {
-        rightBlockMeshRef.current.visible = cEase >= 0.15
+        rightBlockMeshRef.current.visible = introCoverOpen
         rightBlockMeshRef.current.scale.y = frameRightThick
         rightBlockMeshRef.current.position.y = COVER_THICK / 2 + frameRightThick / 2
       }
 
-      // Synchronize top surface textures during cascade so reveal matches lifting page
-      if (f < 0.85) {
-        if (rightTopMat.map !== album08) { rightTopMat.map = album08; rightTopMat.needsUpdate = true }
-      } else if (f < 1.65) {
-        if (leftTopMat.map !== album07) { leftTopMat.map = album07; leftTopMat.needsUpdate = true }
-        if (rightTopMat.map !== album06) { rightTopMat.map = album06; rightTopMat.needsUpdate = true }
-      } else if (f < 2.45) {
-        if (leftTopMat.map !== album05) { leftTopMat.map = album05; leftTopMat.needsUpdate = true }
-        if (rightTopMat.map !== album04) { rightTopMat.map = album04; rightTopMat.needsUpdate = true }
-      } else if (f < 3.25) {
-        if (leftTopMat.map !== album03) { leftTopMat.map = album03; leftTopMat.needsUpdate = true }
-        if (rightTopMat.map !== album02) { rightTopMat.map = album02; rightTopMat.needsUpdate = true }
-      } else {
-        if (leftTopMat.map !== album01) { leftTopMat.map = album01; leftTopMat.needsUpdate = true }
-        if (rightTopMat.map !== album02) { rightTopMat.map = album02; rightTopMat.needsUpdate = true }
+      // Static under-pages change only when the turning leaf hides them.
+      // Slot1 7/8 -> 5/6; slot2 5/6 -> 3/4; slot3 3/4 -> 1/2.
+      const introLeftTex = f < 0.01 ? album07
+        : f < 1 ? album05 : f < 2 ? album03 : album01
+      const introRightTex = f < 1 ? album08
+        : f < 2 ? album06 : f < 3 ? album04 : album02
+      if (leftTopMat.map !== introLeftTex) {
+        leftTopMat.map = introLeftTex
+        leftTopMat.needsUpdate = true
+      }
+      if (rightTopMat.map !== introRightTex) {
+        rightTopMat.map = introRightTex
+        rightTopMat.needsUpdate = true
       }
     } else {
       if (leftBlockMeshRef.current) {
@@ -738,14 +726,14 @@ export function GrayboxBook({
       {/* =================================================================== */}
       {/* 4. INTRO CASCADE: CONTINUOUS FLIPPING PAGES ("一直翻，一直翻，一直翻") */}
       {/* =================================================================== */}
-      {/* Slot 1: Chianti -> Epilogue */}
+      {/* Backwards 7/8 to 5/6: left page 7 rises, page 6 lands on right */}
       <group ref={slot1GroupRef} visible={false}>
         <SkinnedDynamicPage
           anchorsRef={pageAnchorsRef}
           restingProfile={CURVED_PAPER}
           progressRef={slot1ProgRef}
-          direction={1}
-          frontTexture={album08}
+          direction={-1}
+          frontTexture={album06}
           backTexture={album07}
           wingTilt={WING_TILT}
           leftHeight={dynamicLeftHeight}
@@ -753,14 +741,14 @@ export function GrayboxBook({
         />
       </group>
 
-      {/* Slot 2: Historic Architecture -> Quiet Streets */}
+      {/* Backwards 5/6 to 3/4: left page 5 rises, page 4 lands on right */}
       <group ref={slot2GroupRef} visible={false}>
         <SkinnedDynamicPage
           anchorsRef={pageAnchorsRef}
           restingProfile={CURVED_PAPER}
           progressRef={slot2ProgRef}
-          direction={1}
-          frontTexture={album08}
+          direction={-1}
+          frontTexture={album04}
           backTexture={album05}
           wingTilt={WING_TILT}
           leftHeight={dynamicLeftHeight}
@@ -768,14 +756,14 @@ export function GrayboxBook({
         />
       </group>
 
-      {/* Slot 3: Romantic Couple -> Tuscan Alleyway */}
+      {/* Backwards 3/4 to 1/2: left page 3 rises, page 2 lands on right */}
       <group ref={slot3GroupRef} visible={false}>
         <SkinnedDynamicPage
           anchorsRef={pageAnchorsRef}
           restingProfile={CURVED_PAPER}
           progressRef={slot3ProgRef}
-          direction={1}
-          frontTexture={album06}
+          direction={-1}
+          frontTexture={album02}
           backTexture={album03}
           wingTilt={WING_TILT}
           leftHeight={dynamicLeftHeight}
@@ -783,20 +771,6 @@ export function GrayboxBook({
         />
       </group>
 
-      {/* Slot 4: Settles on Spread 1 (Page 1 Left, Page 2 Right) */}
-      <group ref={slot4GroupRef} visible={false}>
-        <SkinnedDynamicPage
-          anchorsRef={pageAnchorsRef}
-          restingProfile={CURVED_PAPER}
-          progressRef={slot4ProgRef}
-          direction={1}
-          frontTexture={album04}
-          backTexture={album01}
-          wingTilt={WING_TILT}
-          leftHeight={dynamicLeftHeight}
-          rightHeight={dynamicRightHeight}
-        />
-      </group>
 
       {/* =================================================================== */}
       {/* 5. INTERACTIVE POST-INTRO FLIPPING PAGE */}
