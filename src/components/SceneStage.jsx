@@ -222,6 +222,7 @@ export function SceneStage({
   studio,
   introAnimation,
   onBookReady,
+  onPropsReady,
 }) {
   const { gl } = useThree()
 
@@ -448,7 +449,7 @@ export function SceneStage({
         }
         color={lighting.keyLightColor ?? '#fff0db'}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[1024, 1024]}
         shadow-camera-near={0.5}
         shadow-camera-far={4.5}
         shadow-camera-left={-0.75}
@@ -516,6 +517,8 @@ export function SceneStage({
             : (lighting.shadowOpacity ?? 0.46)
         }
         scale={1.2}
+        resolution={256}
+        frames={introAnimation?.introState === 'completed' ? 2 : 1}
         blur={
           introAnimation?.introState === 'playing'
             ? 1.0 + ((((introAnimation.poseRef?.current?.posY ?? 18) - 18) / 115) * 1.5)
@@ -571,6 +574,7 @@ export function SceneStage({
             plantRigRef={plantRigRef}
             setSelectedTarget={setSelectedTarget}
             objects={objects}
+            onPropsReady={onPropsReady}
           />
         )}
       </Suspense>

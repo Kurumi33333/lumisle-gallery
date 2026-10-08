@@ -287,3 +287,40 @@ body,
   .scene-loading-screen { transition: none; }
   .scene-loading-ornament, .scene-loading-motion { animation: none; }
 }
+
+
+.scene-loading-track {
+  width: min(270px, 62vw);
+  height: 4px;
+  margin-top: 13px;
+  border-radius: 5px;
+  background: rgba(233, 216, 192, 0.20);
+  overflow: hidden;
+}
+.scene-loading-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #d3b48a;
+  transition: width 200ms ease;
+}
+.scene-loading-count {
+  color: rgba(239, 222, 198, 0.77);
+  font-size: 11px;
+  letter-spacing: 0.11em;
+  font-variant-numeric: tabular-nums;
+}
+.scene-loading-hint {
+  max-width: 280px;
+  color: rgba(239, 222, 198, 0.7);
+  text-align: center;
+  font-size: 11px;
+}
+.app-scene-pending .pager,
+.app-scene-pending .meta,
+.app-scene-pending .intro-skip-hint {
+  visibility: hidden;
+}
+.app-scene-pending .scene-loading-screen {
+  pointer-events: auto;
+}

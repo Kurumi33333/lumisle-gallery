@@ -1,6 +1,7 @@
 import React, { Suspense, useState, useRef, useEffect, useCallback } from 'react'
 import * as THREE from 'three'
 import { Canvas } from '@react-three/fiber'
+import { useProgress } from '@react-three/drei'
 import gsap from 'gsap'
 import { SceneStage } from './components/SceneStage'
 import { useBookInteraction } from './hooks/useBookInteraction'
@@ -14,6 +15,30 @@ gsap.ticker.fps(60)
 export default function App() {
   const intro = useIntroAnimation()
   const [bookReady, setBookReady] = useState(false)
+  const [propsReady, setPropsReady] = useState(false)
+  const [sceneReady, setSceneReady] = useState(false)
+  const { active: assetLoading, progress: assetProgress, loaded: assetLoaded, total: assetTotal } = useProgress()
+  const loadingPhase = !bookReady ? '正在准备主魔法书' : '正在装配桌面场景'
+  const assetPercent = Math.min(99, Math.max(0, Math.round(assetProgress)))
+  const [slowLoad, setSlowLoad] = useState(false)
+  useEffect(() => {
+    if (!sceneReady) return
+    window.__LUMISLE_SCENE_READY__ = true
+    window.dispatchEvent(new Event('lumisle-scene-ready'))
+  }, [sceneReady])
+  useEffect(() => {
+    if (sceneReady) return
+    const timer = setTimeout(() => setSlowLoad(true), 16000)
+    return () => clearTimeout(timer)
+  }, [sceneReady])
+  useEffect(() => {
+    if (!bookReady || !propsReady || sceneReady) return
+    // Wait for a committed GPU frame before revealing the fully populated scene.
+    const a = requestAnimationFrame(() => {
+      requestAnimationFrame(() => setSceneReady(true))
+    })
+    return () => cancelAnimationFrame(a)
+  }, [bookReady, propsReady, sceneReady])
 
   const {
     page,
@@ -197,7 +222,7 @@ export default function App() {
 
   return (
     <div
-      className="app"
+      className={`app${sceneReady ? '': ' app-scene-pending'}`}
       onClick={() => {
         if (intro.introState === 'playing') {
           intro.skipIntro()
@@ -205,7 +230,7 @@ export default function App() {
       }}
     >
       <Canvas
-        dpr={[1, 2]}
+        dpr={[1, 1.5]}
         shadows
         camera={{ position: [0.000, 0.540, 0.880], fov: 19.805 }}
         gl={{
@@ -238,6 +263,12 @@ export default function App() {
             onMetricsUpdate={onMetricsUpdate}
             studio={studio}
             introAnimation={intro}
+            onPropsReady={() => {
+              if (window.__CODEC_BENCH__ && !window.__CODEC_BENCH__.propsReadyMs) {
+                window.__CODEC_BENCH__.propsReadyMs = Math.round(performance.now())
+              }
+              setPropsReady(true)
+            }}
             onBookReady={() => {
               if (window.__CODEC_BENCH__ && !window.__CODEC_BENCH__.bookRigMountedMs) {
                 window.__CODEC_BENCH__.bookRigMountedMs = Math.round(performance.now())
@@ -251,17 +282,37 @@ export default function App() {
         </Suspense>
       </Canvas>
 
-      {/* A deliberately lightweight first paint while the detailed 3D book loads. */}
+      {/* Both hero and all five props must be mounted before the visual reveal. */}
       <div
-        className={`scene-loading-screen${bookReady ? ' is-ready' : ''}`}
+        className={`scene-loading-screen${sceneReady ? ' is-ready' : ''}`}
         aria-live="polite"
-        aria-hidden={bookReady}
+        aria-hidden={sceneReady}
       >
         <span className="scene-loading-ornament" aria-hidden="true">✦</span>
         <span className="scene-loading-title">Lumisle Gallery</span>
         <span className="scene-loading-rule" aria-hidden="true" />
-        <span className="scene-loading-subtitle">正在准备魔法书 · Preparing the grimoire</span>
-        <span className="scene-loading-motion" aria-hidden="true" />
+        <span className="scene-loading-subtitle">{loadingPhase}</span>
+        <div
+          className="scene-loading-track"
+          role="progressbar"
+          aria-label="当前阶段资源加载进度"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={sceneReady ? 100 : assetPercent}
+        >
+          <span
+            className="scene-loading-fill"
+            style={{ width: `${sceneReady ? 100 : assetPercent}%` }}
+          />
+        </div>
+        <span className="scene-loading-count">
+          {sceneReady ? '场景已就绪' :
+            assetLoading ? `资源 ${assetLoaded}/${assetTotal} · ${assetPercent}%` :
+            bookReady ? '正在初始化场景与材质…' : '正在初始化 3D 引擎…'}
+        </span>
+        {slowLoad && !sceneReady && (
+          <span className="scene-loading-hint">资源加载比预期慢，正在继续等待。可检查网络连接。</span>
+        )}
       </div>
 
       {/* Floating HUD Panel for Multi-Object 3D Gizmos & Studio Lighting */}
@@ -317,7 +368,7 @@ export default function App() {
         <span className="icons">♫　⛶　•••</span>
       </div>
 
-      <div className="pager">
+      <div className="pager" aria-hidden={!sceneReady}>
         <button
           onClick={() => triggerFlip(-1)}
           disabled={!canFlipPrev}

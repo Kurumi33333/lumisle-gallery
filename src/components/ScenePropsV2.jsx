@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { useGLTF } from '@react-three/drei'
 
@@ -222,47 +222,58 @@ function OliveVase() {
   )
 }
 
+function AllPropsMounted({ onPropsReady }) {
+  useEffect(() => {
+    onPropsReady?.()
+    if (window.__CODEC_BENCH__) {
+      window.__CODEC_BENCH__.allPropsCommittedMs = Math.round(performance.now())
+    }
+  }, [onPropsReady])
+  return null
+}
+
 export function ScenePropsV2({
   cameraRigRef, bookStackRigRef, penLetterRigRef, candleRigRef, plantRigRef,
-  setSelectedTarget, objects = {},
+  setSelectedTarget, objects = {}, onPropsReady,
 }) {
   // Start the independent Suspense loaders concurrently, after the hero book.
   // Source GLTFs are already trimmed and small: no extra 3.5s phase timer.
   return (
     <>
       <StudioRig target="camera" reference={cameraRigRef} pose={objects.camera} onPick={setSelectedTarget}>
-        <Suspense fallback={null}>
+        
           <group rotation={[0, -0.12, 0]}>
             <PBRAsset asset={SRC.camera} names="Camera_01|Camera_01_strap"
               fitAxis="maxHorizontal" size={0.174} />
           </group>
-        </Suspense>
+        
       </StudioRig>
 
       <StudioRig target="bookStack" reference={bookStackRigRef} pose={objects.bookStack} onPick={setSelectedTarget}>
-        <Suspense fallback={null}><HorizontalBookStack /></Suspense>
+        <HorizontalBookStack />
       </StudioRig>
 
       <StudioRig target="penLetter" reference={penLetterRigRef} pose={objects.penLetter} onPick={setSelectedTarget}>
         <Parchment />
-        <Suspense fallback={null}>
+        
           <group position={[0.051, 0.006, -0.024]} rotation={[0, -0.42, 0]}>
             <PBRAsset asset={SRC.pen} names="stationery_supplies_pen_fancy"
               fitAxis="maxHorizontal" size={0.140} />
           </group>
-        </Suspense>
+        
       </StudioRig>
 
       <StudioRig target="candle" reference={candleRigRef} pose={objects.candle} onPick={setSelectedTarget}>
-        <Suspense fallback={null}>
+        
           <PBRAsset asset={SRC.candle} names="brass_candleholder_01"
             fitAxis="height" size={0.195} />
-        </Suspense>
+        
       </StudioRig>
 
       <StudioRig target="plant" reference={plantRigRef} pose={objects.plant} onPick={setSelectedTarget}>
-        <Suspense fallback={null}><OliveVase /></Suspense>
+        <OliveVase />
       </StudioRig>
+      <AllPropsMounted onPropsReady={onPropsReady} />
     </>
   )
 }
