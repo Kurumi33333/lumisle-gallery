@@ -252,7 +252,7 @@ export function ScenePropsV2({
       <StudioRig target="penLetter" reference={penLetterRigRef} pose={objects.penLetter} onPick={setSelectedTarget}>
         <Parchment />
         {phase >= 2 && <Suspense fallback={null}>
-          <group position={[0.02, 0.010, 0.077]} rotation={[0, 0.18, 0]}>
+          <group position={[0.051, 0.006, -0.024]} rotation={[0, -0.42, 0]}>
             <PBRAsset asset={SRC.pen} names="stationery_supplies_pen_fancy"
               fitAxis="maxHorizontal" size={0.140} />
           </group>
