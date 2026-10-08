@@ -4,8 +4,8 @@
 Make the grimoire feel like a bound physical album rather than two textured boxes, without redesigning the accepted camera, cover art, page content, props, or interaction.
 
 ## Implementation
-- `GrayboxBook.jsx`: Keeps first-spread image UVs and the existing bowed top sheet. A 1mm-overlapping perimeter skirt closes the raised photo surface down into its solid stack on all four sides. Top and cut remain two material groups in one BufferGeometry; no new draw calls beyond the existing multi-material mesh.
-- `SkinnedDynamicPage.jsx`: Closes the 0.3mm physical leaf with four skinned cut-edge ribbons. They inherit the same bone weights as the front/back leaf, so corners curl consistently. No page images or animation timing changed.
+- `GrayboxBook.jsx`: Keeps first-spread image UVs and the existing bowed top sheet. A 1mm-overlapping perimeter skirt closes the raised photo surface down into its solid stack on all four sides. Top and cut remain two material groups in one BufferGeometry; that adds one draw call per resting crown compared with the top-only plane, but no extra mesh, texture download or per-frame geometry upload.
+- `SkinnedDynamicPage.jsx`: Closes the 0.3mm physical leaf with four skinned cut-edge ribbons. They inherit the same bone weights as the front/back leaf, so corners curl consistently. It adds one material draw call per visible turning leaf; no page images or animation timing changed.
 - `?paper=flat` remains the flat-stack comparison. All album/lighting/desk/foliage/codec toggles stay as before.
 
 ## Acceptance gates (not automatically assumed passed)
