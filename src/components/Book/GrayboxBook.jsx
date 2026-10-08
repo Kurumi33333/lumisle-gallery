@@ -651,12 +651,11 @@ export function GrayboxBook({
             ref={leftBlockMeshRef}
             position={[0, COVER_THICK / 2 + leftBlockThick / 2, 0]}
             scale={[1, leftBlockThick, 1]}
+            geometry={layeredBlockGeometry}
             material={leftBlockMaterials}
             castShadow
             receiveShadow
-          >
-            <primitive attach="geometry" object={layeredBlockGeometry} />
-          </mesh>
+          />
           {CURVED_PAPER && (
             <mesh
               ref={leftPaperRef}
@@ -719,12 +718,11 @@ export function GrayboxBook({
             ref={rightBlockMeshRef}
             position={[0, COVER_THICK / 2 + rightBlockThick / 2, 0]}
             scale={[1, rightBlockThick, 1]}
+            geometry={layeredBlockGeometry}
             material={rightBlockMaterials}
             castShadow
             receiveShadow
-          >
-            <primitive attach="geometry" object={layeredBlockGeometry} />
-          </mesh>
+          />
           {CURVED_PAPER && (
             <mesh
               ref={rightPaperRef}

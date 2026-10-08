@@ -264,6 +264,16 @@ export function SkinnedDynamicPage({
     return { skinnedMesh: mesh, bones: boneList }
   }, [frontMat, backMat, edgeMat, castShadow, receiveShadow])
 
+  // SkinnedMesh is mounted via <primitive>: R3F does not own its lifecycle.
+  // Release one geometry, skeleton and the three leaf materials per slot.
+  useEffect(() => () => {
+    skinnedMesh.geometry.dispose()
+    skinnedMesh.skeleton?.dispose()
+    frontMat.dispose()
+    backMat.dispose()
+    edgeMat.dispose()
+  }, [skinnedMesh, frontMat, backMat, edgeMat])
+
   // Cache bones for useFrame updates
   bonesRef.current = bones
 
