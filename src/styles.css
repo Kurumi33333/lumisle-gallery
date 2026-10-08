@@ -222,3 +222,68 @@ body,
     bottom: 3vh;
   }
 }
+
+
+/* Lightweight first paint: do not block the UI thread with a 3D fallback. */
+.scene-loading-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 15px;
+  background:
+    radial-gradient(ellipse 50% 52% at 50% 53%, #37231a 0%, #1b100c 52%, #120a07 100%);
+  color: #eee0c9;
+  pointer-events: none;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 650ms ease, visibility 0s 650ms;
+}
+.scene-loading-screen.is-ready {
+  opacity: 0;
+  visibility: hidden;
+}
+.scene-loading-ornament {
+  font-size: 34px;
+  color: #c5a276;
+  opacity: 0.88;
+  animation: book-loading-glow 2.4s ease-in-out infinite alternate;
+}
+.scene-loading-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(40px, 5vw, 66px);
+  letter-spacing: 0.035em;
+  line-height: 1;
+}
+.scene-loading-rule {
+  display: block;
+  height: 1px;
+  width: min(180px, 32vw);
+  background: linear-gradient(90deg, transparent, #b99b76 50%, transparent);
+  opacity: 0.65;
+}
+.scene-loading-subtitle {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: #c5aa88;
+}
+.scene-loading-motion {
+  display: block;
+  margin-top: 11px;
+  width: 58px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #d3b48a, transparent);
+  transform-origin: center;
+  animation: book-loading-glow 1.2s ease-in-out infinite alternate;
+}
+@keyframes book-loading-glow {
+  0% { opacity: 0.3; transform: scaleX(0.72); }
+  100% { opacity: 1; transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-loading-screen { transition: none; }
+  .scene-loading-ornament, .scene-loading-motion { animation: none; }
+}
