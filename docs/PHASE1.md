@@ -11,6 +11,7 @@ Base: `visual/photographic-stage-v1` at `ea4164baaf7ee9809acc7af7f6427c17dfda864
 - Interactive page-turn progress travels through shared refs instead of React state updates on every animation frame; page-stack thickness and skinned geometry sample that same progress.
 - Static photo materials remain stable across page turns to avoid untracked material churn.
 - Visual QA failures now return a nonzero exit status instead of silently passing the build.
+- Build QA now also drives the real skinned page to 25% in each direction and checks the skeleton angle (not a full visual flip review).
 - Logic checks run in every Cloudflare build.
 
 ## Still outstanding

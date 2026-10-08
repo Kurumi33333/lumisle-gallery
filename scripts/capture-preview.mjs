@@ -181,6 +181,45 @@ try {
       console.log('[album-jpeg] '+(i/1700)+':'+pageTexturePreview.slice(i,i+1700))
     }
   }
+  // Mandatory turn-kinematics smoke, separate from costly opt-in screenshots.
+  // A settled hero screenshot alone cannot prove the ref-driven skinned page
+  // still moves. Exercise both directions and assert the actual bone angle.
+  const turnSmoke = []
+  for (const dir of [1, -1]) {
+    const p = 0.25
+    const eased = p * p * (3 - 2 * p)
+    const tilt = 0.11
+    const expectedAngle = dir > 0
+      ? tilt + (Math.PI - 2 * tilt) * eased
+      : Math.PI - tilt - (Math.PI - 2 * tilt) * eased
+    await page.evaluate((direction) => {
+      if (!window.__TEST_STAGE__?.setFlipProgress) {
+        throw new Error('Missing flip test API')
+      }
+      window.__TEST_STAGE__.setFlipProgress(0.25, direction)
+    }, dir)
+    await page.waitForFunction((expected) => {
+      const hero = window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum')
+      if (!hero) return false
+      const pages = []
+      hero.traverse((node) => { if (node.isSkinnedMesh) pages.push(node) })
+      const activePage = pages.at(-1)
+      if (!activePage?.parent?.visible) return false
+      const actualAngle = activePage.skeleton?.bones?.[0]?.rotation.z
+      return Number.isFinite(actualAngle) &&
+        Math.abs(actualAngle - expected) < 0.04
+    }, expectedAngle, { timeout: 75000, polling: 250 })
+    const actualAngle = await page.evaluate(() => {
+      const hero = window.__SCENE__.getObjectByName('HeroMagicGrimoireAlbum')
+      const pages = []
+      hero.traverse((node) => { if (node.isSkinnedMesh) pages.push(node) })
+      return pages.at(-1).skeleton.bones[0].rotation.z
+    })
+    turnSmoke.push({ direction: dir, progress: p, angleRad: +actualAngle.toFixed(4) })
+  }
+  await page.evaluate(() => window.__TEST_STAGE__?.setFlipProgress?.(0, 1))
+  console.log('[visual-qa] TURN_SMOKE '+JSON.stringify(turnSmoke))
+
   // Physical page-turn regression: do not mistake an intact cover screenshot
   // for proof that the dynamic skinned page still renders at intermediate angles.
   const turnQA=[]
