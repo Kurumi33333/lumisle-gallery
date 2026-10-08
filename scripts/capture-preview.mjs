@@ -1,0 +1,55 @@
+import { chromium } from 'playwright'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+const origin = 'http://127.0.0.1:4173'
+const server = spawn(process.execPath,
+  ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'],
+  { stdio: ['ignore', 'pipe', 'pipe'] })
+server.stderr.on('data', (b) => console.log('[visual-qa] vite:', String(b).slice(0,240)))
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms))
+let browser
+try {
+  let ready=false
+  for(let i=0;i<60;i++){
+    try{const r=await fetch(origin);if(r.ok){ready=true;break}}catch{}
+    await sleep(500)
+  }
+  if(!ready)throw new Error('Vite preview did not start')
+  browser=await chromium.launch({headless:true,args:[
+    '--no-sandbox','--disable-dev-shm-usage',
+    '--use-gl=angle','--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--enable-webgl'
+  ]})
+  const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1})
+  const errors=[]
+  page.on('pageerror', e=>errors.push(String(e).slice(0,250)))
+  page.on('console', msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,240))})
+  page.on('requestfailed',req=>errors.push('REQUEST '+req.url().split('/').slice(-2).join('/')+' '+req.failure()?.errorText))
+  await page.goto(origin+'/?codec=meshopt&qa=1',{waitUntil:'domcontentloaded',timeout:30000})
+  await page.waitForFunction(()=>window.__CODEC_BENCH__?.bookRigMountedMs,{timeout:45000}).catch(()=>{})
+  await page.evaluate(()=>window.__TEST_STAGE__?.skipIntro?.())
+  await page.waitForTimeout(7000)
+  const telemetry=await page.evaluate(()=>{
+    let nodes=0,meshes=0
+    window.__SCENE__?.traverse(o=>{nodes++;if(o.isMesh)meshes++})
+    const resources=performance.getEntriesByType('resource')
+      .filter(x=>/\.glb|\.gltf|\.jpg/.test(x.name))
+      .map(x=>({name:x.name.split('/').pop(),status:x.responseStatus,end:Math.round(x.responseEnd)}))
+    return {nodes,meshes,modelStatus:window.__CODEC_BENCH__,resources:resources.slice(-30)}
+  })
+  console.log('[visual-qa] TELEMETRY '+JSON.stringify(telemetry).slice(0,7000))
+  console.log('[visual-qa] ERRORS '+JSON.stringify(errors.slice(-12)))
+  const data=await page.screenshot({type:'jpeg',quality:36,fullPage:false})
+  fs.writeFileSync('dist/scene-props-v2-review.jpg',data)
+  console.log('[visual-qa] SCREENSHOT '+data.length+' bytes /scene-props-v2-review.jpg')
+  const encoded=data.toString('base64'),chunk=1700
+  for(let i=0;i<encoded.length;i+=chunk){
+    console.log('[visual-jpeg] '+String(i/chunk).padStart(3,'0')+':'+encoded.slice(i,i+chunk))
+  }
+}catch(e){
+  console.log('[visual-qa] FAILED '+String(e))
+}finally{
+  if(browser)await browser.close().catch(()=>{})
+  server.kill('SIGTERM')
+}
