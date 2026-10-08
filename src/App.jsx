@@ -71,6 +71,7 @@ export default function App() {
     page,
     setPage,
     flipProgress,
+    flipProgressRef,
     setFlipProgress,
     setFlipProgressWithDir,
     isFlipping,
@@ -302,6 +303,7 @@ export default function App() {
         <Suspense fallback={null}>
           <SceneStage
             flipProgress={flipProgress}
+            flipProgressRef={flipProgressRef}
             isFlipping={isFlipping}
             isDragging={isDragging}
             flipDirection={flipDirection}

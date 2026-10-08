@@ -67,6 +67,12 @@ export function useBookInteraction({
     setPageState(clamped)
   }, [minPage, maxPage])
 
+  // High-frequency physical motion must not re-render the full React scene.
+  // Only explicit test/UI setters and lifecycle boundaries publish React state.
+  const setMotionProgress = useCallback((val) => {
+    flipProgressRef.current = Math.max(0, Math.min(1.0, val))
+  }, [])
+
   const setFlipProgress = useCallback((val) => {
     const clamped = Math.max(0, Math.min(1.0, val))
     flipProgressRef.current = clamped
@@ -181,7 +187,7 @@ export function useBookInteraction({
         const currentVal = targetVal + delta
         const clampedVal = Math.max(0, Math.min(1.0, currentVal))
 
-        setFlipProgress(clampedVal)
+        setMotionProgress(clampedVal)
 
         // Settle condition: within 0.002 of target or max 650ms elapsed
         if (Math.abs(currentVal - targetVal) < 0.002 || t > 0.65) {
@@ -194,7 +200,7 @@ export function useBookInteraction({
 
       animFrameRef.current = requestAnimationFrame(step)
     },
-    [setFlipProgress]
+    [setMotionProgress, setFlipProgress]
   )
 
   /**
@@ -240,7 +246,7 @@ export function useBookInteraction({
             ? 4 * rawT * rawT * rawT
             : 1 - Math.pow(-2 * rawT + 2, 3) / 2
 
-        setFlipProgress(easedT)
+        setMotionProgress(easedT)
 
         if (rawT < 1.0) {
           animFrameRef.current = requestAnimationFrame(step)
@@ -253,7 +259,7 @@ export function useBookInteraction({
 
       animFrameRef.current = requestAnimationFrame(step)
     },
-    [flipDuration, maxPage, minPage, setCornerTease, setFlipDirection, setFlipProgress, setIsFlipping]
+    [flipDuration, maxPage, minPage, setCornerTease, setFlipDirection, setMotionProgress, setFlipProgress, setIsFlipping]
   )
   executeFlipRef.current = executeFlip
 
@@ -398,9 +404,9 @@ export function useBookInteraction({
         dragRef.current.lastTime = now
       }
 
-      setFlipProgress(rawProgress)
+      setMotionProgress(rawProgress)
     },
-    [setCornerTease, setFlipDirection, setFlipProgress, setIsDragging, setIsFlipping]
+    [setCornerTease, setFlipDirection, setMotionProgress, setIsDragging, setIsFlipping]
   )
 
   const endDrag = useCallback(
@@ -668,6 +674,7 @@ export function useBookInteraction({
     page,
     setPage,
     flipProgress,
+    flipProgressRef,
     setFlipProgress,
     setFlipProgressWithDir,
     isFlipping,

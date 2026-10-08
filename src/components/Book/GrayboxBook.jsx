@@ -140,6 +140,7 @@ function makeRestingPageGeometry(side) {
  */
 export function GrayboxBook({
   flipProgress = 0, // 0 to 1
+  flipProgressRef, // 60fps motion source; React state updates only at lifecycle edges
   isFlipping = false,
   isDragging = false,
   flipDirection = 1, // 1 = forward (1->2), -1 = backward
@@ -317,6 +318,8 @@ export function GrayboxBook({
     return getSpreadTextures(currentPage, flipDirection)
   }, [currentPage, flipDirection])
 
+  // Page-stack mass is sampled directly from the shared motion ref in useFrame,
+  // so React does not have to reconcile the scene on every turn frame.
   // Dynamic stack thickness calculation in 60fps
   const minThick = 0.003
   const usableThick = TOTAL_BLOCK_THICK - 2 * minThick
@@ -545,14 +548,19 @@ export function GrayboxBook({
       slot4GroupRef.current.visible = isIntro && f >= 2.35
     }
 
+    const motionP = THREE.MathUtils.clamp(flipProgressRef?.current ?? flipProgress, 0, 1)
+    const frameRatio = baseRatio + (targetRatio - baseRatio) * motionP
+    const frameLeftThick = minThick + usableThick * frameRatio
+    const frameRightThick = minThick + usableThick * (1.0 - frameRatio)
+
     // The same curved paper surfaces follow the top of each moving page stack.
     // Hide them while the relevant stack is invisible in the opening sequence.
     if (leftPaperRef.current) {
-      leftPaperRef.current.position.y = COVER_THICK / 2 + leftBlockThick + 0.0005
+      leftPaperRef.current.position.y = COVER_THICK / 2 + frameLeftThick + 0.0005
       leftPaperRef.current.visible = !isIntro || f >= 0.75
     }
     if (rightPaperRef.current) {
-      rightPaperRef.current.position.y = COVER_THICK / 2 + rightBlockThick + 0.0005
+      rightPaperRef.current.position.y = COVER_THICK / 2 + frameRightThick + 0.0005
       rightPaperRef.current.visible = !isIntro || cEase >= 0.15
     }
 
@@ -561,14 +569,14 @@ export function GrayboxBook({
       if (leftBlockMeshRef.current) {
         // Left stack appears once first page lands
         leftBlockMeshRef.current.visible = f >= 0.75
-        leftBlockMeshRef.current.scale.y = leftBlockThick
-        leftBlockMeshRef.current.position.y = COVER_THICK / 2 + leftBlockThick / 2
+        leftBlockMeshRef.current.scale.y = frameLeftThick
+        leftBlockMeshRef.current.position.y = COVER_THICK / 2 + frameLeftThick / 2
       }
 
       if (rightBlockMeshRef.current) {
         rightBlockMeshRef.current.visible = cEase >= 0.15
-        rightBlockMeshRef.current.scale.y = rightBlockThick
-        rightBlockMeshRef.current.position.y = COVER_THICK / 2 + rightBlockThick / 2
+        rightBlockMeshRef.current.scale.y = frameRightThick
+        rightBlockMeshRef.current.position.y = COVER_THICK / 2 + frameRightThick / 2
       }
 
       // Synchronize top surface textures during cascade so reveal matches lifting page
@@ -590,13 +598,13 @@ export function GrayboxBook({
     } else {
       if (leftBlockMeshRef.current) {
         leftBlockMeshRef.current.visible = true
-        leftBlockMeshRef.current.scale.y = leftBlockThick
-        leftBlockMeshRef.current.position.y = COVER_THICK / 2 + leftBlockThick / 2
+        leftBlockMeshRef.current.scale.y = frameLeftThick
+        leftBlockMeshRef.current.position.y = COVER_THICK / 2 + frameLeftThick / 2
       }
       if (rightBlockMeshRef.current) {
         rightBlockMeshRef.current.visible = true
-        rightBlockMeshRef.current.scale.y = rightBlockThick
-        rightBlockMeshRef.current.position.y = COVER_THICK / 2 + rightBlockThick / 2
+        rightBlockMeshRef.current.scale.y = frameRightThick
+        rightBlockMeshRef.current.position.y = COVER_THICK / 2 + frameRightThick / 2
       }
       if (leftTopMat.map !== leftSurfaceTex) {
         leftTopMat.map = leftSurfaceTex
@@ -834,6 +842,7 @@ export function GrayboxBook({
       {/* =================================================================== */}
       <SkinnedDynamicPage
         progress={flipProgress}
+        progressRef={flipProgressRef}
         direction={flipDirection}
         wingTilt={WING_TILT}
         frontTexture={dynamicFrontTex}

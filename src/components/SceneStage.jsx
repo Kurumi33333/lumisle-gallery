@@ -211,6 +211,7 @@ function FloatingMagicBookRig({
  */
 export function SceneStage({
   flipProgress = 0,
+  flipProgressRef,
   isFlipping = false,
   isDragging = false,
   flipDirection = 1,
@@ -534,6 +535,7 @@ export function SceneStage({
           {/* Unified High-Definition 3D Grimoire Album: starts closed on desk, smoothly opens with cascading page riffle */}
           <GrayboxBook
             flipProgress={flipProgress}
+            flipProgressRef={flipProgressRef}
             isFlipping={isFlipping}
             isDragging={isDragging}
             flipDirection={flipDirection}
