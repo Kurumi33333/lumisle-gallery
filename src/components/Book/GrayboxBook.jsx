@@ -5,6 +5,11 @@ import { useFrame } from '@react-three/fiber'
 import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
+import {
+  PAGE_WIDTH, PAGE_LENGTH, COVER_THICKNESS, TOTAL_BLOCK_THICKNESS,
+  MIN_BLOCK_THICKNESS, pageGutterAnchor, blockThicknessPair,
+} from '../../utils/boundPageMath.js'
+import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -28,10 +33,10 @@ if (typeof window !== 'undefined') {
 
 const COVER_W = 0.246   // 246mm width per board
 const COVER_L = 0.322   // 322mm length
-const COVER_THICK = 0.008 // 8mm thick luxury leather board
-const BLOCK_W = 0.208   // 208mm archival page width
-const BLOCK_L = 0.286   // 286mm archival page length
-const TOTAL_BLOCK_THICK = 0.024 // 24mm combined page block thickness
+const COVER_THICK = COVER_THICKNESS
+const BLOCK_W = PAGE_WIDTH
+const BLOCK_L = PAGE_LENGTH
+const TOTAL_BLOCK_THICK = TOTAL_BLOCK_THICKNESS
 
 // Shallow V-shape wing tilt: 0.11 rad (~6.3 degrees) per wing -> 167.4° regal obtuse angle
 const WING_TILT = 0.11
@@ -45,86 +50,8 @@ const CURVED_PAPER = typeof window === 'undefined' ||
   new URLSearchParams(window.location.search).get('paper') !== 'flat'
 
 
-/**
- * A curved photo page needs a physical perimeter: the original top-only
- * plane hovered visibly over the flat rectangular page-block. This thin
- * bound-paper crown keeps the authored photo's UVs unchanged and closes
- * the front, back and outer cuts down into the existing page stack.
- *
- * One non-indexed BufferGeometry, two existing materials and no frame-wise
- * vertex uploads or extra texture requests.
- */
-function restingPageLift(x, side) {
-  const u = side === 'left'
-    ? (BLOCK_W / 2 - x) / BLOCK_W
-    : (x + BLOCK_W / 2) / BLOCK_W
-  const edgeLift = 0.0019 * Math.pow(Math.max(0, u - 0.75) / 0.25, 2)
-  const bindingLift = 0.0048 * Math.exp(-Math.pow(u / 0.17, 2))
-  const pageBow = 0.00095 * Math.sin(Math.PI * u)
-  return bindingLift + edgeLift + pageBow
-}
-
-function makeRestingPageGeometry(side) {
-  const surface = new THREE.PlaneGeometry(BLOCK_W, BLOCK_L, 30, 12)
-  surface.rotateX(-Math.PI / 2)
-  const position = surface.attributes.position
-  for (let i = 0; i < position.count; i++) {
-    position.setY(i, restingPageLift(position.getX(i), side))
-  }
-  surface.computeVertexNormals()
-
-  // Convert once, because perimeter and photo face use distinct materials.
-  const expanded = surface.toNonIndexed()
-  const positions = Array.from(expanded.attributes.position.array)
-  const normals = Array.from(expanded.attributes.normal.array)
-  const uvs = Array.from(expanded.attributes.uv.array)
-  const photoVertexCount = positions.length / 3
-  surface.dispose()
-  expanded.dispose()
-
-  // Each strip extends 1mm inside the existing paper block; its lower seam
-  // cannot float above the solid deckle edge at shallow camera angles.
-  const bottomY = -0.001
-  const appendStrip = (xa, za, xb, zb, nx, nz, u0, u1) => {
-    const aTop = [xa, restingPageLift(xa, side), za]
-    const aBottom = [xa, bottomY, za]
-    const bTop = [xb, restingPageLift(xb, side), zb]
-    const bBottom = [xb, bottomY, zb]
-    const corners = [
-      [aTop, u0, 1], [aBottom, u0, 0], [bTop, u1, 1],
-      [aBottom, u0, 0], [bBottom, u1, 0], [bTop, u1, 1],
-    ]
-    for (const [p, u, v] of corners) {
-      positions.push(...p)
-      normals.push(nx, 0, nz)
-      uvs.push(u, v)
-    }
-  }
-
-  // Winding is outward-facing: +Z and -Z fore edges, then ±X page cuts.
-  for (let i = 0; i < 30; i++) {
-    const x0 = -BLOCK_W / 2 + BLOCK_W * i / 30
-    const x1 = -BLOCK_W / 2 + BLOCK_W * (i + 1) / 30
-    appendStrip(x0, BLOCK_L / 2, x1, BLOCK_L / 2, 0, 1, i / 30, (i + 1) / 30)
-    appendStrip(x1, -BLOCK_L / 2, x0, -BLOCK_L / 2, 0, -1, i / 30, (i + 1) / 30)
-  }
-  for (let i = 0; i < 12; i++) {
-    const z0 = -BLOCK_L / 2 + BLOCK_L * i / 12
-    const z1 = -BLOCK_L / 2 + BLOCK_L * (i + 1) / 12
-    appendStrip(BLOCK_W / 2, z1, BLOCK_W / 2, z0, 1, 0, i / 12, (i + 1) / 12)
-    appendStrip(-BLOCK_W / 2, z0, -BLOCK_W / 2, z1, -1, 0, i / 12, (i + 1) / 12)
-  }
-
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  geometry.addGroup(0, photoVertexCount, 0)
-  geometry.addGroup(photoVertexCount, positions.length / 3 - photoVertexCount, 1)
-  geometry.computeBoundingSphere()
-  return geometry
-}
-
+// Crown, bound stack and turning leaf derive their physical shape from one
+// shared profile, rather than independently hand-tuned deformations.
 
 /**
  * MagicGrimoireAlbum (GrayboxBook):
@@ -334,7 +261,7 @@ export function GrayboxBook({
   // Page-stack mass is sampled directly from the shared motion ref in useFrame,
   // so React does not have to reconcile the scene on every turn frame.
   // Dynamic stack thickness calculation in 60fps
-  const minThick = 0.003
+  const minThick = MIN_BLOCK_THICKNESS
   const usableThick = TOTAL_BLOCK_THICK - 2 * minThick
 
   const baseRatio = Math.max(0, Math.min(1.0, (currentPage - 1) / (TOTAL_PAGES - 1)))
@@ -441,14 +368,20 @@ export function GrayboxBook({
     ]
   }, [paperDeckleMaterial, leftTopMat])
 
-  const leftPaperGeometry = useMemo(() => makeRestingPageGeometry('left'), [])
-  const rightPaperGeometry = useMemo(() => makeRestingPageGeometry('right'), [])
+  const leftPaperGeometry = useMemo(() => makeBoundPhotoCrown('left'), [])
+  const rightPaperGeometry = useMemo(() => makeBoundPhotoCrown('right'), [])
+  const layeredBlockGeometry = useMemo(() => makeLayeredPageBlock(), [])
   const leftPaperRef = useRef()
   const rightPaperRef = useRef()
+  const pageAnchorsRef = useRef({
+    left: pageGutterAnchor('left', leftBlockThick, WING_TILT),
+    right: pageGutterAnchor('right', rightBlockThick, WING_TILT),
+  })
   useEffect(() => () => {
     leftPaperGeometry.dispose()
     rightPaperGeometry.dispose()
-  }, [leftPaperGeometry, rightPaperGeometry])
+    layeredBlockGeometry.dispose()
+  }, [leftPaperGeometry, rightPaperGeometry, layeredBlockGeometry])
 
   const rightBlockMaterials = useMemo(() => {
     return [
@@ -562,9 +495,18 @@ export function GrayboxBook({
     }
 
     const motionP = THREE.MathUtils.clamp(flipProgressRef?.current ?? flipProgress, 0, 1)
-    const frameRatio = baseRatio + (targetRatio - baseRatio) * motionP
+    // While the opening riffle turns backward through authored spreads 8..1,
+    // the paper mass moves from the left stack to the right stack.
+    const introRatio = (7 / (TOTAL_PAGES - 1)) * Math.max(0, 1 - f / 3.4)
+    const frameRatio = isIntro
+      ? introRatio
+      : baseRatio + (targetRatio - baseRatio) * motionP
     const frameLeftThick = minThick + usableThick * frameRatio
     const frameRightThick = minThick + usableThick * (1.0 - frameRatio)
+    // Static crowns and skinned leaves now follow the exact same wing
+    // transforms (including 3mm gutter offsets, thickness and book tilt).
+    pageAnchorsRef.current.left = pageGutterAnchor('left', frameLeftThick, WING_TILT)
+    pageAnchorsRef.current.right = pageGutterAnchor('right', frameRightThick, WING_TILT)
 
     // The same curved paper surfaces follow the top of each moving page stack.
     // Hide them while the relevant stack is invisible in the opening sequence.
@@ -713,7 +655,7 @@ export function GrayboxBook({
             castShadow
             receiveShadow
           >
-            <boxGeometry args={[BLOCK_W, 1, BLOCK_L]} />
+            <primitive attach="geometry" object={layeredBlockGeometry} />
           </mesh>
           {CURVED_PAPER && (
             <mesh
@@ -781,7 +723,7 @@ export function GrayboxBook({
             castShadow
             receiveShadow
           >
-            <boxGeometry args={[BLOCK_W, 1, BLOCK_L]} />
+            <primitive attach="geometry" object={layeredBlockGeometry} />
           </mesh>
           {CURVED_PAPER && (
             <mesh
@@ -801,6 +743,8 @@ export function GrayboxBook({
       {/* Slot 1: Chianti -> Epilogue */}
       <group ref={slot1GroupRef} visible={false}>
         <SkinnedDynamicPage
+          anchorsRef={pageAnchorsRef}
+          restingProfile={CURVED_PAPER}
           progressRef={slot1ProgRef}
           direction={1}
           frontTexture={album08}
@@ -814,6 +758,8 @@ export function GrayboxBook({
       {/* Slot 2: Historic Architecture -> Quiet Streets */}
       <group ref={slot2GroupRef} visible={false}>
         <SkinnedDynamicPage
+          anchorsRef={pageAnchorsRef}
+          restingProfile={CURVED_PAPER}
           progressRef={slot2ProgRef}
           direction={1}
           frontTexture={album08}
@@ -827,6 +773,8 @@ export function GrayboxBook({
       {/* Slot 3: Romantic Couple -> Tuscan Alleyway */}
       <group ref={slot3GroupRef} visible={false}>
         <SkinnedDynamicPage
+          anchorsRef={pageAnchorsRef}
+          restingProfile={CURVED_PAPER}
           progressRef={slot3ProgRef}
           direction={1}
           frontTexture={album06}
@@ -840,6 +788,8 @@ export function GrayboxBook({
       {/* Slot 4: Settles on Spread 1 (Page 1 Left, Page 2 Right) */}
       <group ref={slot4GroupRef} visible={false}>
         <SkinnedDynamicPage
+          anchorsRef={pageAnchorsRef}
+          restingProfile={CURVED_PAPER}
           progressRef={slot4ProgRef}
           direction={1}
           frontTexture={album04}
@@ -854,6 +804,8 @@ export function GrayboxBook({
       {/* 5. INTERACTIVE POST-INTRO FLIPPING PAGE */}
       {/* =================================================================== */}
       <SkinnedDynamicPage
+          anchorsRef={pageAnchorsRef}
+          restingProfile={CURVED_PAPER}
         progress={flipProgress}
         progressRef={flipProgressRef}
         direction={flipDirection}

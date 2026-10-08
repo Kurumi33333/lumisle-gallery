@@ -2,10 +2,11 @@ import React, { useMemo, useRef, useEffect } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { flipRotationProgress } from '../../utils/flipKinematics.js'
+import { PAGE_WIDTH, PAGE_LENGTH, PAGE_THICKNESS, restingPageSlope } from '../../utils/boundPageMath.js'
 
 const NUM_BONES = 32
-const PAGE_W = 0.208  // 208mm width (along X) - precisely matches BLOCK_W
-const PAGE_H = 0.286  // 286mm length (along Z) - precisely matches BLOCK_L
+const PAGE_W = PAGE_WIDTH
+const PAGE_H = PAGE_LENGTH
 const SEG_X = 48      // High-resolution subdivision along width for organic cotton flex
 const SEG_Z = 24      // High-resolution subdivision along length for smooth corner roll
 
@@ -26,6 +27,8 @@ const SEG_Z = 24      // High-resolution subdivision along length for smooth cor
 export function SkinnedDynamicPage({
   progress = 0,       // 0 to 1
   progressRef,        // Optional ref for 60fps GPU animation
+  anchorsRef,         // Live geometric gutter anchors shared with resting leaves
+  restingProfile = true,
   direction = 1,      // 1 = forward (right-to-left), -1 = backward (left-to-right)
   wingTilt = 0.11,    // Match book obtuse wing tilt
   frontTexture,
@@ -134,7 +137,7 @@ export function SkinnedDynamicPage({
     }
 
     // Thickness offset for heavy 300gsm paper (0.3mm total thickness)
-    const halfThick = 0.00015 // 0.15mm
+    const halfThick = PAGE_THICKNESS / 2 // 0.15mm
 
     // --- FRONT SIDE (Top face, normal +Y, offset +halfThick) ---
     for (let iz = 0; iz <= nz; iz++) {
@@ -281,12 +284,17 @@ export function SkinnedDynamicPage({
     // hEnd:   elevation of the page stack where the page lands
     // Forward (+1):  Right Block (rightHeight) -> Left Block (leftHeight)
     // Backward (-1): Left Block (leftHeight)  -> Right Block (rightHeight)
-    const hStart = dirSign > 0 ? rightHeight : leftHeight
-    const hEnd = dirSign > 0 ? leftHeight : rightHeight
+    const anchors = anchorsRef?.current
+    const startAnchor = dirSign > 0 ? anchors?.right : anchors?.left
+    const endAnchor = dirSign > 0 ? anchors?.left : anchors?.right
+    const hStart = startAnchor?.y ?? (dirSign > 0 ? rightHeight : leftHeight)
+    const hEnd = endAnchor?.y ?? (dirSign > 0 ? leftHeight : rightHeight)
 
-    // Smooth cubic hermite transition between start and end stack elevations
+    // The static top sheet is the leaf's visible face; subtract half its
+    // physical 0.3mm thickness so either face lands flush at the handoff.
     const stackTransition = p * p * (3 - 2 * p)
-    const hBase = hStart + (hEnd - hStart) * stackTransition
+    const hBase = hStart + (hEnd - hStart) * stackTransition -
+      (restingProfile ? PAGE_THICKNESS / 2 : 0)
 
     // =========================================================================
     // 2. ROOT BONE ROTATION & DELAYED CORNER PEEL ENVELOPE
@@ -306,8 +314,8 @@ export function SkinnedDynamicPage({
     // When flipping forward (+1): root bone starts at +gutterOffset (matching RightPageBlock inner edge)
     // and glides across the spine to -gutterOffset (matching LeftPageBlock inner edge).
     // When flipping backward (-1): starts at -gutterOffset and glides to +gutterOffset.
-    const xStart = dirSign > 0 ? gutterOffset : -gutterOffset
-    const xEnd = dirSign > 0 ? -gutterOffset : gutterOffset
+    const xStart = startAnchor?.x ?? (dirSign > 0 ? gutterOffset : -gutterOffset)
+    const xEnd = endAnchor?.x ?? (dirSign > 0 ? -gutterOffset : gutterOffset)
     const rootX = xStart + (xEnd - xStart) * pRot
 
     const rootLiftEnvelope = Math.sin(Math.pow(p, 0.92) * Math.PI)
@@ -373,8 +381,15 @@ export function SkinnedDynamicPage({
       // 3. Gravity draping: downward deflection toward landing stack
       const bendDrape = gravityDrape * drapeWeight * 0.044
 
+      // At either resting endpoint, the static photo profile is the actual
+      // shape of the leaf. A flipped leaf's local normal faces the opposite
+      // way, hence the smoothly inverted tangent at the landing endpoint.
+      const profileSign = dirSign * (1 - 2 * pRot)
+      const restBend = restingProfile
+        ? profileSign * (restingPageSlope(u) - restingPageSlope((i - 1) / (NUM_BONES - 1)))
+        : 0
       const totalBend = bendPeel + bendArch + bendDrape
-      bone.rotation.z = dirSign * totalBend
+      bone.rotation.z = restBend + dirSign * totalBend
 
       // --- ROTATION AROUND LOCAL X (Torsion / Roll: 3D Corner Peeling & Twisting) ---
       // Negative rotation around local X lifts the +Z edge (bottom corner facing reader)
