@@ -28,8 +28,23 @@ try {
   page.on('requestfailed',req=>errors.push('REQUEST '+req.url().split('/').slice(-2).join('/')+' '+req.failure()?.errorText))
   await page.goto(origin+'/?codec=meshopt&qa=1',{waitUntil:'domcontentloaded',timeout:30000})
   await page.waitForFunction(()=>window.__CODEC_BENCH__?.bookRigMountedMs,{timeout:45000}).catch(()=>{})
-  await page.evaluate(()=>window.__TEST_STAGE__?.skipIntro?.())
-  await page.waitForTimeout(10000)
+  // SceneStage can invoke playIntro after first mount. Force a settled, open
+  // state repeatedly until React commits the completion state.
+  let introCheck={}
+  for(let k=0;k<16;k++){
+    introCheck=await page.evaluate(()=>{
+      window.__TEST_STAGE__?.skipIntro?.()
+      const x=window.__TEST_STAGE__?.intro
+      return {state:window.__TEST_STAGE__?.getIntroState?.(),
+        cover:x?.coverOpenRef?.current?.val,
+        pose:x?.poseRef?.current}
+    })
+    if(introCheck.state==='completed' && introCheck.cover===1)break
+    await page.waitForTimeout(350)
+  }
+  console.log('[visual-qa] INTRO '+JSON.stringify(introCheck))
+  await page.waitForTimeout(12500)
+
   const telemetry=await page.evaluate(()=>{
     let nodes=0,meshes=0
     window.__SCENE__?.traverse(o=>{nodes++;if(o.isMesh)meshes++})

@@ -136,6 +136,16 @@ export default function App() {
     }
   }, [])
 
+  // The isolated visual-QA URL must end at the fully opened hero state. Waiting
+  // for bookReady avoids racing the SceneStage onSceneReady -> playIntro effect.
+  const qaIntroSettled = useRef(false)
+  useEffect(() => {
+    if (!bookReady || qaIntroSettled.current) return
+    if (new URLSearchParams(window.location.search).get('qa') !== '1') return
+    qaIntroSettled.current = true
+    intro.skipIntro()
+  }, [bookReady, intro.skipIntro])
+
   // Expose test & studio controls to window for automated testing and interaction
   useEffect(() => {
     window.__TEST_STAGE__ = {
