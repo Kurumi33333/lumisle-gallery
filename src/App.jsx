@@ -13,6 +13,7 @@ gsap.ticker.fps(60)
 
 export default function App() {
   const intro = useIntroAnimation()
+  const [bookReady, setBookReady] = useState(false)
 
   const {
     page,
@@ -193,9 +194,23 @@ export default function App() {
             onMetricsUpdate={onMetricsUpdate}
             studio={studio}
             introAnimation={intro}
+            onBookReady={() => setBookReady(true)}
           />
         </Suspense>
       </Canvas>
+
+      {/* A deliberately lightweight first paint while the detailed 3D book loads. */}
+      <div
+        className={`scene-loading-screen${bookReady ? ' is-ready' : ''}`}
+        aria-live="polite"
+        aria-hidden={bookReady}
+      >
+        <span className="scene-loading-ornament" aria-hidden="true">✦</span>
+        <span className="scene-loading-title">Lumisle Gallery</span>
+        <span className="scene-loading-rule" aria-hidden="true" />
+        <span className="scene-loading-subtitle">正在准备魔法书 · Preparing the grimoire</span>
+        <span className="scene-loading-motion" aria-hidden="true" />
+      </div>
 
       {/* Floating HUD Panel for Multi-Object 3D Gizmos & Studio Lighting */}
       <SceneStudioPanel
