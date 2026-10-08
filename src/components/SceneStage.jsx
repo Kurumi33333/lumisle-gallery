@@ -254,12 +254,12 @@ export function SceneStage({
     onBookReady?.()
   }, [bookRigNode, introAnimation?.onSceneReady, onBookReady])
 
-  // Load nonessential tabletop props only after the book itself is ready.
+  // Book-only Suspense resolves first. As soon as the book is mounted,
+  // start background GLTF requests on the same turn instead of adding
+  // 600ms (and then several more seconds in ScenePropsV2) of idle time.
   const [loadProps, setLoadProps] = useState(false)
   useEffect(() => {
-    if (!bookRigNode) return
-    const timer = setTimeout(() => setLoadProps(true), 600)
-    return () => clearTimeout(timer)
+    if (bookRigNode) setLoadProps(true)
   }, [bookRigNode])
 
   // Real-time Tone Mapping Exposure sync

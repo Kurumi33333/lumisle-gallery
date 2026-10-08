@@ -76,7 +76,7 @@ export default function App() {
           sizeKiB: Math.round(entry.transferSize / 1024),
           endMs: Math.round(entry.responseEnd),
         }))
-      const report = { ...window.__CODEC_BENCH__, elapsedMs: Math.round(performance.now()), modelResources }
+      const report = { ...window.__CODEC_BENCH__, elapsedMs: Math.round(performance.now()), loadedProps:window.__SCENE_PROPS_METRICS__ || {}, modelResources }
       panel.textContent = JSON.stringify(report, null, 2)
     }
     update()

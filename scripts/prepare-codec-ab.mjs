@@ -53,7 +53,7 @@ for (const [source, destination, names] of selections) {
   // repository already contains matching authored 1K PBR texture sets.
   // Use those native materials (not generated upscales/downscales) for the
   // camera and single candlestick to cut overfetch without visible change.
-  if (source.startsWith('camera/') || source.startsWith('candleholder/')) {
+  if (source.startsWith('camera/') || source.startsWith('candleholder/') || source.startsWith('books/')) {
     for (const image of gltf.images || []) {
       if (!image.uri?.endsWith('_2k.jpg')) continue
       const betterUri = image.uri.replace('_2k.jpg', '_1k.jpg')

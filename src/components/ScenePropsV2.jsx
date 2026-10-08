@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { useGLTF } from '@react-three/drei'
 
@@ -92,6 +92,10 @@ function PBRAsset({ asset, names, orient = [0, 0, 0], fitAxis = 'maxHorizontal',
     () => buildAssetPivot(scene, names, orient, fitAxis, size),
     [scene, names, orient[0], orient[1], orient[2], fitAxis, size]
   )
+  useEffect(() => {
+    const record = (window.__SCENE_PROPS_METRICS__ ||= {})
+    record[names] = Math.round(performance.now())
+  }, [names])
   return <primitive object={object} />
 }
 
@@ -222,52 +226,42 @@ export function ScenePropsV2({
   cameraRigRef, bookStackRigRef, penLetterRigRef, candleRigRef, plantRigRef,
   setSelectedTarget, objects = {},
 }) {
-  // Avoid a burst of five PBR model/material initializations immediately
-  // after the hero book: bring peripheral objects online in priority order.
-  const [phase, setPhase] = useState(0)
-  useEffect(() => {
-    const timers = [
-      setTimeout(() => setPhase(1), 550),
-      setTimeout(() => setPhase(2), 1350),
-      setTimeout(() => setPhase(3), 2450),
-      setTimeout(() => setPhase(4), 3500),
-    ]
-    return () => timers.forEach(clearTimeout)
-  }, [])
+  // Start the independent Suspense loaders concurrently, after the hero book.
+  // Source GLTFs are already trimmed and small: no extra 3.5s phase timer.
   return (
     <>
       <StudioRig target="camera" reference={cameraRigRef} pose={objects.camera} onPick={setSelectedTarget}>
-        {phase >= 3 && <Suspense fallback={null}>
+        <Suspense fallback={null}>
           <group rotation={[0, -0.12, 0]}>
             <PBRAsset asset={SRC.camera} names="Camera_01|Camera_01_strap"
               fitAxis="maxHorizontal" size={0.174} />
           </group>
-        </Suspense>}
+        </Suspense>
       </StudioRig>
 
       <StudioRig target="bookStack" reference={bookStackRigRef} pose={objects.bookStack} onPick={setSelectedTarget}>
-        {phase >= 1 && <Suspense fallback={null}><HorizontalBookStack /></Suspense>}
+        <Suspense fallback={null}><HorizontalBookStack /></Suspense>
       </StudioRig>
 
       <StudioRig target="penLetter" reference={penLetterRigRef} pose={objects.penLetter} onPick={setSelectedTarget}>
         <Parchment />
-        {phase >= 2 && <Suspense fallback={null}>
+        <Suspense fallback={null}>
           <group position={[0.051, 0.006, -0.024]} rotation={[0, -0.42, 0]}>
             <PBRAsset asset={SRC.pen} names="stationery_supplies_pen_fancy"
               fitAxis="maxHorizontal" size={0.140} />
           </group>
-        </Suspense>}
+        </Suspense>
       </StudioRig>
 
       <StudioRig target="candle" reference={candleRigRef} pose={objects.candle} onPick={setSelectedTarget}>
-        {phase >= 4 && <Suspense fallback={null}>
+        <Suspense fallback={null}>
           <PBRAsset asset={SRC.candle} names="brass_candleholder_01"
             fitAxis="height" size={0.195} />
-        </Suspense>}
+        </Suspense>
       </StudioRig>
 
       <StudioRig target="plant" reference={plantRigRef} pose={objects.plant} onPick={setSelectedTarget}>
-        {phase >= 3 && <Suspense fallback={null}><OliveVase /></Suspense>}
+        <Suspense fallback={null}><OliveVase /></Suspense>
       </StudioRig>
     </>
   )

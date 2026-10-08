@@ -21,7 +21,7 @@ try {
     '--enable-unsafe-swiftshader',
     '--enable-webgl'
   ]})
-  const page=await browser.newPage({viewport:{width:800,height:450},deviceScaleFactor:1})
+  const page=await browser.newPage({viewport:{width:1500,height:815},deviceScaleFactor:1})
   const errors=[]
   page.on('pageerror', e=>errors.push(String(e).slice(0,250)))
   page.on('console', msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,240))})
@@ -43,7 +43,26 @@ try {
     await page.waitForTimeout(350)
   }
   console.log('[visual-qa] INTRO '+JSON.stringify(introCheck))
-  await page.waitForTimeout(12500)
+  // Require actual loaded meshes for all five props: book-only screenshots
+  // were being incorrectly accepted while asynchronous model loading lagged.
+  const allReady = await page.waitForFunction(() => {
+    const scene = window.__SCENE__
+    if (!scene) return false
+    return ['cameraRig','bookStackRig','penLetterRig','candleRig','plantRig']
+      .every(name => {
+        const group = scene.getObjectByName(name)
+        if (!group) return false
+        let meshes=0
+        group.traverse(node => { if(node.isMesh) meshes++ })
+        return meshes > 0
+      })
+  }, null, {timeout:55000, polling:400}).then(()=>true).catch(()=>false)
+  if(!allReady) {
+    console.log('[visual-qa] FAILED: missing one or more prop meshes at 55s')
+    throw new Error('Props did not finish rendering within 55 seconds')
+  }
+  await page.waitForTimeout(1500)
+
 
   const telemetry=await page.evaluate(()=>{
     let nodes=0,meshes=0
@@ -89,7 +108,7 @@ try {
     })
     await page.waitForTimeout(1200)
   }catch(e){ console.log('[visual-qa] Force render issue '+String(e)) }
-  console.log('[visual-qa] Starting CDP direct screenshot 800x450')
+  console.log('[visual-qa] Starting CDP direct screenshot 1500x815')
   const client = await page.context().newCDPSession(page)
   let data
   try {
@@ -102,6 +121,13 @@ try {
     data = await page.screenshot({type:'jpeg',quality:30,fullPage:false,timeout:90000,animations:'disabled'})
   }
   fs.writeFileSync('dist/scene-props-v2-review.jpg',data)
+  fs.writeFileSync('dist/scene-props-v2-qa.json',JSON.stringify({
+    timestamp:new Date().toISOString(),
+    viewport:{width:1500,height:815},
+    intro:introCheck,props:await page.evaluate(()=>window.__SCENE_PROPS_METRICS__||{}),
+    errors,telemetry,rigState,view,allReady
+  },null,2))
+  console.log('[visual-qa] VERIFIED five props visible at 1500x815')
   console.log('[visual-qa] SCREENSHOT '+data.length+' bytes /scene-props-v2-review.jpg')
   const encoded=data.toString('base64'),chunk=1700
   for(let i=0;i<encoded.length;i+=chunk){
