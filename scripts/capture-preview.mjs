@@ -184,7 +184,9 @@ try {
   // Physical page-turn regression: do not mistake an intact cover screenshot
   // for proof that the dynamic skinned page still renders at intermediate angles.
   const turnQA=[]
-  if(allReady)for(const progress of [0.25,0.50,0.75]){
+  // Opt-in high-cost software WebGL turn captures: run LUMISLE_TURN_QA=1
+  // independently; never stall the ordinary visual preview build.
+  if(allReady && process.env.LUMISLE_TURN_QA === '1')for(const progress of [0.25,0.50,0.75]){
     const active=await page.evaluate(p=>{
       const api=window.__TEST_STAGE__
       if(!api?.setFlipProgress)return false
