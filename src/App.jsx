@@ -119,7 +119,7 @@ export default function App() {
         }))
       const timing = performance.getEntriesByType('resource')
         .filter(entry => entry.name.startsWith(location.origin) &&
-          /\\.(?:glb|gltf|bin|jpg|jpeg|png|webp|hdr)(?:\\?|$)/i.test(entry.name))
+          /\.(?:glb|gltf|bin|jpg|jpeg|png|webp|hdr)(?:\?|$)/i.test(entry.name))
         .map(entry => ({
           asset: entry.name.split('/').pop(),
           durationSec: +(entry.duration / 1000).toFixed(2),
