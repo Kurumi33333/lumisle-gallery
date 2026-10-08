@@ -1,0 +1,41 @@
+# Phase 2 — physically coherent book-paper system
+
+Base `fix/phase1-logic-stability` (`2721e5e`), isolated draft PR #8.
+Do not cherry-pick into production before geometry regression is reviewed.
+
+## Mechanical model
+- Unit: metres. `boundPageMath.js` alone owns the paper width, page depth,
+  leaf thickness, cover thickness, page rest profile, page tangents and wing gutter anchors.
+- Both photo crowns use `makeBoundPhotoCrown(side)`. The paper edges close into
+  the deckle stack with a 1mm skirt.
+- Both stacks share a `makeLayeredPageBlock()` geometry: 28 tiny, repeatable
+  micro-corrugations on side cuts. Page mass is encoded as Y-scale, preserving
+  exactly 24mm total leaf block thickness across every interactive turn.
+- All five skinned turning sheets read the live anchors from the **same** wing
+  transforms as the resting crown; the old 10mm guessed gutter is fallback only.
+- At rest, the 32-bone leaf tangents integrate the very same restingPageLift()
+  curve; while turning, the resting component gradually reverses handedness
+  as the upward surface changes from the front to the back of the leaf.
+- Intro stack mass moves backward from spread 4 to spread 1; it no longer
+  displays fixed final thickness for all four intro flip slots.
+
+## Invariants to verify
+- 0% forward face coincides with the static right sheet; 100% forward reverse
+  face coincides with the new left sheet. Backward direction is symmetric.
+- At both endpoints, page cut and sheet follow wing tilt, not a flat world plane.
+- No seam crack or photo jump when flipping between right and left.
+- No introduced 2K download or extra model. Geometry memory increases moderately:
+  layered side cuts are built only once and shared between the two blocks.
+
+## QA
+- `npm run test:logic`: gutter transforms, bounded stationary profile, conserved
+  thickness, full finite mesh attributes, outward side normals, tangent integration.
+- Cloudflare Playwright smoke: app mounts, all props mount, no JS errors, real
+  forward and backward 25% angles remain correct.
+- REQUIRED visual review: 0/25/50/75/100% both directions; closed/open intro,
+  corner tease, quick repeat flips and texture handoff.
+- Real desktop GPU frame pacing and first-visit loading not represented by
+  headless software rasterizer tests.
+
+Visual review and real-hardware check remain separate gates: this is not a
+claim of production readiness.
