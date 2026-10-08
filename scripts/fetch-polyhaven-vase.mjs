@@ -51,9 +51,14 @@ let size=file.length
 for(const uri of new Set(uriList)){
  if(/^https?:|^\/|^\.\.(\/|\\)/i.test(uri))
   throw Error('Unexpected external/unsafe glTF dependency '+uri)
- const url=new URL(uri,entry.url).href
+ // Official Poly Haven API includes explicit URLs for texture dependencies:
+ // texture assets are NOT necessarily located relative to the glTF file.
+ const included = entry.include?.[uri] ||
+   Object.entries(entry.include || {}).find(([key]) => path.basename(key) === path.basename(uri))?.[1]
+ const url = included?.url || new URL(uri,entry.url).href
+ if (!included?.url) console.warn('[polyhaven-vase] API did not declare dependency path',uri,'using relative URL')
  const bytes=await get(url)
- const expected=expectedHashes[path.basename(uri)]
+ const expected=included?.md5 || expectedHashes[path.basename(uri)]
  if(expected&&crypto.createHash('md5').update(bytes).digest('hex')!==expected)
   throw Error('Official dependency checksum mismatch '+uri)
  const dest=path.join(root,uri)
