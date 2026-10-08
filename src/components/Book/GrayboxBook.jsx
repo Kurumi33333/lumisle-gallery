@@ -11,7 +11,7 @@ import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 const CODEC = (() => {
   if (typeof window === 'undefined') return 'raw'
   const input = new URLSearchParams(window.location.search).get('codec')
-  return input === 'meshopt' || input === 'draco' ? input : 'raw'
+  return input === 'meshopt' || input === 'draco' || input === 'raw' ? input : 'meshopt'
 })()
 const grimoireAsset = (name) => CODEC === 'raw'
   ? `/models/${name}.glb`

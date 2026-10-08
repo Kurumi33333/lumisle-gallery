@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useThree, useFrame } from '@react-three/fiber'
 import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
-import { DeferredSceneProps } from './DeferredSceneProps'
+import { ScenePropsV2 } from './ScenePropsV2'
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
@@ -561,13 +561,14 @@ export function SceneStage({
       {/* Defer the 22MB props model until the main book is mounted. */}
       <Suspense fallback={null}>
         {loadProps && (
-          <DeferredSceneProps
+          <ScenePropsV2
             cameraRigRef={cameraRigRef}
             bookStackRigRef={bookStackRigRef}
             penLetterRigRef={penLetterRigRef}
             candleRigRef={candleRigRef}
             plantRigRef={plantRigRef}
             setSelectedTarget={setSelectedTarget}
+            objects={objects}
           />
         )}
       </Suspense>
