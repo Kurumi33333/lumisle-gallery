@@ -179,7 +179,7 @@ function FloatingMagicBookRig({
           Math.max(0.015, baseRigRef.current.position.y - 0.05),
           baseRigRef.current.position.z
         )
-        glowLightRef.current.intensity = 0.42
+        glowLightRef.current.intensity = 0.12
       }
     }
   })
@@ -189,7 +189,7 @@ function FloatingMagicBookRig({
       <pointLight
         ref={glowLightRef}
         position={[0, 0.02, 0]}
-        intensity={0.45}
+        intensity={0.12}
         color="#ffe2ba"
         distance={0.45}
         decay={2}

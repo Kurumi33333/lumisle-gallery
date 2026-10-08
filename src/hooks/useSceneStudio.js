@@ -11,14 +11,14 @@ export const INITIAL_STUDIO_CONFIG = {
     book: {
       name: '📖 主魔法书',
       posX: 12.3,
-      posY: 133.6,
+      posY: 94.0,
       posZ: 183.1,
-      rotX: 50.9,
-      rotY: 2.8,
-      rotZ: -0.8,
+      rotX: 34.0,
+      rotY: -4.5,
+      rotZ: -2.2,
       scale: 0.59,
-      breathingEnabled: true,
-      breathAmp: 6.0,
+      breathingEnabled: false,
+      breathAmp: 0.0,
       breathSpeed: 3.9,
     },
     // V2 photographic composition: all props use WORLD metres converted from
@@ -32,8 +32,8 @@ export const INITIAL_STUDIO_CONFIG = {
     // 3. Irregular horizontal leather-bound volumes in the upper-left.
     bookStack: {
       name: '📚 横放古书 · 左后方',
-      posX: -270.0, posY: 0.0, posZ: 25.0,
-      rotX: 0.0, rotY: -12.0, rotZ: 0.0, scale: 1.0,
+      posX: -310.0, posY: 0.0, posZ: -100.0,
+      rotX: 0.0, rotY: -12.0, rotZ: 0.0, scale: 0.74,
     },
     // 4. Handwritten stationery in the lower-left foreground.
     penLetter: {
@@ -50,7 +50,7 @@ export const INITIAL_STUDIO_CONFIG = {
     // 6. Olive branches emerging from an antique vase on the left edge.
     plant: {
       name: '🌿 橄榄枝花瓶 · 左边缘',
-      posX: -255.0, posY: 0.0, posZ: 100.0,
+      posX: -202.0, posY: 0.0, posZ: 156.0,
       rotX: 0.0, rotY: 22.0, rotZ: 0.0, scale: 1.0,
     },
     // 7. Key Sun Light Position (Upper-left window diagonal beam matching reference)

@@ -24,3 +24,17 @@ Meshopt encodes its geometry, retaining vertex/index counts.
 compare source reference for paper warmth, legibility, cast shadows, physical
 plausibility and visual hierarchy; measure real-GPU performance. Preserve
 main for rollback; do not merge unapproved art direction.
+
+## Visual screenshot correction — V1b
+First 1500x815 Chromium screenshot reviewed. Despite detailed PBR materials, the
+dominant visual fail was COMPOSITION: main book read as a front-facing rectangle,
+three volumes dominated the left third, and the metal vessel was obscured.
+
+Second pass proposes a physical 3/4 book pose instead of nearly orthogonal:
+book root X rotation 50.9° -> 34°, Y 2.8° -> -4.5°, Z -0.8° -> -2.2°.
+Lower center by 39.6mm (133.6 -> 94.0), disable 6mm floating/breathing
+and minimize artificial localized book glow. Scale left books to 0.74,
+move them rearward; bring the plant's vessel forward of the pile.
+
+These are test poses subject to **new full screenshot acceptance** and page-turn
+regression before any merge. Do not touch production main.
