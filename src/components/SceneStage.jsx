@@ -241,6 +241,7 @@ export function SceneStage({
 
   // Local state for interactive object nodes
   const [bookRigNode, setBookRigNode] = useState(null)
+  const [introAssetsStatus, setIntroAssetsStatus] = useState('loading')
   const cameraRigRef = useRef()
   const bookStackRigRef = useRef()
   const penLetterRigRef = useRef()
@@ -248,14 +249,22 @@ export function SceneStage({
   const plantRigRef = useRef()
   const keyLightRigRef = useRef()
 
-  // Notify introAnimation that 3D canvas and SceneStage have mounted and are ready to render
-  const sceneReadySentRef = useRef(false)
+  // The main book is available as soon as the rig mounts. Its opening
+  // cinematic has a separate gate: pages 3-8 must actually be decoded.
+  const bookReadySentRef = useRef(false)
   useEffect(() => {
-    if (!bookRigNode || sceneReadySentRef.current) return
-    sceneReadySentRef.current = true
-    introAnimation?.onSceneReady?.()
+    if (!bookRigNode || bookReadySentRef.current) return
+    bookReadySentRef.current = true
     onBookReady?.()
-  }, [bookRigNode, introAnimation?.onSceneReady, onBookReady])
+  }, [bookRigNode, onBookReady])
+
+  const introStartedRef = useRef(false)
+  useEffect(() => {
+    if (!bookRigNode || introAssetsStatus === 'loading' || introStartedRef.current) return
+    introStartedRef.current = true
+    if (introAssetsStatus === 'ready') introAnimation?.onSceneReady?.()
+    else introAnimation?.skipIntro?.()
+  }, [bookRigNode, introAssetsStatus, introAnimation?.onSceneReady, introAnimation?.skipIntro])
 
   // Book-only Suspense resolves first. As soon as the book is mounted,
   // start background GLTF requests on the same turn instead of adding
@@ -534,6 +543,7 @@ export function SceneStage({
             rightBlockProps={rightBlockProps}
             leftBlockProps={leftBlockProps}
             introAnimation={introAnimation}
+            onIntroAssetsStatus={setIntroAssetsStatus}
           />
         </group>
       </FloatingMagicBookRig>

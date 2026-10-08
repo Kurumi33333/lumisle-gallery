@@ -28,7 +28,7 @@ export default function App() {
       elapsedMs: Math.round(performance.now())
     }
   }, [bookReady, propsReady, sceneReady, assetLoaded, assetTotal])
-  const loadingPhase = !bookReady ? '正在加载魔法书' : '正在加载桌面装饰'
+  const loadingPhase = '正在加载魔法书'
   // Resource counts are discoverable while GLTFLoader resolves dependent files.
   // Use two real load phases, weighted by task criticality. Unlike a simulated
   // timer, the bar only moves as Three's LoadingManager reports completion.
@@ -58,13 +58,14 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [sceneReady])
   useEffect(() => {
-    if (!bookReady || !propsReady || sceneReady) return
-    // Wait for a committed GPU frame before revealing the fully populated scene.
+    if (!bookReady || sceneReady) return
+    // A visible, interactive main book must not wait for all decorative props.
+    // The secondary GLTF suspense boundary reveals the props together later.
     const a = requestAnimationFrame(() => {
       requestAnimationFrame(() => setSceneReady(true))
     })
     return () => cancelAnimationFrame(a)
-  }, [bookReady, propsReady, sceneReady])
+  }, [bookReady, sceneReady])
 
   const {
     page,

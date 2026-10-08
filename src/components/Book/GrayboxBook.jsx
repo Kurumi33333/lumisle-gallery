@@ -149,6 +149,7 @@ export function GrayboxBook({
   rightBlockProps,
   leftBlockProps,
   introAnimation,
+  onIntroAssetsStatus,
 }) {
   // Keep only the currently visible spread on the critical path.
   // Other pages are fetched after this component commits, without suspending the book.
@@ -172,41 +173,49 @@ export function GrayboxBook({
   const album01 = useMemo(() => reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
   const album02 = useMemo(() => reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
   const [extraPages, setExtraPages] = useState({})
-  const [sceneSettled, setSceneSettled] = useState(
-    () => typeof window !== 'undefined' && !!window.__LUMISLE_SCENE_READY__
-  )
+  const introStatusCallbackRef = useRef(onIntroAssetsStatus)
+  introStatusCallbackRef.current = onIntroAssetsStatus
+
   useEffect(() => {
-    const onReady = () => setSceneSettled(true)
-    window.addEventListener('lumisle-scene-ready', onReady)
-    if (window.__LUMISLE_SCENE_READY__) setSceneSettled(true)
-    return () => window.removeEventListener('lumisle-scene-ready', onReady)
-  }, [])
-  useEffect(() => {
-    if (!sceneSettled) return
-    // Start nearby spreads only after the full 3D scene has been presented.
-    // Far pages are requested only once the user navigates beyond spread 1.
-    const near = currentPage > 1 ? [3, 4, 5, 6, 7, 8] : [3, 4]
+    // The cinematic actually shows pages 3-8. Fetch them on book mount,
+    // independently of slow decorative props, and begin the intro only once
+    // every page texture is ready. There is no placeholder-image roulette.
     let cancelled = false
     const loader = new THREE.TextureLoader()
-    const timer = setTimeout(() => {
-      for (const number of near) {
-        if (extraPages[number]) continue
-        const path = `/textures/album/page_${String(number).padStart(2, '0')}.jpg`
-        loader.load(path, (texture) => {
-          if (cancelled) { texture.dispose(); return }
+    const loaded = []
+    const pending = [3, 4, 5, 6, 7, 8].map((number) =>
+      new Promise((resolve, reject) => {
+        const url = `/textures/album/page_${String(number).padStart(2, '0')}.jpg`
+        loader.load(url, (texture) => {
           texture.colorSpace = THREE.SRGBColorSpace
           texture.generateMipmaps = true
           texture.minFilter = THREE.LinearMipmapLinearFilter
           texture.magFilter = THREE.LinearFilter
           texture.anisotropy = 8
-          setExtraPages((current) => ({ ...current, [number]: texture }))
-        }, undefined, (error) => {
-          console.warn('Deferred album texture failed:', path, error)
-        })
+          loaded.push(texture)
+          resolve({ number, texture })
+        }, undefined, reject)
+      })
+    )
+
+    Promise.allSettled(pending).then((results) => {
+      if (cancelled) return
+      const complete = results.every((result) => result.status === 'fulfilled')
+      const available = Object.fromEntries(results
+        .filter((result) => result.status === 'fulfilled')
+        .map((result) => [result.value.number, result.value.texture]))
+      setExtraPages(available)
+      if (!complete) {
+        console.error('[album] Intro photo loading failed; bypassing page cascade instead of displaying incorrect photos.')
       }
-    }, currentPage > 1 ? 100 : 500)
-    return () => { cancelled = true; clearTimeout(timer) }
-  }, [sceneSettled, currentPage])
+      introStatusCallbackRef.current?.(complete ? 'ready' : 'error')
+    })
+
+    return () => {
+      cancelled = true
+      for (const texture of loaded) texture.dispose()
+    }
+  }, [])
 
   // While later spreads are loading, preserve a valid texture object in every
   // mesh material. The correct images replace the temporary maps on arrival.
@@ -388,21 +397,21 @@ export function GrayboxBook({
 
   const leftTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
-      map: leftSurfaceTex,
+      map: album01,
       color: '#f4e9db',
       roughness: 0.94,
       metalness: 0.0,
     })
-  }, [leftSurfaceTex])
+  }, [album01])
 
   const rightTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
-      map: rightSurfaceTex,
+      map: album02,
       color: '#f4e9db',
       roughness: 0.94,
       metalness: 0.0,
     })
-  }, [rightSurfaceTex])
+  }, [album02])
 
   // Multi-materials for page blocks: sides are gilded deckle edge, top is active album page
   const leftBlockMaterials = useMemo(() => {

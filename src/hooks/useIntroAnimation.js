@@ -119,6 +119,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       poseRef.current,
       {
         posY: TARGET_BOOK_POSE.posY,
+        posZ: TARGET_BOOK_POSE.posZ,
         rotX: TARGET_BOOK_POSE.rotX,
         rotY: TARGET_BOOK_POSE.rotY,
         rotZ: TARGET_BOOK_POSE.rotZ,
@@ -203,21 +204,11 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     }
   }, [playIntro])
 
-  // Fallback safety timer only in extreme case onSceneReady never fired
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (!hasStartedRef.current) {
-        hasStartedRef.current = true
-        playIntro()
-      }
-    }, 8000)
-    return () => {
-      clearTimeout(timer)
-      if (timelineRef.current) {
-        timelineRef.current.kill()
-      }
-    }
-  }, [playIntro])
+  // Asset readiness owns cinematic start. Never replay an unfinished intro
+  // after an arbitrary timeout while photos or GLTF dependencies are loading.
+  useEffect(() => () => {
+    timelineRef.current?.kill()
+  }, [])
 
   return {
     introState,
