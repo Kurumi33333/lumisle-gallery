@@ -39,3 +39,9 @@ and runtime QA have actually been performed.
 - Still requires **real rendered screenshot review** before a production merge; projected centers are not visual fidelity.
 
 - 2026-10-08: Chrom(e/ium) 800×450 WebGL screenshot inspected. The main book is open and photobook pages show properly, all five prop rigs have >0 meshes, and single candlestick/camera use authored 1K PBR files. Olive foliage crossed the title/subtitle; lean its model farther out toward the left page edge (rotation Z 0.73) and reduce the branch height to 235 mm. Do not claim aesthetic approval until next rendered screenshot.
+
+## Integration checkpoint (2026-10-08)
+- Production build **does not install Playwright or Chromium**; screenshot QA remains optional via `npm run qa:screenshot` only in a suitable dev environment.
+- Production emits only Meshopt grimoire and five compact selected Meshopt prop GLBs, with byte/topology/texture-hash validation. The raw grimoire source files remain available for controlled A/B; no Draco build or Draco decoder copy.
+- Default high-speed native leather is 1K, while `?leather=2k` remains available for photographic comparison.
+- Intended to become the stable base for a separate visual-art-direction branch. Before replacing props, verify provenance, real WebGL screenshot and interaction usability.

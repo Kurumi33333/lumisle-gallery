@@ -1,11 +1,11 @@
 import { extractSelectedProps } from './extract-selected-props.mjs'
 /**
- * Benchmark-only: preserve the original grimoire assets while preparing
- * standalone Draco and Meshopt variants. No mesh simplification, resampling,
+ * Production asset pipeline: preserve original grimoire source while emitting
+ * the verified Meshopt variant. No mesh simplification, resampling,
  * texture recompression, flattening, or artistic/material edits are applied.
  *
- * Cloudflare Pages builds this script through npm run build on the experiment
- * branch only. The production branch is unchanged until explicit review.
+ * Cloudflare Pages builds this script through npm run build. Browser screenshot
+ * QA is a separate command, NEVER part of production builds.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,15 +15,6 @@ import { spawnSync } from 'node:child_process'
 const root = 'public/models'
 const output = path.join(root, 'variants')
 fs.mkdirSync(output, { recursive: true })
-
-// Self-host the official decoder already shipped with Three.js. This avoids
-// the default Google CDN and makes codec tests work on restricted networks.
-const decoderSrc = 'node_modules/three/examples/jsm/libs/draco'
-const decoderOut = 'public/draco'
-if (!fs.existsSync(decoderSrc)) throw new Error('Missing Three.js Draco decoder directory')
-fs.cpSync(decoderSrc, decoderOut, { recursive: true, force: true })
-console.log('[codec-ab] Self-hosted local Draco decoder from ' + decoderSrc)
-
 
 const selections = [
   ['camera/Camera_01_1k.gltf', 'camera/Camera_01_v2.gltf', ['Camera_01', 'Camera_01_strap']],
@@ -85,7 +76,7 @@ for (const [, destination] of selections) {
 }
 
 const parts = ['grimoire_clean_front', 'grimoire_clean_back', 'grimoire_clean_spine']
-const formats = ['meshopt', 'draco']
+const formats = ['meshopt']
 const records = []
 
 const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
