@@ -1,5 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 
+const CINEMATIC_LIGHT = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('lighting') !== 'classic'
+
 export const INITIAL_STUDIO_CONFIG = {
   // Currently active selected target for 3D Gizmo and pose adjustments:
   // 'book' | 'camera' | 'bookStack' | 'penLetter' | 'candle' | 'plant' | 'keyLight'
@@ -68,20 +70,20 @@ export const INITIAL_STUDIO_CONFIG = {
 
   // Studio Lighting & Atmosphere (Calibrated strictly against reference image)
   lighting: {
-    exposure: 1.18,          // ACESFilmic filmic exposure
-    ambientIntensity: 0.62,  // Soft warm ambient fill with rich photographic contrast (no washed-out flat shadows)
+    exposure: CINEMATIC_LIGHT ? 1.05 : 1.18,          // ACESFilmic filmic exposure
+    ambientIntensity: CINEMATIC_LIGHT ? 0.38 : 0.62,  // Soft warm ambient fill with rich photographic contrast (no washed-out flat shadows)
     skyColor: '#fff1de',     // Warm golden room ambient light
     groundColor: '#6c4728',  // Honey walnut desk bounce light
-    keyLightIntensity: 3.5,  // Dramatic golden sunbeam pouring from upper-left window
+    keyLightIntensity: CINEMATIC_LIGHT ? 3.1 : 3.5,  // Dramatic golden sunbeam pouring from upper-left window
     keyLightColor: '#fff0db',// Warm 3200K golden sunlight
-    fillLightIntensity: 0.60,// Soft warm fill from right
+    fillLightIntensity: CINEMATIC_LIGHT ? 0.30 : 0.60,// Soft warm fill from right
     fillLightColor: '#ffe9d2',
     fillLightPos: [1.8, 1.2, 0.5],
-    rimLightIntensity: 0.75, // Golden edge backlight
+    rimLightIntensity: CINEMATIC_LIGHT ? 0.42 : 0.75, // Golden edge backlight
     rimLightColor: '#fff2e0',
     rimLightPos: [-0.3, 1.5, -1.2],
     deskColor: '#ffffff',    // Neutral tint letting calibrated golden oak wood shine naturally without reddish cast
-    deskRoughness: 0.56,     // Oiled satin finish (subtle creamy specular sheen matching reference table)
+    deskRoughness: CINEMATIC_LIGHT ? 0.67 : 0.56,     // Oiled satin finish (subtle creamy specular sheen matching reference table)
     shadowOpacity: 0.55,     // Deep grounding contact shadows
     shadowBlur: 1.8,
   },

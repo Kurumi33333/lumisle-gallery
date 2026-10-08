@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { OliveSprigs } from './OliveSprigs'
 import { useGLTF } from '@react-three/drei'
 
 /**
@@ -208,11 +209,13 @@ function OliveVase() {
       <PBRAsset asset={SRC.antiqueVessel}
         names="brass_vase_03"
         fitAxis="height" size={0.092} />
-      <group position={[0, 0.080, 0]} rotation={[0, -0.20, 0.15]}>
-        {/* Original 1K organic leaf/branch PBR maps, excluding plastic nursery pot. */}
-        <PBRAsset asset={SRC.branches}
-          names="potted_plant_01_stem|potted_plant_01_leaves"
-          fitAxis="height" size={0.19} />
+      <group position={[0, 0.079, 0]} rotation={[0, -0.24, -0.10]}>
+        {typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).get('foliage') === 'legacy'
+          ? <PBRAsset asset={SRC.branches}
+              names="potted_plant_01_stem|potted_plant_01_leaves"
+              fitAxis="height" size={0.19} />
+          : <OliveSprigs />}
       </group>
     </>
   )
