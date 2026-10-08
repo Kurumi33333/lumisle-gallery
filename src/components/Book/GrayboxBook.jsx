@@ -11,11 +11,15 @@ import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 const CODEC = (() => {
   if (typeof window === 'undefined') return 'raw'
   const input = new URLSearchParams(window.location.search).get('codec')
-  return input === 'meshopt' || input === 'draco' ? input : 'raw'
+  return input === 'meshopt' || input === 'draco' || input === 'raw' ? input : 'meshopt'
 })()
 const grimoireAsset = (name) => CODEC === 'raw'
   ? `/models/${name}.glb`
   : `/models/variants/${name}.${CODEC}.glb`
+// 1K is the default for cold visits. An explicit ?leather=2k restores the
+// exact original high-detail maps (no geometry or material parameter changes).
+const LEATHER_DETAIL = (typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('leather') === '2k') ? '2k' : '1k'
 if (CODEC === 'draco') useGLTF.setDecoderPath('/draco/')
 if (typeof window !== 'undefined') {
   window.__CODEC_BENCH__ = { codec: CODEC, navigationStart: performance.timeOrigin }
@@ -68,18 +72,31 @@ export function GrayboxBook({
     '/textures/album/page_01.jpg',
     '/textures/album/page_02.jpg',
     '/textures/album/gilded_deckle_edge.jpg',
-    '/textures/pbr_leather/leather_diff_2k.jpg',
-    '/textures/pbr_leather/leather_nor_gl_2k.jpg',
-    '/textures/pbr_leather/leather_rough_2k.jpg',
+    `/textures/pbr_leather/leather_diff_${LEATHER_DETAIL}.jpg`,
+    `/textures/pbr_leather/leather_nor_gl_${LEATHER_DETAIL}.jpg`,
+    `/textures/pbr_leather/leather_rough_${LEATHER_DETAIL}.jpg`,
   ])
 
   const [extraPages, setExtraPages] = useState({})
+  const [sceneSettled, setSceneSettled] = useState(
+    () => typeof window !== 'undefined' && !!window.__LUMISLE_SCENE_READY__
+  )
   useEffect(() => {
+    const onReady = () => setSceneSettled(true)
+    window.addEventListener('lumisle-scene-ready', onReady)
+    if (window.__LUMISLE_SCENE_READY__) setSceneSettled(true)
+    return () => window.removeEventListener('lumisle-scene-ready', onReady)
+  }, [])
+  useEffect(() => {
+    if (!sceneSettled) return
+    // Start nearby spreads only after the full 3D scene has been presented.
+    // Far pages are requested only once the user navigates beyond spread 1.
+    const near = currentPage > 1 ? [3, 4, 5, 6, 7, 8] : [3, 4]
     let cancelled = false
-    // Defer full album hydration: the first spread is usable immediately.
+    const loader = new THREE.TextureLoader()
     const timer = setTimeout(() => {
-      const loader = new THREE.TextureLoader()
-      for (let number = 3; number <= 8; number++) {
+      for (const number of near) {
+        if (extraPages[number]) continue
         const path = `/textures/album/page_${String(number).padStart(2, '0')}.jpg`
         loader.load(path, (texture) => {
           if (cancelled) { texture.dispose(); return }
@@ -87,18 +104,15 @@ export function GrayboxBook({
           texture.generateMipmaps = true
           texture.minFilter = THREE.LinearMipmapLinearFilter
           texture.magFilter = THREE.LinearFilter
-          texture.anisotropy = 16
+          texture.anisotropy = 8
           setExtraPages((current) => ({ ...current, [number]: texture }))
         }, undefined, (error) => {
           console.warn('Deferred album texture failed:', path, error)
         })
       }
-    }, 900)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [])
+    }, currentPage > 1 ? 100 : 500)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [sceneSettled, currentPage])
 
   // While later spreads are loading, preserve a valid texture object in every
   // mesh material. The correct images replace the temporary maps on arrival.
@@ -132,11 +146,11 @@ export function GrayboxBook({
       t.generateMipmaps = true
       t.minFilter = THREE.LinearMipmapLinearFilter
       t.magFilter = THREE.LinearFilter
-      t.anisotropy = 16
+      t.anisotropy = 8
     }
     for (const t of [leatherNor, leatherRough]) {
       t.generateMipmaps = true
-      t.anisotropy = 16
+      t.anisotropy = 8
     }
     gildedDeckleEdge.wrapS = THREE.RepeatWrapping
     gildedDeckleEdge.wrapT = THREE.ClampToEdgeWrapping
@@ -698,6 +712,6 @@ useGLTF.preload(grimoireAsset('grimoire_clean_spine'), CODEC === 'draco', true)
 useTexture.preload('/textures/album/page_01.jpg')
 useTexture.preload('/textures/album/page_02.jpg')
 useTexture.preload('/textures/album/gilded_deckle_edge.jpg')
-useTexture.preload('/textures/pbr_leather/leather_diff_2k.jpg')
-useTexture.preload('/textures/pbr_leather/leather_nor_gl_2k.jpg')
-useTexture.preload('/textures/pbr_leather/leather_rough_2k.jpg')
+useTexture.preload(`/textures/pbr_leather/leather_diff_${LEATHER_DETAIL}.jpg`)
+useTexture.preload(`/textures/pbr_leather/leather_nor_gl_${LEATHER_DETAIL}.jpg`)
+useTexture.preload(`/textures/pbr_leather/leather_rough_${LEATHER_DETAIL}.jpg`)

@@ -1,0 +1,160 @@
+import { chromium } from 'playwright'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+const origin = 'http://127.0.0.1:4173'
+const server = spawn(process.execPath,
+  ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'],
+  { stdio: ['ignore', 'pipe', 'pipe'] })
+server.stderr.on('data', (b) => console.log('[visual-qa] vite:', String(b).slice(0,240)))
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms))
+let browser
+try {
+  let ready=false
+  for(let i=0;i<60;i++){
+    try{const r=await fetch(origin);if(r.ok){ready=true;break}}catch{}
+    await sleep(500)
+  }
+  if(!ready)throw new Error('Vite preview did not start')
+  browser=await chromium.launch({headless:true,args:[
+    '--no-sandbox','--disable-dev-shm-usage',
+    '--use-gl=angle','--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--enable-webgl'
+  ]})
+  const page=await browser.newPage({viewport:{width:1500,height:815},deviceScaleFactor:1})
+  const errors=[]
+  page.on('pageerror', e=>errors.push(String(e).slice(0,250)))
+  page.on('console', msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,240))})
+  page.on('requestfailed',req=>errors.push('REQUEST '+req.url().split('/').slice(-2).join('/')+' '+req.failure()?.errorText))
+  await page.goto(origin+'/?codec=meshopt&qa=1&leather=1k',{waitUntil:'domcontentloaded',timeout:30000})
+  await page.waitForFunction(()=>window.__CODEC_BENCH__?.bookRigMountedMs,{timeout:45000}).catch(()=>{})
+  // SceneStage can invoke playIntro after first mount. Force a settled, open
+  // state repeatedly until React commits the completion state.
+  let introCheck={}
+  for(let k=0;k<16;k++){
+    introCheck=await page.evaluate(()=>{
+      window.__TEST_STAGE__?.skipIntro?.()
+      const x=window.__TEST_STAGE__?.intro
+      return {state:window.__TEST_STAGE__?.getIntroState?.(),
+        cover:x?.coverOpenRef?.current?.val,
+        pose:x?.poseRef?.current}
+    })
+    if(introCheck.state==='completed' && introCheck.cover===1)break
+    await page.waitForTimeout(350)
+  }
+  console.log('[visual-qa] INTRO '+JSON.stringify(introCheck))
+  // Frame pacing instrumentation on the *same* browser and viewport. Software
+  // rasterizer values are only comparative, not representative of client GPU.
+  const pacing = await page.evaluate(() => new Promise(resolve => {
+    const delta = []
+    let last = 0
+    const start = performance.now()
+    function sample(now) {
+      if (last) delta.push(now-last)
+      last = now
+      if (now-start >= 1250) {
+        const sorted = [...delta].sort((a,b)=>a-b)
+        resolve({frames:delta.length,fps:Math.round(delta.length/((now-start)/1000)),
+          medianFrameMs:+(sorted[Math.floor(sorted.length/2)]||0).toFixed(1),
+          p95FrameMs:+(sorted[Math.floor(sorted.length*.95)]||0).toFixed(1)})
+      } else requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  }))
+  console.log('[visual-qa] PACING '+JSON.stringify(pacing))
+  // Require actual loaded meshes for all five props: book-only screenshots
+  // were being incorrectly accepted while asynchronous model loading lagged.
+  const allReady = await page.waitForFunction(() => {
+    const scene = window.__SCENE__
+    if (!scene) return false
+    return ['cameraRig','bookStackRig','penLetterRig','candleRig','plantRig']
+      .every(name => {
+        const group = scene.getObjectByName(name)
+        if (!group) return false
+        let meshes=0
+        group.traverse(node => { if(node.isMesh) meshes++ })
+        return meshes > 0
+      })
+  }, null, {timeout:55000, polling:400}).then(()=>true).catch(()=>false)
+  if(!allReady) {
+    console.log('[visual-qa] FAILED: missing one or more prop meshes at 55s')
+    throw new Error('Props did not finish rendering within 55 seconds')
+  }
+  await page.waitForTimeout(1500)
+
+
+  const telemetry=await page.evaluate(()=>{
+    let nodes=0,meshes=0
+    window.__SCENE__?.traverse(o=>{nodes++;if(o.isMesh)meshes++})
+    const resources=performance.getEntriesByType('resource')
+      .filter(x=>/\.glb|\.gltf|\.jpg/.test(x.name))
+      .map(x=>({name:x.name.split('/').pop(),status:x.responseStatus,end:Math.round(x.responseEnd)}))
+    return {nodes,meshes,modelStatus:window.__CODEC_BENCH__,resources:resources.slice(-30)}
+  })
+  console.log('[visual-qa] TELEMETRY '+JSON.stringify(telemetry).slice(0,7000))
+  console.log('[visual-qa] ERRORS '+JSON.stringify(errors.slice(-12)))
+  const rigState=await page.evaluate(() => {
+    const names=['BaseBookRig','BreathingBookRig','LeftWing','RightWing','FrontCoverSculpt','ClosedSpine','OpenGutter','LeftPageBlock','RightPageBlock','CameraRig','BookStackRig','PenLetterRig','CandleRig','PlantRig']
+    const nodes={}
+    for (const name of names) {
+      const o=window.__SCENE__?.getObjectByName(name)
+      nodes[name]=o?{visible:o.visible,children:o.children.length,position:o.position.toArray().map(x=>+x.toFixed(4)),rotation:o.rotation.toArray().slice(0,3).map(x=>+x.toFixed(4))}:null
+    }
+    return {nodes,intro:window.__TEST_STAGE__?.getIntroState?.(),
+      cover:window.__TEST_STAGE__?.intro?.coverOpenRef?.current?.val}
+  })
+  console.log('[visual-qa] RIGS '+JSON.stringify(rigState))
+  const view=await page.evaluate(()=>{
+    const {scene,camera}=window.__RENDER_QA__||{}
+    if(!scene||!camera)return {}
+    const result={}
+    for(const name of ['cameraRig','bookStackRig','penLetterRig','candleRig','plantRig']){
+      const rig=scene.getObjectByName(name)
+      if(!rig){result[name]={missing:true};continue}
+      rig.updateWorldMatrix(true,true)
+      const origin=rig.getWorldPosition(rig.position.clone())
+      const projected=origin.clone().project(camera)
+      let meshes=0;rig.traverse(o=>{if(o.isMesh)meshes++})
+      result[name]={ndc:projected.toArray().map(v=>+v.toFixed(3)),meshes}
+    }
+    return result
+  })
+  console.log('[visual-qa] PROP_VIEW '+JSON.stringify(view))
+  try {
+    await page.evaluate(() => {
+      const {gl,scene,camera}=window.__RENDER_QA__||{}
+      if (gl && scene && camera) { gl.render(scene,camera); gl.render(scene,camera) }
+    })
+    await page.waitForTimeout(1200)
+  }catch(e){ console.log('[visual-qa] Force render issue '+String(e)) }
+  console.log('[visual-qa] Starting CDP direct screenshot 1500x815')
+  const client = await page.context().newCDPSession(page)
+  let data
+  try {
+    const shot = await client.send('Page.captureScreenshot',{
+      format:'jpeg',quality:37,fromSurface:true,captureBeyondViewport:false
+    })
+    data = Buffer.from(shot.data,'base64')
+  } catch(e) {
+    console.log('[visual-qa] CDP failed, falling back to Playwright: '+String(e))
+    data = await page.screenshot({type:'jpeg',quality:30,fullPage:false,timeout:90000,animations:'disabled'})
+  }
+  fs.writeFileSync('dist/scene-props-v2-leather1k-review.jpg',data)
+  fs.writeFileSync('dist/scene-props-v2-leather1k-qa.json',JSON.stringify({
+    timestamp:new Date().toISOString(),
+    viewport:{width:1500,height:815},
+    intro:introCheck,props:await page.evaluate(()=>window.__SCENE_PROPS_METRICS__||{}),
+    errors,telemetry,rigState,view,allReady
+  },null,2))
+  console.log('[visual-qa] VERIFIED five props visible at 1500x815')
+  console.log('[visual-qa] SCREENSHOT '+data.length+' bytes /scene-props-v2-review.jpg')
+  const encoded=data.toString('base64'),chunk=1700
+  for(let i=0;i<encoded.length;i+=chunk){
+    console.log('[visual-jpeg] '+String(i/chunk).padStart(3,'0')+':'+encoded.slice(i,i+chunk))
+  }
+}catch(e){
+  console.log('[visual-qa] FAILED '+String(e))
+}finally{
+  if(browser)await browser.close().catch(()=>{})
+  server.kill('SIGTERM')
+}

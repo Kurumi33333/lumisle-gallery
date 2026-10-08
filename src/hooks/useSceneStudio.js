@@ -21,60 +21,37 @@ export const INITIAL_STUDIO_CONFIG = {
       breathAmp: 6.0,
       breathSpeed: 3.9,
     },
-    // 2. Vintage Rangefinder Camera
+    // V2 photographic composition: all props use WORLD metres converted from
+    // these millimetre controls. The camera looks from +Z toward the background.
+    // 2. Camera: partly cropped on the upper-right.
     camera: {
-      name: '📷 复古相机',
-      posX: 250.5,
-      posY: -0.7,
-      posZ: -319.5,
-      rotX: 10.3,
-      rotY: -26.8,
-      rotZ: 5.6,
-      scale: 1.0,
+      name: '📷 复古相机 · 右后方',
+      posX: 305.0, posY: 0.0, posZ: -340.0,
+      rotX: 0.0, rotY: -24.0, rotZ: -1.5, scale: 1.0,
     },
-    // 3. Encyclopedia Book Stack (Grounded antique leather volumes)
+    // 3. Irregular horizontal leather-bound volumes in the upper-left.
     bookStack: {
-      name: '📚 百科书堆',
-      posX: -195.0,
-      posY: 25.0, // Grounded firmly on desk surface
-      posZ: 190.0,
-      rotX: 0.0,
-      rotY: -42.0,
-      rotZ: 0.0,
-      scale: 1.0,
+      name: '📚 横放古书 · 左后方',
+      posX: -270.0, posY: 0.0, posZ: 25.0,
+      rotX: 0.0, rotY: -12.0, rotZ: 0.0, scale: 1.0,
     },
-    // 4. Parchment Manuscript & Fountain Pen
+    // 4. Handwritten stationery in the lower-left foreground.
     penLetter: {
-      name: '✒️ 钢笔信纸',
-      posX: 221.4,
-      posY: 4.5,
-      posZ: 141.2,
-      rotX: 0.0,
-      rotY: 55.7,
-      rotZ: 0.0,
-      scale: 1.0,
+      name: '✒️ 信纸与钢笔 · 左前景',
+      posX: -235.0, posY: 0.0, posZ: 160.0,
+      rotX: 0.0, rotY: -16.0, rotZ: 0.0, scale: 1.0,
     },
-    // 5. Brass Candleholder with Candle
+    // 5. Brass candlestick: intentionally near right background edge.
     candle: {
-      name: '🕯️ 黄铜烛台',
-      posX: 267.9,
-      posY: -0.4,
-      posZ: -53.5,
-      rotX: 0.0,
-      rotY: 0.0,
-      rotZ: 0.0,
-      scale: 1.0,
+      name: '🕯️ 黄铜烛台 · 右后方',
+      posX: 280.0, posY: 0.0, posZ: 85.0,
+      rotX: 0.0, rotY: 0.0, rotZ: 0.0, scale: 1.0,
     },
-    // 6. Potted Olive Plant (background greenery)
+    // 6. Olive branches emerging from an antique vase on the left edge.
     plant: {
-      name: '🌿 橄榄盆栽',
-      posX: -119.6,
-      posY: -112.6,
-      posZ: 89.6,
-      rotX: 0.0,
-      rotY: 0.0,
-      rotZ: 0.0,
-      scale: 1.0,
+      name: '🌿 橄榄枝花瓶 · 左边缘',
+      posX: -255.0, posY: 0.0, posZ: 100.0,
+      rotX: 0.0, rotY: 22.0, rotZ: 0.0, scale: 1.0,
     },
     // 7. Key Sun Light Position (Upper-left window diagonal beam matching reference)
     keyLight: {

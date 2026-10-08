@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "node scripts/prepare-codec-ab.mjs && vite build",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "qa:screenshot": "node scripts/capture-preview.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^9.122.0",

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useThree, useFrame } from '@react-three/fiber'
 import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
-import { DeferredSceneProps } from './DeferredSceneProps'
+import { ScenePropsV2 } from './ScenePropsV2'
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
@@ -222,6 +222,7 @@ export function SceneStage({
   studio,
   introAnimation,
   onBookReady,
+  onPropsReady,
 }) {
   const { gl } = useThree()
 
@@ -246,18 +247,20 @@ export function SceneStage({
   const keyLightRigRef = useRef()
 
   // Notify introAnimation that 3D canvas and SceneStage have mounted and are ready to render
+  const sceneReadySentRef = useRef(false)
   useEffect(() => {
-    if (!bookRigNode) return
+    if (!bookRigNode || sceneReadySentRef.current) return
+    sceneReadySentRef.current = true
     introAnimation?.onSceneReady?.()
     onBookReady?.()
   }, [bookRigNode, introAnimation?.onSceneReady, onBookReady])
 
-  // Load nonessential tabletop props only after the book itself is ready.
+  // Book-only Suspense resolves first. As soon as the book is mounted,
+  // start background GLTF requests on the same turn instead of adding
+  // 600ms (and then several more seconds in ScenePropsV2) of idle time.
   const [loadProps, setLoadProps] = useState(false)
   useEffect(() => {
-    if (!bookRigNode) return
-    const timer = setTimeout(() => setLoadProps(true), 600)
-    return () => clearTimeout(timer)
+    if (bookRigNode) setLoadProps(true)
   }, [bookRigNode])
 
   // Real-time Tone Mapping Exposure sync
@@ -364,46 +367,21 @@ export function SceneStage({
     })
   }, [activeGizmoTarget, selectedTarget, updateObjectTransform])
 
-  // =========================================================================
-  // 60 FPS RENDER RATE LIMITER & ACCURATE PERFORMANCE METRICS ENGINE
-  // =========================================================================
-  // Caps WebGL GPU render draw calls to strictly 60 FPS on high-refresh displays
-  // (90Hz, 120Hz, 144Hz, 165Hz, 240Hz), saving GPU energy and thermal throttling.
-  const lastRenderTimeRef = useRef(performance.now())
-  const accumulatorRef = useRef(0)
-  const targetFps = 60
-  const targetInterval = 1000 / targetFps // 16.6667ms
-  const minInterval = targetInterval - 1.8 // 14.86ms tolerance for 60Hz display refresh jitter
+  // Let React Three Fiber own the WebGL render loop and frame pacing.
+  // The previous manual 'useFrame(..., 1)' took over rendering and skipped
+  // frames on 90/120/144Hz displays, creating visible input judder.
+  useFrame(({ gl }) => {
+    if (!onMetricsUpdate) return
+    onMetricsUpdate({
+      drawCalls: gl.info.render.calls,
+      triangles: gl.info.render.triangles,
+      points: gl.info.render.points,
+      lines: gl.info.render.lines,
+      textures: gl.info.memory.textures,
+      geometries: gl.info.memory.geometries,
+    })
+  })
 
-  useFrame((state) => {
-    const now = performance.now()
-    let delta = now - lastRenderTimeRef.current
-    lastRenderTimeRef.current = now
-
-    // Clamp large delta if window was minimized or tab was backgrounded
-    if (delta > 200) delta = targetInterval
-    accumulatorRef.current += delta
-
-    if (accumulatorRef.current >= minInterval) {
-      // Consume frame interval, preserving sub-millisecond precision
-      accumulatorRef.current = Math.max(0, accumulatorRef.current - targetInterval)
-
-      // 1. Perform WebGL Draw
-      state.gl.render(state.scene, state.camera)
-
-      // 2. Measure performance metrics on actual rendered frames
-      if (onMetricsUpdate && gl && gl.info) {
-        onMetricsUpdate({
-          drawCalls: gl.info.render.calls,
-          triangles: gl.info.render.triangles,
-          points: gl.info.render.points,
-          lines: gl.info.render.lines,
-          textures: gl.info.memory.textures,
-          geometries: gl.info.memory.geometries,
-        })
-      }
-    }
-  }, 1)
 
   const gizmoMode = viewport.gizmoMode || 'none'
   const gizmoSpace = viewport.gizmoSpace || 'local'
@@ -446,7 +424,7 @@ export function SceneStage({
         }
         color={lighting.keyLightColor ?? '#fff0db'}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[1024, 1024]}
         shadow-camera-near={0.5}
         shadow-camera-far={4.5}
         shadow-camera-left={-0.75}
@@ -514,6 +492,8 @@ export function SceneStage({
             : (lighting.shadowOpacity ?? 0.46)
         }
         scale={1.2}
+        resolution={256}
+        frames={introAnimation?.introState === 'completed' ? 2 : 1}
         blur={
           introAnimation?.introState === 'playing'
             ? 1.0 + ((((introAnimation.poseRef?.current?.posY ?? 18) - 18) / 115) * 1.5)
@@ -561,13 +541,15 @@ export function SceneStage({
       {/* Defer the 22MB props model until the main book is mounted. */}
       <Suspense fallback={null}>
         {loadProps && (
-          <DeferredSceneProps
+          <ScenePropsV2
             cameraRigRef={cameraRigRef}
             bookStackRigRef={bookStackRigRef}
             penLetterRigRef={penLetterRigRef}
             candleRigRef={candleRigRef}
             plantRigRef={plantRigRef}
             setSelectedTarget={setSelectedTarget}
+            objects={objects}
+            onPropsReady={onPropsReady}
           />
         )}
       </Suspense>
