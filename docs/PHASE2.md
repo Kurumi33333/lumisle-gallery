@@ -32,6 +32,10 @@ Do not cherry-pick into production before geometry regression is reviewed.
   thickness, full finite mesh attributes, outward side normals, tangent integration.
 - Cloudflare Playwright smoke: app mounts, all props mount, no JS errors, real
   forward and backward 25% angles remain correct.
+- Cloudflare Pages build publishes `phase2-midpoint-forward.jpg` and
+  `phase2-midpoint-backward.jpg` from real WebGL midpoint renders.
+- The cover reaches its opening angle before the intro paper cascade.
+- Dynamic face tint and roughness now match the static photo surface.
 - REQUIRED visual review: 0/25/50/75/100% both directions; closed/open intro,
   corner tease, quick repeat flips and texture handoff.
 - Real desktop GPU frame pacing and first-visit loading not represented by

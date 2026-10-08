@@ -49,7 +49,8 @@ export function SkinnedDynamicPage({
   const frontMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
       map: frontTexture || null,
-      roughness: 0.92,
+      color: '#f4e9db', // same reflectance as static bound-photo crown
+      roughness: 0.94,
       metalness: 0.0,
       side: THREE.FrontSide,
       polygonOffset: true,
@@ -61,7 +62,8 @@ export function SkinnedDynamicPage({
   const backMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
       map: backTexture || null,
-      roughness: 0.92,
+      color: '#f4e9db', // same reflectance as static bound-photo crown
+      roughness: 0.94,
       metalness: 0.0,
       side: THREE.FrontSide,
       polygonOffset: true,

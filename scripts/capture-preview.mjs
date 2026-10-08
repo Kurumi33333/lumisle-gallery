@@ -220,6 +220,27 @@ try {
   await page.evaluate(() => window.__TEST_STAGE__?.setFlipProgress?.(0, 1))
   console.log('[visual-qa] TURN_SMOKE '+JSON.stringify(turnSmoke))
 
+  // Publish midpoint snapshots for reviewing both rotating sheet faces.
+  // The base static hero alone cannot verify transition intersections.
+  const midpointShots = []
+  for (const direction of [1, -1]) {
+    await page.evaluate((dir) => window.__TEST_STAGE__?.setFlipProgress?.(0.5, dir), direction)
+    await page.waitForTimeout(1100)
+    await page.evaluate(() => {
+      const {gl, scene, camera} = window.__RENDER_QA__ || {}
+      if(gl && scene && camera) gl.render(scene, camera)
+    })
+    const label = direction > 0 ? 'forward' : 'backward'
+    const filename = 'dist/phase2-midpoint-' + label + '.jpg'
+    const shot = await page.screenshot({type:'jpeg', quality:42,
+      fullPage:false, timeout:90000})
+    if(shot.length < 10000) throw Error('Midpoint screenshot too small: '+label)
+    fs.writeFileSync(filename, shot)
+    midpointShots.push({direction, bytes:shot.length, filename})
+  }
+  await page.evaluate(() => window.__TEST_STAGE__?.setFlipProgress?.(0, 1))
+  console.log('[visual-qa] MIDPOINT_SHOTS '+JSON.stringify(midpointShots))
+
   // Physical page-turn regression: do not mistake an intact cover screenshot
   // for proof that the dynamic skinned page still renders at intermediate angles.
   const turnQA=[]
