@@ -15,6 +15,8 @@ const BASE_VFOV = 19.805 // Degrees, 58mm lens on 36x20.25mm 16:9 gate
  * Locks horizontal FOV so the book maintains ~63% screen width occupation.
  * Supports interactive camera optical zoom.
  */
+const MATTE_DESK = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('desk') !== 'classic'
+
 export function ResponsiveMasterCamera({ orbitEnabled = false, cameraZoom = 1.0 }) {
   const { camera, size } = useThree()
 
@@ -296,8 +298,8 @@ export function SceneStage({
     return new THREE.MeshStandardMaterial({
       map: woodDiff,
       normalMap: woodNor,
-      normalScale: new THREE.Vector2(0.20, 0.20),
-      roughnessMap: woodRough,
+      normalScale: new THREE.Vector2(MATTE_DESK ? 0.13 : 0.20, MATTE_DESK ? 0.13 : 0.20),
+      roughnessMap: MATTE_DESK ? null : woodRough,
       color: lighting.deskColor || '#ffffff',
       roughness: lighting.deskRoughness ?? 0.38,
       metalness: 0.02,

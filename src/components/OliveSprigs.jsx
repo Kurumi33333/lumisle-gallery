@@ -9,6 +9,7 @@ const STEM_PATHS = [
   [[0,0,0],[-0.008,0.027,-0.001],[-0.017,0.070,-0.006],[-0.034,0.118,-0.013]],
   [[0,0,0],[0.008,0.024,0.003],[0.015,0.056,0.012],[0.025,0.096,0.024]],
   [[0,0,0],[-0.004,0.022,-0.002],[-0.003,0.053,-0.014],[-0.013,0.103,-0.025]],
+  [[0,0,0],[-0.010,0.025,0.007],[-0.015,0.057,0.014],[-0.022,0.108,0.028]],
 ]
 
 function leafGeometry() {
@@ -19,7 +20,7 @@ function leafGeometry() {
   for (let i = 0; i <= divisions; i++) {
     const t = i / divisions
     const blade = Math.pow(Math.sin(Math.PI * t), 1.12)
-    const width = 0.20 * blade
+    const width = 0.235 * blade
     // A subtle furrow and tip curl to catch real directional light.
     const crease = 0.038 * blade
     const bend = 0.075 * t * t
@@ -43,7 +44,7 @@ function makeSprigs() {
   root.name = 'BotanicalOliveSprigs'
   const wood = new THREE.MeshStandardMaterial({color:'#65503a',roughness:0.93})
   const leafMaterial = new THREE.MeshStandardMaterial({
-    color:'#c5cabc', side:THREE.DoubleSide, roughness:0.89,
+    color:'#d4d9cc', side:THREE.DoubleSide, roughness:0.89,
     metalness:0, depthWrite:true,
   })
   const leaves=[]
@@ -54,13 +55,13 @@ function makeSprigs() {
     mesh.name='OliveWoodyStem'
     mesh.castShadow=true
     root.add(mesh)
-    for(let node=2;node<=10;node++){
+    for(let node=1;node<=11;node++){
       const t=node/12
       const point=curve.getPoint(t)
       // Alternate pairs along the stem, each with asymmetry for a living silhouette.
       for(const sign of [-1,1]){
         const alternation=(stemId*11+node*7+Math.max(0,sign))%5
-        const length=(0.014+alternation*0.00135)*(1-(t*0.19))
+        const length=(0.019+alternation*0.00135)*(1-(t*0.19))
         const rotation=new THREE.Euler(
           sign*(0.36+alternation*.085),
           stemId*.48+node*.73 + (sign===1?Math.PI:0),

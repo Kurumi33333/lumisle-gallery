@@ -83,7 +83,7 @@ export const INITIAL_STUDIO_CONFIG = {
     rimLightColor: '#fff2e0',
     rimLightPos: [-0.3, 1.5, -1.2],
     deskColor: '#ffffff',    // Neutral tint letting calibrated golden oak wood shine naturally without reddish cast
-    deskRoughness: CINEMATIC_LIGHT ? 0.67 : 0.56,     // Oiled satin finish (subtle creamy specular sheen matching reference table)
+    deskRoughness: CINEMATIC_LIGHT ? 0.82 : 0.56,     // Oiled satin finish (subtle creamy specular sheen matching reference table)
     shadowOpacity: 0.55,     // Deep grounding contact shadows
     shadowBlur: 1.8,
   },
