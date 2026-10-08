@@ -117,7 +117,30 @@ export default function App() {
           sizeKiB: Math.round(entry.transferSize / 1024),
           endMs: Math.round(entry.responseEnd),
         }))
-      const report = { ...window.__CODEC_BENCH__, elapsedMs: Math.round(performance.now()), loadedProps:window.__SCENE_PROPS_METRICS__ || {}, modelResources }
+      const timing = performance.getEntriesByType('resource')
+        .filter(entry => entry.name.startsWith(location.origin) &&
+          /\\.(?:glb|gltf|bin|jpg|jpeg|png|webp|hdr)(?:\\?|$)/i.test(entry.name))
+        .map(entry => ({
+          asset: entry.name.split('/').pop(),
+          durationSec: +(entry.duration / 1000).toFixed(2),
+          queueSec: +(Math.max(0, entry.requestStart - entry.startTime) / 1000).toFixed(2),
+          waitSec: +(Math.max(0, entry.responseStart - entry.requestStart) / 1000).toFixed(2),
+          downloadSec: +(Math.max(0, entry.responseEnd - entry.responseStart) / 1000).toFixed(2),
+          transferredMB: +(entry.transferSize / 1048576).toFixed(2),
+          protocol: entry.nextHopProtocol || 'unknown'
+        }))
+        .sort((a, b) => b.durationSec - a.durationSec)
+      const resourceTransferMB = +(timing.reduce((sum, entry) => sum + entry.transferredMB, 0)).toFixed(2)
+      window.__LUMISLE_NETWORK_DIAGNOSTICS__ = { timings: timing, resourceTransferMB }
+
+      const report = {
+        ...window.__CODEC_BENCH__,
+        elapsedMs: Math.round(performance.now()),
+        loadedProps: window.__SCENE_PROPS_METRICS__ || {},
+        resourceTransferMB,
+        worstRequests: timing.slice(0, 12),
+        modelResources,
+      }
       panel.textContent = JSON.stringify(report, null, 2)
     }
     update()

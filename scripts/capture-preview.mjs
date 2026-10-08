@@ -26,7 +26,7 @@ try {
   page.on('pageerror', e=>errors.push(String(e).slice(0,250)))
   page.on('console', msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,240))})
   page.on('requestfailed',req=>errors.push('REQUEST '+req.url().split('/').slice(-2).join('/')+' '+req.failure()?.errorText))
-  await page.goto(origin+'/?codec=meshopt&qa=1',{waitUntil:'domcontentloaded',timeout:30000})
+  await page.goto(origin+'/?codec=meshopt&qa=1&leather=1k',{waitUntil:'domcontentloaded',timeout:30000})
   await page.waitForFunction(()=>window.__CODEC_BENCH__?.bookRigMountedMs,{timeout:45000}).catch(()=>{})
   // SceneStage can invoke playIntro after first mount. Force a settled, open
   // state repeatedly until React commits the completion state.
@@ -139,8 +139,8 @@ try {
     console.log('[visual-qa] CDP failed, falling back to Playwright: '+String(e))
     data = await page.screenshot({type:'jpeg',quality:30,fullPage:false,timeout:90000,animations:'disabled'})
   }
-  fs.writeFileSync('dist/scene-props-v2-review.jpg',data)
-  fs.writeFileSync('dist/scene-props-v2-qa.json',JSON.stringify({
+  fs.writeFileSync('dist/scene-props-v2-leather1k-review.jpg',data)
+  fs.writeFileSync('dist/scene-props-v2-leather1k-qa.json',JSON.stringify({
     timestamp:new Date().toISOString(),
     viewport:{width:1500,height:815},
     intro:introCheck,props:await page.evaluate(()=>window.__SCENE_PROPS_METRICS__||{}),

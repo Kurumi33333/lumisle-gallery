@@ -16,6 +16,8 @@ const CODEC = (() => {
 const grimoireAsset = (name) => CODEC === 'raw'
   ? `/models/${name}.glb`
   : `/models/variants/${name}.${CODEC}.glb`
+const LEATHER_DETAIL = (typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('leather') === '1k') ? '1k' : '2k'
 if (CODEC === 'draco') useGLTF.setDecoderPath('/draco/')
 if (typeof window !== 'undefined') {
   window.__CODEC_BENCH__ = { codec: CODEC, navigationStart: performance.timeOrigin }
@@ -68,9 +70,9 @@ export function GrayboxBook({
     '/textures/album/page_01.jpg',
     '/textures/album/page_02.jpg',
     '/textures/album/gilded_deckle_edge.jpg',
-    '/textures/pbr_leather/leather_diff_2k.jpg',
-    '/textures/pbr_leather/leather_nor_gl_2k.jpg',
-    '/textures/pbr_leather/leather_rough_2k.jpg',
+    `/textures/pbr_leather/leather_diff_${LEATHER_DETAIL}.jpg`,
+    `/textures/pbr_leather/leather_nor_gl_${LEATHER_DETAIL}.jpg`,
+    `/textures/pbr_leather/leather_rough_${LEATHER_DETAIL}.jpg`,
   ])
 
   const [extraPages, setExtraPages] = useState({})
@@ -708,6 +710,6 @@ useGLTF.preload(grimoireAsset('grimoire_clean_spine'), CODEC === 'draco', true)
 useTexture.preload('/textures/album/page_01.jpg')
 useTexture.preload('/textures/album/page_02.jpg')
 useTexture.preload('/textures/album/gilded_deckle_edge.jpg')
-useTexture.preload('/textures/pbr_leather/leather_diff_2k.jpg')
-useTexture.preload('/textures/pbr_leather/leather_nor_gl_2k.jpg')
-useTexture.preload('/textures/pbr_leather/leather_rough_2k.jpg')
+useTexture.preload(`/textures/pbr_leather/leather_diff_${LEATHER_DETAIL}.jpg`)
+useTexture.preload(`/textures/pbr_leather/leather_nor_gl_${LEATHER_DETAIL}.jpg`)
+useTexture.preload(`/textures/pbr_leather/leather_rough_${LEATHER_DETAIL}.jpg`)
