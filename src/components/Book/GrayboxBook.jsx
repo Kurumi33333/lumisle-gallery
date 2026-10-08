@@ -36,7 +36,7 @@ const TOTAL_BLOCK_THICK = 0.024 // 24mm combined page block thickness
 // Shallow V-shape wing tilt: 0.11 rad (~6.3 degrees) per wing -> 167.4° regal obtuse angle
 const WING_TILT = 0.11
 /**
- * A light, arching fibre-paper surface laid over the rigid page stack.
+ * A softly bound, solid-edged fibre-paper crown above the rigid page stack.
  * The stack box still supplies clickable area, thickness and gilded edges.
  * This grid uses the same exact photo material and updates its elevation with
  * the top of the stack. No image resampling, no runtime geometry mutations.
@@ -44,22 +44,84 @@ const WING_TILT = 0.11
 const CURVED_PAPER = typeof window === 'undefined' ||
   new URLSearchParams(window.location.search).get('paper') !== 'flat'
 
+
+/**
+ * A curved photo page needs a physical perimeter: the original top-only
+ * plane hovered visibly over the flat rectangular page-block. This thin
+ * bound-paper crown keeps the authored photo's UVs unchanged and closes
+ * the front, back and outer cuts down into the existing page stack.
+ *
+ * One non-indexed BufferGeometry, two existing materials and no frame-wise
+ * vertex uploads or extra texture requests.
+ */
+function restingPageLift(x, side) {
+  const u = side === 'left'
+    ? (BLOCK_W / 2 - x) / BLOCK_W
+    : (x + BLOCK_W / 2) / BLOCK_W
+  const edgeLift = 0.0019 * Math.pow(Math.max(0, u - 0.75) / 0.25, 2)
+  const bindingLift = 0.0048 * Math.exp(-Math.pow(u / 0.17, 2))
+  const pageBow = 0.00095 * Math.sin(Math.PI * u)
+  return bindingLift + edgeLift + pageBow
+}
+
 function makeRestingPageGeometry(side) {
-  const geometry = new THREE.PlaneGeometry(BLOCK_W, BLOCK_L, 30, 12)
-  geometry.rotateX(-Math.PI / 2)
-  const position = geometry.attributes.position
+  const surface = new THREE.PlaneGeometry(BLOCK_W, BLOCK_L, 30, 12)
+  surface.rotateX(-Math.PI / 2)
+  const position = surface.attributes.position
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i)
-    // 'u' measures the distance from the sewn inner gutter.
-    const u = side === 'left'
-      ? (BLOCK_W / 2 - x) / BLOCK_W
-      : (x + BLOCK_W / 2) / BLOCK_W
-    const edgeLift = 0.0019 * Math.pow(Math.max(0, u - 0.75) / 0.25, 2)
-    const bindingLift = 0.0048 * Math.exp(-Math.pow(u / 0.17, 2))
-    const pageBow = 0.00095 * Math.sin(Math.PI * u)
-    position.setY(i, bindingLift + edgeLift + pageBow)
+    position.setY(i, restingPageLift(position.getX(i), side))
   }
-  geometry.computeVertexNormals()
+  surface.computeVertexNormals()
+
+  // Convert once, because perimeter and photo face use distinct materials.
+  const expanded = surface.toNonIndexed()
+  const positions = Array.from(expanded.attributes.position.array)
+  const normals = Array.from(expanded.attributes.normal.array)
+  const uvs = Array.from(expanded.attributes.uv.array)
+  const photoVertexCount = positions.length / 3
+  surface.dispose()
+  expanded.dispose()
+
+  // Each strip extends 1mm inside the existing paper block; its lower seam
+  // cannot float above the solid deckle edge at shallow camera angles.
+  const bottomY = -0.001
+  const appendStrip = (xa, za, xb, zb, nx, nz, u0, u1) => {
+    const aTop = [xa, restingPageLift(xa, side), za]
+    const aBottom = [xa, bottomY, za]
+    const bTop = [xb, restingPageLift(xb, side), zb]
+    const bBottom = [xb, bottomY, zb]
+    const corners = [
+      [aTop, u0, 1], [aBottom, u0, 0], [bTop, u1, 1],
+      [aBottom, u0, 0], [bBottom, u1, 0], [bTop, u1, 1],
+    ]
+    for (const [p, u, v] of corners) {
+      positions.push(...p)
+      normals.push(nx, 0, nz)
+      uvs.push(u, v)
+    }
+  }
+
+  // Winding is outward-facing: +Z and -Z fore edges, then ±X page cuts.
+  for (let i = 0; i < 30; i++) {
+    const x0 = -BLOCK_W / 2 + BLOCK_W * i / 30
+    const x1 = -BLOCK_W / 2 + BLOCK_W * (i + 1) / 30
+    appendStrip(x0, BLOCK_L / 2, x1, BLOCK_L / 2, 0, 1, i / 30, (i + 1) / 30)
+    appendStrip(x1, -BLOCK_L / 2, x0, -BLOCK_L / 2, 0, -1, i / 30, (i + 1) / 30)
+  }
+  for (let i = 0; i < 12; i++) {
+    const z0 = -BLOCK_L / 2 + BLOCK_L * i / 12
+    const z1 = -BLOCK_L / 2 + BLOCK_L * (i + 1) / 12
+    appendStrip(BLOCK_W / 2, z1, BLOCK_W / 2, z0, 1, 0, i / 12, (i + 1) / 12)
+    appendStrip(-BLOCK_W / 2, z0, -BLOCK_W / 2, z1, -1, 0, i / 12, (i + 1) / 12)
+  }
+
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.addGroup(0, photoVertexCount, 0)
+  geometry.addGroup(photoVertexCount, positions.length / 3 - photoVertexCount, 1)
+  geometry.computeBoundingSphere()
   return geometry
 }
 
@@ -627,7 +689,7 @@ export function GrayboxBook({
             <mesh
               ref={leftPaperRef}
               geometry={leftPaperGeometry}
-              material={leftTopMat}
+              material={[leftTopMat, paperDeckleMaterial]}
               position={[0, COVER_THICK / 2 + leftBlockThick + 0.0005, 0]}
               castShadow receiveShadow
             />
@@ -695,7 +757,7 @@ export function GrayboxBook({
             <mesh
               ref={rightPaperRef}
               geometry={rightPaperGeometry}
-              material={rightTopMat}
+              material={[rightTopMat, paperDeckleMaterial]}
               position={[0, COVER_THICK / 2 + rightBlockThick + 0.0005, 0]}
               castShadow receiveShadow
             />
