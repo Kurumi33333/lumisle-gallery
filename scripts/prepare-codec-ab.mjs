@@ -15,6 +15,14 @@ const root = 'public/models'
 const output = path.join(root, 'variants')
 fs.mkdirSync(output, { recursive: true })
 
+// Self-host the official decoder already shipped with Three.js. This avoids
+// the default Google CDN and makes codec tests work on restricted networks.
+const decoderSrc = 'node_modules/three/examples/jsm/libs/draco'
+const decoderOut = 'public/draco'
+if (!fs.existsSync(decoderSrc)) throw new Error('Missing Three.js Draco decoder directory')
+fs.cpSync(decoderSrc, decoderOut, { recursive: true, force: true })
+console.log('[codec-ab] Self-hosted local Draco decoder from ' + decoderSrc)
+
 const parts = ['grimoire_clean_front', 'grimoire_clean_back', 'grimoire_clean_spine']
 const formats = ['draco', 'meshopt']
 const records = []
