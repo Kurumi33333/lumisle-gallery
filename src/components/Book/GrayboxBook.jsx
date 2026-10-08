@@ -470,6 +470,17 @@ export function GrayboxBook({
       slot4GroupRef.current.visible = isIntro && f >= 2.35
     }
 
+    // The same curved paper surfaces follow the top of each moving page stack.
+    // Hide them while the relevant stack is invisible in the opening sequence.
+    if (leftPaperRef.current) {
+      leftPaperRef.current.position.y = COVER_THICK / 2 + leftBlockThick + 0.0005
+      leftPaperRef.current.visible = !isIntro || f >= 0.75
+    }
+    if (rightPaperRef.current) {
+      rightPaperRef.current.position.y = COVER_THICK / 2 + rightBlockThick + 0.0005
+      rightPaperRef.current.visible = !isIntro || cEase >= 0.15
+    }
+
     // 3. Dynamic Stack Heights & Reveal Textures during Intro
     if (isIntro) {
       if (leftBlockMeshRef.current) {
@@ -512,8 +523,6 @@ export function GrayboxBook({
         rightBlockMeshRef.current.scale.y = rightBlockThick
         rightBlockMeshRef.current.position.y = COVER_THICK / 2 + rightBlockThick / 2
       }
-      if (leftPaperRef.current) leftPaperRef.current.position.y = COVER_THICK / 2 + leftBlockThick + 0.0005
-      if (rightPaperRef.current) rightPaperRef.current.position.y = COVER_THICK / 2 + rightBlockThick + 0.0005
       if (leftTopMat.map !== leftSurfaceTex) {
         leftTopMat.map = leftSurfaceTex
         leftTopMat.needsUpdate = true
