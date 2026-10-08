@@ -31,6 +31,8 @@ const selections = [
   // Visually upgraded vessel for the olive branches. Original Poly Haven CC0.
   ['brass_goblets/brass_goblets_1k.gltf', 'brass_goblets/brass_goblet_01_v2.gltf',
     ['brass_goblet_01']],
+  ['vase/brass_vase_03/brass_vase_03_1k.gltf', 'vase/brass_vase_03_v2.gltf',
+    ['brass_vase_03']],
 ]
 for (const [source, destination, names] of selections) {
   extractSelectedProps(root, source, destination, names)

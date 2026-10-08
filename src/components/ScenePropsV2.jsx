@@ -21,7 +21,7 @@ const SRC = Object.freeze({
   pen: '/models/stationery/stationery_supplies_v2.meshopt.glb',
   candle: '/models/candleholder/brass_candleholder_01_v2.meshopt.glb',
   branches: '/models/plant/potted_plant_01_v2.meshopt.glb',
-  antiqueVessel: '/models/brass_goblets/brass_goblet_01_v2.meshopt.glb',
+  antiqueVessel: '/models/vase/brass_vase_03_v2.meshopt.glb',
   card: '/models/postcards/postcard_set_01_v2.gltf',
 })
 
@@ -206,8 +206,8 @@ function OliveVase() {
       {/* Authored Poly Haven CC0 PBR brass metal vessel: more faithful
           patina, engraved rim and material response than synthetic lathe. */}
       <PBRAsset asset={SRC.antiqueVessel}
-        names="brass_goblet_01"
-        fitAxis="height" size={0.084} />
+        names="brass_vase_03"
+        fitAxis="height" size={0.092} />
       <group position={[0, 0.060, 0]} rotation={[0, -0.40, 0.73]}>
         {/* Original 1K organic leaf/branch PBR maps, excluding plastic nursery pot. */}
         <PBRAsset asset={SRC.branches}
