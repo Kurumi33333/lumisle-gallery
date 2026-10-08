@@ -49,6 +49,21 @@ for (const [source, destination, names] of selections) {
   // This eliminates material/texture fetches for discarded set members while
   // retaining the original authored mesh, index/vertex data and all PBR maps.
   const gltf = structuredClone(original)
+  // Tiny, peripheral objects are only 40–110px wide in the camera. The
+  // repository already contains matching authored 1K PBR texture sets.
+  // Use those native materials (not generated upscales/downscales) for the
+  // camera and single candlestick to cut overfetch without visible change.
+  if (source.startsWith('camera/') || source.startsWith('candleholder/')) {
+    for (const image of gltf.images || []) {
+      if (!image.uri?.endsWith('_2k.jpg')) continue
+      const betterUri = image.uri.replace('_2k.jpg', '_1k.jpg')
+      if (fs.existsSync(path.join(root, path.dirname(source), betterUri))) {
+        image.uri = betterUri
+      } else {
+        throw new Error('Missing matching authored 1K material: ' + betterUri)
+      }
+    }
+  }
   gltf.scenes = [{ ...(gltf.scenes?.[gltf.scene ?? 0] || {}), nodes }]
   gltf.scene = 0
   gltf.asset = { ...gltf.asset, extras: { ...(gltf.asset?.extras || {}), selection: names } }

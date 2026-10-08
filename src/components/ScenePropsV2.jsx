@@ -208,7 +208,7 @@ function OliveVase() {
         <meshPhysicalMaterial color="#836034" metalness={0.65} roughness={0.30}
           clearcoat={0.25} clearcoatRoughness={0.45} />
       </mesh>
-      <group position={[0, 0.060, 0]} rotation={[0, -0.40, -0.16]}>
+      <group position={[0, 0.060, 0]} rotation={[0, -0.40, 0.24]}>
         {/* Original 1K organic leaf/branch PBR maps, excluding plastic nursery pot. */}
         <PBRAsset asset={SRC.branches}
           names="potted_plant_01_stem|potted_plant_01_leaves"
