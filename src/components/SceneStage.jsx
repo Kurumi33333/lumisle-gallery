@@ -367,46 +367,21 @@ export function SceneStage({
     })
   }, [activeGizmoTarget, selectedTarget, updateObjectTransform])
 
-  // =========================================================================
-  // 60 FPS RENDER RATE LIMITER & ACCURATE PERFORMANCE METRICS ENGINE
-  // =========================================================================
-  // Caps WebGL GPU render draw calls to strictly 60 FPS on high-refresh displays
-  // (90Hz, 120Hz, 144Hz, 165Hz, 240Hz), saving GPU energy and thermal throttling.
-  const lastRenderTimeRef = useRef(performance.now())
-  const accumulatorRef = useRef(0)
-  const targetFps = 60
-  const targetInterval = 1000 / targetFps // 16.6667ms
-  const minInterval = targetInterval - 1.8 // 14.86ms tolerance for 60Hz display refresh jitter
+  // Let React Three Fiber own the WebGL render loop and frame pacing.
+  // The previous manual 'useFrame(..., 1)' took over rendering and skipped
+  // frames on 90/120/144Hz displays, creating visible input judder.
+  useFrame(({ gl }) => {
+    if (!onMetricsUpdate) return
+    onMetricsUpdate({
+      drawCalls: gl.info.render.calls,
+      triangles: gl.info.render.triangles,
+      points: gl.info.render.points,
+      lines: gl.info.render.lines,
+      textures: gl.info.memory.textures,
+      geometries: gl.info.memory.geometries,
+    })
+  })
 
-  useFrame((state) => {
-    const now = performance.now()
-    let delta = now - lastRenderTimeRef.current
-    lastRenderTimeRef.current = now
-
-    // Clamp large delta if window was minimized or tab was backgrounded
-    if (delta > 200) delta = targetInterval
-    accumulatorRef.current += delta
-
-    if (accumulatorRef.current >= minInterval) {
-      // Consume frame interval, preserving sub-millisecond precision
-      accumulatorRef.current = Math.max(0, accumulatorRef.current - targetInterval)
-
-      // 1. Perform WebGL Draw
-      state.gl.render(state.scene, state.camera)
-
-      // 2. Measure performance metrics on actual rendered frames
-      if (onMetricsUpdate && gl && gl.info) {
-        onMetricsUpdate({
-          drawCalls: gl.info.render.calls,
-          triangles: gl.info.render.triangles,
-          points: gl.info.render.points,
-          lines: gl.info.render.lines,
-          textures: gl.info.memory.textures,
-          geometries: gl.info.memory.geometries,
-        })
-      }
-    }
-  }, 1)
 
   const gizmoMode = viewport.gizmoMode || 'none'
   const gizmoSpace = viewport.gizmoSpace || 'local'

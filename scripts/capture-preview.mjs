@@ -43,6 +43,25 @@ try {
     await page.waitForTimeout(350)
   }
   console.log('[visual-qa] INTRO '+JSON.stringify(introCheck))
+  // Frame pacing instrumentation on the *same* browser and viewport. Software
+  // rasterizer values are only comparative, not representative of client GPU.
+  const pacing = await page.evaluate(() => new Promise(resolve => {
+    const delta = []
+    let last = 0
+    const start = performance.now()
+    function sample(now) {
+      if (last) delta.push(now-last)
+      last = now
+      if (now-start >= 1250) {
+        const sorted = [...delta].sort((a,b)=>a-b)
+        resolve({frames:delta.length,fps:Math.round(delta.length/((now-start)/1000)),
+          medianFrameMs:+(sorted[Math.floor(sorted.length/2)]||0).toFixed(1),
+          p95FrameMs:+(sorted[Math.floor(sorted.length*.95)]||0).toFixed(1)})
+      } else requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  }))
+  console.log('[visual-qa] PACING '+JSON.stringify(pacing))
   // Require actual loaded meshes for all five props: book-only screenshots
   // were being incorrectly accepted while asynchronous model loading lagged.
   const allReady = await page.waitForFunction(() => {
