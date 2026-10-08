@@ -95,10 +95,17 @@ function compareEquivalent(original, variant) {
   // Exact topology, material settings and embedded texture bytes are measured.
   for (const key of ['nodes', 'names', 'meshes', 'primitives', 'counts', 'materialSemantics', 'textures', 'images', 'imageHashes', 'animations', 'skins', 'scenes']) {
     if (JSON.stringify(original[key]) !== JSON.stringify(variant[key])) {
+      const before = JSON.stringify(original[key])
+      const after = JSON.stringify(variant[key])
+      let offset = 0
+      while (offset < Math.min(before.length, after.length) && before[offset] === after[offset]) offset++
       differences.push({
         key,
-        baseline: JSON.stringify(original[key]).slice(0, 500),
-        transformed: JSON.stringify(variant[key]).slice(0, 500),
+        firstMismatchOffset: offset,
+        baselineLength: before.length,
+        transformedLength: after.length,
+        baseline: before.slice(Math.max(0, offset - 90), offset + 210),
+        transformed: after.slice(Math.max(0, offset - 90), offset + 210),
       })
     }
   }
