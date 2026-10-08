@@ -1,3 +1,4 @@
+import { extractSelectedProps } from './extract-selected-props.mjs'
 /**
  * Benchmark-only: preserve the original grimoire assets while preparing
  * standalone Draco and Meshopt variants. No mesh simplification, resampling,
@@ -38,39 +39,7 @@ const selections = [
     ['postcard_01']],
 ]
 for (const [source, destination, names] of selections) {
-  const original = JSON.parse(fs.readFileSync(path.join(root, source), 'utf8'))
-  const nodes = names.map((name) => {
-    const index = original.nodes.findIndex((node) => node.name === name)
-    if (index < 0) throw new Error('Asset selector not found: ' + name)
-    return index
-  })
-  // GLTFLoader only resolves resources belonging to instantiated scene roots.
-  // Keep original external buffer/texture files and their native resolution.
-  // This eliminates material/texture fetches for discarded set members while
-  // retaining the original authored mesh, index/vertex data and all PBR maps.
-  const gltf = structuredClone(original)
-  // Tiny, peripheral objects are only 40–110px wide in the camera. The
-  // repository already contains matching authored 1K PBR texture sets.
-  // Use those native materials (not generated upscales/downscales) for the
-  // camera and single candlestick to cut overfetch without visible change.
-  if (source.startsWith('camera/') || source.startsWith('candleholder/') || source.startsWith('books/')) {
-    for (const image of gltf.images || []) {
-      if (!image.uri?.endsWith('_2k.jpg')) continue
-      const betterUri = image.uri.replace('_2k.jpg', '_1k.jpg')
-      if (fs.existsSync(path.join(root, path.dirname(source), betterUri))) {
-        image.uri = betterUri
-      } else {
-        throw new Error('Missing matching authored 1K material: ' + betterUri)
-      }
-    }
-  }
-  gltf.scenes = [{ ...(gltf.scenes?.[gltf.scene ?? 0] || {}), nodes }]
-  gltf.scene = 0
-  gltf.asset = { ...gltf.asset, extras: { ...(gltf.asset?.extras || {}), selection: names } }
-  const out = path.join(root, destination)
-  fs.mkdirSync(path.dirname(out), { recursive: true })
-  fs.writeFileSync(out, JSON.stringify(gltf))
-  console.log('[props-v2] selected ' + names.join('|') + ' from ' + source)
+  extractSelectedProps(root, source, destination, names)
 }
 
 const parts = ['grimoire_clean_front', 'grimoire_clean_back', 'grimoire_clean_spine']
