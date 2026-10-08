@@ -50,7 +50,7 @@ export const INITIAL_STUDIO_CONFIG = {
     // 6. Olive branches emerging from an antique vase on the left edge.
     plant: {
       name: '🌿 橄榄枝花瓶 · 左边缘',
-      posX: -330.0, posY: 0.0, posZ: -110.0,
+      posX: -255.0, posY: 0.0, posZ: 50.0,
       rotX: 0.0, rotY: 22.0, rotZ: 0.0, scale: 1.0,
     },
     // 7. Key Sun Light Position (Upper-left window diagonal beam matching reference)
