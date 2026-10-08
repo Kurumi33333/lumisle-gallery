@@ -50,7 +50,7 @@ export const INITIAL_STUDIO_CONFIG = {
     // 6. Olive branches emerging from an antique vase on the left edge.
     plant: {
       name: '🌿 橄榄枝花瓶 · 左边缘',
-      posX: -202.0, posY: 0.0, posZ: 156.0,
+      posX: -330.0, posY: 0.0, posZ: -110.0,
       rotX: 0.0, rotY: 22.0, rotZ: 0.0, scale: 1.0,
     },
     // 7. Key Sun Light Position (Upper-left window diagonal beam matching reference)
@@ -81,7 +81,7 @@ export const INITIAL_STUDIO_CONFIG = {
     rimLightColor: '#fff2e0',
     rimLightPos: [-0.3, 1.5, -1.2],
     deskColor: '#ffffff',    // Neutral tint letting calibrated golden oak wood shine naturally without reddish cast
-    deskRoughness: 0.38,     // Oiled satin finish (subtle creamy specular sheen matching reference table)
+    deskRoughness: 0.56,     // Oiled satin finish (subtle creamy specular sheen matching reference table)
     shadowOpacity: 0.55,     // Deep grounding contact shadows
     shadowBlur: 1.8,
   },

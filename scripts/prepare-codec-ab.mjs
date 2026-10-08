@@ -28,9 +28,6 @@ const selections = [
     ['potted_plant_01_stem', 'potted_plant_01_leaves']],
   ['postcards/postcard_set_01_1k.gltf', 'postcards/postcard_set_01_v2.gltf',
     ['postcard_01']],
-  // Visually upgraded vessel for the olive branches. Original Poly Haven CC0.
-  ['brass_goblets/brass_goblets_1k.gltf', 'brass_goblets/brass_goblet_01_v2.gltf',
-    ['brass_goblet_01']],
   ['vase/brass_vase_03/brass_vase_03_1k.gltf', 'vase/brass_vase_03/brass_vase_03_v2.gltf',
     ['brass_vase_03']],
 ]

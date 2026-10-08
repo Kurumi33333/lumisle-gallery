@@ -208,11 +208,11 @@ function OliveVase() {
       <PBRAsset asset={SRC.antiqueVessel}
         names="brass_vase_03"
         fitAxis="height" size={0.092} />
-      <group position={[0, 0.060, 0]} rotation={[0, -0.40, 0.73]}>
+      <group position={[0, 0.080, 0]} rotation={[0, -0.20, 0.15]}>
         {/* Original 1K organic leaf/branch PBR maps, excluding plastic nursery pot. */}
         <PBRAsset asset={SRC.branches}
           names="potted_plant_01_stem|potted_plant_01_leaves"
-          fitAxis="height" size={0.235} />
+          fitAxis="height" size={0.19} />
       </group>
     </>
   )

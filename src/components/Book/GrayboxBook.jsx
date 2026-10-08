@@ -53,9 +53,9 @@ function makeRestingPageGeometry(side) {
     const u = side === 'left'
       ? (BLOCK_W / 2 - x) / BLOCK_W
       : (x + BLOCK_W / 2) / BLOCK_W
-    const edgeLift = 0.0013 * Math.pow(Math.max(0, u - 0.77) / 0.23, 2)
-    const bindingLift = 0.0028 * Math.exp(-Math.pow(u / 0.13, 2))
-    const pageBow = 0.00065 * Math.sin(Math.PI * u)
+    const edgeLift = 0.0019 * Math.pow(Math.max(0, u - 0.75) / 0.25, 2)
+    const bindingLift = 0.0048 * Math.exp(-Math.pow(u / 0.17, 2))
+    const pageBow = 0.00095 * Math.sin(Math.PI * u)
     position.setY(i, bindingLift + edgeLift + pageBow)
   }
   geometry.computeVertexNormals()
