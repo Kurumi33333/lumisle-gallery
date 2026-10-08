@@ -1,0 +1,104 @@
+/**
+ * Benchmark-only: preserve the original grimoire assets while preparing
+ * standalone Draco and Meshopt variants. No mesh simplification, resampling,
+ * texture recompression, flattening, or artistic/material edits are applied.
+ *
+ * Cloudflare Pages builds this script through npm run build on the experiment
+ * branch only. The production branch is unchanged until explicit review.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+
+const root = 'public/models'
+const output = path.join(root, 'variants')
+fs.mkdirSync(output, { recursive: true })
+
+const parts = ['grimoire_clean_front', 'grimoire_clean_back', 'grimoire_clean_spine']
+const formats = ['draco', 'meshopt']
+const records = []
+
+const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
+function parseGLB(file) {
+  const buffer = fs.readFileSync(file)
+  if (buffer.readUInt32LE(0) !== 0x46546c67) throw new Error('Not a glTF binary: ' + file)
+  const jsonLength = buffer.readUInt32LE(12)
+  const json = JSON.parse(buffer.subarray(20, 20 + jsonLength).toString('utf8'))
+  const binStart = 20 + jsonLength + 8
+  const imageHashes = (json.images || []).map((item) => {
+    if (item.bufferView === undefined) return item.uri || ''
+    const view = json.bufferViews[item.bufferView]
+    return hash(buffer.subarray(binStart + (view.byteOffset || 0), binStart + (view.byteOffset || 0) + view.byteLength))
+  })
+  const primitives = (json.meshes || []).flatMap((mesh) => mesh.primitives || [])
+  const counts = primitives.map((p) => ({
+    mode: p.mode ?? 4,
+    indices: p.indices === undefined ? null : json.accessors[p.indices].count,
+    position: json.accessors[p.attributes.POSITION]?.count ?? null,
+    material: p.material ?? null,
+  }))
+  return {
+    fileSize: buffer.byteLength,
+    nodes: json.nodes?.length || 0,
+    names: (json.nodes || []).map((n) => n.name || '').sort(),
+    meshes: json.meshes?.length || 0,
+    primitives: primitives.length,
+    counts,
+    materials: JSON.stringify(json.materials || []),
+    textures: json.textures?.length || 0,
+    images: json.images?.length || 0,
+    imageHashes,
+    animations: json.animations?.length || 0,
+    skins: json.skins?.length || 0,
+    scenes: json.scenes?.length || 0,
+    extensions: json.extensionsRequired || [],
+  }
+}
+function assertEquivalent(original, variant, label) {
+  // Exact topology, material settings and embedded texture bytes are preserved.
+  for (const key of ['nodes', 'names', 'meshes', 'primitives', 'counts', 'materials', 'textures', 'images', 'imageHashes', 'animations', 'skins', 'scenes']) {
+    if (JSON.stringify(original[key]) !== JSON.stringify(variant[key])) {
+      throw new Error(label + ': preservation check failed for ' + key)
+    }
+  }
+}
+
+for (const name of parts) {
+  const source = path.join(root, name + '.glb')
+  const baseline = parseGLB(source)
+  records.push({ name, codec: 'raw', ...baseline })
+  for (const codec of formats) {
+    const dest = path.join(output, name + '.' + codec + '.glb')
+    const args = [
+      '-y', '@gltf-transform/cli@4.2.0', codec, source, dest,
+      '--quantize-position', '16',
+      '--quantize-normal', '16',
+      '--quantize-texcoord', '16',
+      '--quantize-color', '16',
+    ]
+    console.log('[codec-ab] Running: npx ' + args.join(' '))
+    const run = spawnSync('npx', args, { stdio: 'inherit', timeout: 240_000 })
+    if (run.status !== 0) throw new Error('Failed ' + codec + ' of ' + name + ', exit ' + run.status)
+    const v = parseGLB(dest)
+    assertEquivalent(baseline, v, name + ':' + codec)
+    records.push({ name, codec, ...v })
+    console.log('[codec-ab] PRESERVED ' + name + ' ' + codec + ' ' +
+      (v.fileSize / 1048576).toFixed(2) + ' MiB vs raw ' +
+      (baseline.fileSize / 1048576).toFixed(2) + ' MiB, ' +
+      (100 * v.fileSize / baseline.fileSize).toFixed(1) + '%; nodes=' +
+      v.nodes + ' triangles(index count)=' +
+      v.counts.reduce((total, p) => total + (p.indices || 0), 0) +
+      '; images=' + v.images)
+  }
+}
+
+const publicRecords = records.map(({ name, codec, fileSize, nodes, meshes, primitives, images, textures, animations, extensions }) => ({
+  name, codec, fileSize, nodes, meshes, primitives, images, textures, animations, extensions,
+}))
+fs.writeFileSync('public/codec-ab-report.json', JSON.stringify({
+  source: 'Unmodified main GLBs; only geometry codecs vary. 16-bit attribute quantization.',
+  generatedAt: new Date().toISOString(),
+  records: publicRecords,
+}, null, 2))
+console.log('[codec-ab] Finished: ' + JSON.stringify(publicRecords))
