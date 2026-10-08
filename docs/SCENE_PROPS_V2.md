@@ -37,3 +37,5 @@ and runtime QA have actually been performed.
 - Build generates selected-scene glTF entries rather than loading entire gallery sets (notably the ~31.7 MB candleholder suite). All original source meshes/textures/buffers and 2K maps remain untouched.
 - PBR props stagger after main book mounts to reduce simultaneous GPU shader/texture upload.
 - Still requires **real rendered screenshot review** before a production merge; projected centers are not visual fidelity.
+
+- 2026-10-08: Chrom(e/ium) 800×450 WebGL screenshot inspected. The main book is open and photobook pages show properly, all five prop rigs have >0 meshes, and single candlestick/camera use authored 1K PBR files. Olive foliage crossed the title/subtitle; lean its model farther out toward the left page edge (rotation Z 0.73) and reduce the branch height to 235 mm. Do not claim aesthetic approval until next rendered screenshot.
