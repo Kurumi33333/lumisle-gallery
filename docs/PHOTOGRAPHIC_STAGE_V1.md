@@ -38,3 +38,6 @@ move them rearward; bring the plant's vessel forward of the pile.
 
 These are test poses subject to **new full screenshot acceptance** and page-turn
 regression before any merge. Do not touch production main.
+
+## Resting paper geometry experiment
+The page stack remains a `boxGeometry` used for edge thickness and click bounds, but each visible photo surface adds a 30×12 segment, y-curved PlaneGeometry. Binding rises by ~2.8mm, outer corners by ~1.3mm; the center bows ~0.65mm. Both sheets reuse the actual active photo textures/materials and track the changing left/right stack thickness. Dynamic SkinnedMesh turning remains untouched. Toggle `?paper=flat` to compare against the prior flat stack. QA MUST verify UV orientation and no double-image/z-fighting or turn-through.

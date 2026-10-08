@@ -34,6 +34,34 @@ const TOTAL_BLOCK_THICK = 0.024 // 24mm combined page block thickness
 
 // Shallow V-shape wing tilt: 0.11 rad (~6.3 degrees) per wing -> 167.4° regal obtuse angle
 const WING_TILT = 0.11
+/**
+ * A light, arching fibre-paper surface laid over the rigid page stack.
+ * The stack box still supplies clickable area, thickness and gilded edges.
+ * This grid uses the same exact photo material and updates its elevation with
+ * the top of the stack. No image resampling, no runtime geometry mutations.
+ */
+const CURVED_PAPER = typeof window === 'undefined' ||
+  new URLSearchParams(window.location.search).get('paper') !== 'flat'
+
+function makeRestingPageGeometry(side) {
+  const geometry = new THREE.PlaneGeometry(BLOCK_W, BLOCK_L, 30, 12)
+  geometry.rotateX(-Math.PI / 2)
+  const position = geometry.attributes.position
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    // 'u' measures the distance from the sewn inner gutter.
+    const u = side === 'left'
+      ? (BLOCK_W / 2 - x) / BLOCK_W
+      : (x + BLOCK_W / 2) / BLOCK_W
+    const edgeLift = 0.0013 * Math.pow(Math.max(0, u - 0.77) / 0.23, 2)
+    const bindingLift = 0.0028 * Math.exp(-Math.pow(u / 0.13, 2))
+    const pageBow = 0.00065 * Math.sin(Math.PI * u)
+    position.setY(i, bindingLift + edgeLift + pageBow)
+  }
+  geometry.computeVertexNormals()
+  return geometry
+}
+
 
 /**
  * MagicGrimoireAlbum (GrayboxBook):
@@ -322,6 +350,15 @@ export function GrayboxBook({
     ]
   }, [paperDeckleMaterial, leftTopMat])
 
+  const leftPaperGeometry = useMemo(() => makeRestingPageGeometry('left'), [])
+  const rightPaperGeometry = useMemo(() => makeRestingPageGeometry('right'), [])
+  const leftPaperRef = useRef()
+  const rightPaperRef = useRef()
+  useEffect(() => () => {
+    leftPaperGeometry.dispose()
+    rightPaperGeometry.dispose()
+  }, [leftPaperGeometry, rightPaperGeometry])
+
   const rightBlockMaterials = useMemo(() => {
     return [
       paperDeckleMaterial, // +X (outer side)
@@ -475,6 +512,8 @@ export function GrayboxBook({
         rightBlockMeshRef.current.scale.y = rightBlockThick
         rightBlockMeshRef.current.position.y = COVER_THICK / 2 + rightBlockThick / 2
       }
+      if (leftPaperRef.current) leftPaperRef.current.position.y = COVER_THICK / 2 + leftBlockThick + 0.0005
+      if (rightPaperRef.current) rightPaperRef.current.position.y = COVER_THICK / 2 + rightBlockThick + 0.0005
       if (leftTopMat.map !== leftSurfaceTex) {
         leftTopMat.map = leftSurfaceTex
         leftTopMat.needsUpdate = true
@@ -571,6 +610,15 @@ export function GrayboxBook({
           >
             <boxGeometry args={[BLOCK_W, 1, BLOCK_L]} />
           </mesh>
+          {CURVED_PAPER && (
+            <mesh
+              ref={leftPaperRef}
+              geometry={leftPaperGeometry}
+              material={leftTopMat}
+              position={[0, COVER_THICK / 2 + leftBlockThick + 0.0005, 0]}
+              castShadow receiveShadow
+            />
+          )}
         </group>
       </group>
 
@@ -630,6 +678,15 @@ export function GrayboxBook({
           >
             <boxGeometry args={[BLOCK_W, 1, BLOCK_L]} />
           </mesh>
+          {CURVED_PAPER && (
+            <mesh
+              ref={rightPaperRef}
+              geometry={rightPaperGeometry}
+              material={rightTopMat}
+              position={[0, COVER_THICK / 2 + rightBlockThick + 0.0005, 0]}
+              castShadow receiveShadow
+            />
+          )}
         </group>
       </group>
 
