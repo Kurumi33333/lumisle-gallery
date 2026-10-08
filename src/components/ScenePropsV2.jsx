@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo } from 'react'
+import React, { Suspense, useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
 import { useGLTF } from '@react-three/drei'
 
@@ -16,12 +16,12 @@ import { useGLTF } from '@react-three/drei'
  */
 
 const SRC = Object.freeze({
-  camera: '/models/camera/Camera_01_1k.gltf',
-  books: '/models/books/book_encyclopedia_set_01_1k.gltf',
-  pen: '/models/stationery/stationery_supplies_1k.gltf',
-  candle: '/models/candleholder/brass_candleholders_1k.gltf',
-  branches: '/models/plant/potted_plant_01_1k.gltf',
-  card: '/models/postcards/postcard_set_01_1k.gltf',
+  camera: '/models/camera/Camera_01_v2.gltf',
+  books: '/models/books/book_encyclopedia_set_01_v2.gltf',
+  pen: '/models/stationery/stationery_supplies_v2.gltf',
+  candle: '/models/candleholder/brass_candleholder_01_v2.gltf',
+  branches: '/models/plant/potted_plant_01_v2.gltf',
+  card: '/models/postcards/postcard_set_01_v2.gltf',
 })
 
 const DEFAULT_POSE = { posX: 0, posY: 0, posZ: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1 }
@@ -222,40 +222,52 @@ export function ScenePropsV2({
   cameraRigRef, bookStackRigRef, penLetterRigRef, candleRigRef, plantRigRef,
   setSelectedTarget, objects = {},
 }) {
+  // Avoid a burst of five PBR model/material initializations immediately
+  // after the hero book: bring peripheral objects online in priority order.
+  const [phase, setPhase] = useState(0)
+  useEffect(() => {
+    const timers = [
+      setTimeout(() => setPhase(1), 550),
+      setTimeout(() => setPhase(2), 1350),
+      setTimeout(() => setPhase(3), 2450),
+      setTimeout(() => setPhase(4), 3500),
+    ]
+    return () => timers.forEach(clearTimeout)
+  }, [])
   return (
     <>
       <StudioRig target="camera" reference={cameraRigRef} pose={objects.camera} onPick={setSelectedTarget}>
-        <Suspense fallback={null}>
+        {phase >= 3 && <Suspense fallback={null}>
           <group rotation={[0, -0.12, 0]}>
             <PBRAsset asset={SRC.camera} names="Camera_01|Camera_01_strap"
               fitAxis="maxHorizontal" size={0.174} />
           </group>
-        </Suspense>
+        </Suspense>}
       </StudioRig>
 
       <StudioRig target="bookStack" reference={bookStackRigRef} pose={objects.bookStack} onPick={setSelectedTarget}>
-        <Suspense fallback={null}><HorizontalBookStack /></Suspense>
+        {phase >= 1 && <Suspense fallback={null}><HorizontalBookStack /></Suspense>}
       </StudioRig>
 
       <StudioRig target="penLetter" reference={penLetterRigRef} pose={objects.penLetter} onPick={setSelectedTarget}>
         <Parchment />
-        <Suspense fallback={null}>
+        {phase >= 2 && <Suspense fallback={null}>
           <group position={[0.02, 0.010, 0.077]} rotation={[0, 0.18, 0]}>
             <PBRAsset asset={SRC.pen} names="stationery_supplies_pen_fancy"
               fitAxis="maxHorizontal" size={0.176} />
           </group>
-        </Suspense>
+        </Suspense>}
       </StudioRig>
 
       <StudioRig target="candle" reference={candleRigRef} pose={objects.candle} onPick={setSelectedTarget}>
-        <Suspense fallback={null}>
+        {phase >= 4 && <Suspense fallback={null}>
           <PBRAsset asset={SRC.candle} names="brass_candleholder_01"
             fitAxis="height" size={0.195} />
-        </Suspense>
+        </Suspense>}
       </StudioRig>
 
       <StudioRig target="plant" reference={plantRigRef} pose={objects.plant} onPick={setSelectedTarget}>
-        <Suspense fallback={null}><OliveVase /></Suspense>
+        {phase >= 3 && <Suspense fallback={null}><OliveVase /></Suspense>}
       </StudioRig>
     </>
   )

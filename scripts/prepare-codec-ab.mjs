@@ -23,6 +23,41 @@ if (!fs.existsSync(decoderSrc)) throw new Error('Missing Three.js Draco decoder 
 fs.cpSync(decoderSrc, decoderOut, { recursive: true, force: true })
 console.log('[codec-ab] Self-hosted local Draco decoder from ' + decoderSrc)
 
+
+const selections = [
+  ['camera/Camera_01_1k.gltf', 'camera/Camera_01_v2.gltf', ['Camera_01', 'Camera_01_strap']],
+  ['books/book_encyclopedia_set_01_1k.gltf', 'books/book_encyclopedia_set_01_v2.gltf',
+    ['book_encyclopedia_set_01_book01', 'book_encyclopedia_set_01_book08', 'book_encyclopedia_set_01_book14']],
+  ['stationery/stationery_supplies_1k.gltf', 'stationery/stationery_supplies_v2.gltf',
+    ['stationery_supplies_pen_fancy']],
+  ['candleholder/brass_candleholders_1k.gltf', 'candleholder/brass_candleholder_01_v2.gltf',
+    ['brass_candleholder_01']],
+  ['plant/potted_plant_01_1k.gltf', 'plant/potted_plant_01_v2.gltf',
+    ['potted_plant_01_stem', 'potted_plant_01_leaves']],
+  ['postcards/postcard_set_01_1k.gltf', 'postcards/postcard_set_01_v2.gltf',
+    ['postcard_01']],
+]
+for (const [source, destination, names] of selections) {
+  const original = JSON.parse(fs.readFileSync(path.join(root, source), 'utf8'))
+  const nodes = names.map((name) => {
+    const index = original.nodes.findIndex((node) => node.name === name)
+    if (index < 0) throw new Error('Asset selector not found: ' + name)
+    return index
+  })
+  // GLTFLoader only resolves resources belonging to instantiated scene roots.
+  // Keep original external buffer/texture files and their native resolution.
+  // This eliminates material/texture fetches for discarded set members while
+  // retaining the original authored mesh, index/vertex data and all PBR maps.
+  const gltf = structuredClone(original)
+  gltf.scenes = [{ ...(gltf.scenes?.[gltf.scene ?? 0] || {}), nodes }]
+  gltf.scene = 0
+  gltf.asset = { ...gltf.asset, extras: { ...(gltf.asset?.extras || {}), selection: names } }
+  const out = path.join(root, destination)
+  fs.mkdirSync(path.dirname(out), { recursive: true })
+  fs.writeFileSync(out, JSON.stringify(gltf))
+  console.log('[props-v2] selected ' + names.join('|') + ' from ' + source)
+}
+
 const parts = ['grimoire_clean_front', 'grimoire_clean_back', 'grimoire_clean_spine']
 const formats = ['meshopt', 'draco']
 const records = []

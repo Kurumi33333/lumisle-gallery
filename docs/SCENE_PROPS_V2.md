@@ -30,3 +30,10 @@ This is a design/implementation checkpoint, not a claim of visual fidelity.
 
 No claim of pixel-level fidelity or cold-cache speed is made until the visual
 and runtime QA have actually been performed.
+
+## 2026-10-08 frustum correction and selective GLTF loading
+- Original V2 root positions put most prop centers outside camera screen NDC (five checked).
+- Revised positions are projected against the actual 19.805° camera and constrained to screen NDC -1..1.
+- Build generates selected-scene glTF entries rather than loading entire gallery sets (notably the ~31.7 MB candleholder suite). All original source meshes/textures/buffers and 2K maps remain untouched.
+- PBR props stagger after main book mounts to reduce simultaneous GPU shader/texture upload.
+- Still requires **real rendered screenshot review** before a production merge; projected centers are not visual fidelity.

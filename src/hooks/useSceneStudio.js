@@ -26,31 +26,31 @@ export const INITIAL_STUDIO_CONFIG = {
     // 2. Camera: partly cropped on the upper-right.
     camera: {
       name: '📷 复古相机 · 右后方',
-      posX: 434.0, posY: 0.0, posZ: -205.0,
+      posX: 305.0, posY: 0.0, posZ: -340.0,
       rotX: 0.0, rotY: -24.0, rotZ: -1.5, scale: 1.0,
     },
     // 3. Irregular horizontal leather-bound volumes in the upper-left.
     bookStack: {
       name: '📚 横放古书 · 左后方',
-      posX: -429.0, posY: 0.0, posZ: -127.0,
+      posX: -285.0, posY: 0.0, posZ: -400.0,
       rotX: 0.0, rotY: -12.0, rotZ: 0.0, scale: 1.0,
     },
     // 4. Handwritten stationery in the lower-left foreground.
     penLetter: {
       name: '✒️ 信纸与钢笔 · 左前景',
-      posX: -383.0, posY: 0.0, posZ: 429.0,
+      posX: -210.0, posY: 0.0, posZ: 55.0,
       rotX: 0.0, rotY: -16.0, rotZ: 0.0, scale: 1.0,
     },
     // 5. Brass candlestick: intentionally near right background edge.
     candle: {
       name: '🕯️ 黄铜烛台 · 右后方',
-      posX: 556.0, posY: 0.0, posZ: -145.0,
+      posX: 335.0, posY: 0.0, posZ: -430.0,
       rotX: 0.0, rotY: 0.0, rotZ: 0.0, scale: 1.0,
     },
     // 6. Olive branches emerging from an antique vase on the left edge.
     plant: {
       name: '🌿 橄榄枝花瓶 · 左边缘',
-      posX: -566.0, posY: 0.0, posZ: 97.0,
+      posX: -345.0, posY: 0.0, posZ: -280.0,
       rotX: 0.0, rotY: 22.0, rotZ: 0.0, scale: 1.0,
     },
     // 7. Key Sun Light Position (Upper-left window diagonal beam matching reference)
