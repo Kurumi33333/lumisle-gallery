@@ -19,7 +19,23 @@ export default function App() {
   const [sceneReady, setSceneReady] = useState(false)
   const { active: assetLoading, progress: assetProgress, loaded: assetLoaded, total: assetTotal } = useProgress()
   const loadingPhase = !bookReady ? '正在准备主魔法书' : '正在装配桌面场景'
-  const assetPercent = Math.min(99, Math.max(0, Math.round(assetProgress)))
+  // Resource counts are discoverable while GLTFLoader resolves dependent files.
+  // Use two real load phases, weighted by task criticality. Unlike a simulated
+  // timer, the bar only moves as Three's LoadingManager reports completion.
+  const [bookPhaseLoaded, setBookPhaseLoaded] = useState(null)
+  const [displayPercent, setDisplayPercent] = useState(0)
+  useEffect(() => {
+    if (bookReady && bookPhaseLoaded === null) setBookPhaseLoaded(assetLoaded)
+  }, [bookReady, bookPhaseLoaded, assetLoaded])
+  const rawPhasePercent = !bookReady
+    ? Math.min(59, Math.floor(assetProgress * 0.59))
+    : bookPhaseLoaded === null ? 60 :
+      Math.min(98, 60 + Math.floor(38 * Math.max(0, assetLoaded - bookPhaseLoaded) /
+        Math.max(1, assetTotal - bookPhaseLoaded)))
+  useEffect(() => {
+    setDisplayPercent((previous) => Math.max(previous, sceneReady ? 100 : rawPhasePercent))
+  }, [sceneReady, rawPhasePercent])
+  const assetPercent = sceneReady ? 100 : displayPercent
   const [slowLoad, setSlowLoad] = useState(false)
   useEffect(() => {
     if (!sceneReady) return
@@ -307,7 +323,7 @@ export default function App() {
         </div>
         <span className="scene-loading-count">
           {sceneReady ? '场景已就绪' :
-            assetLoading ? `资源 ${assetLoaded}/${assetTotal} · ${assetPercent}%` :
+            assetLoading ? `已完成资源 ${assetLoaded}/${assetTotal} · ${assetPercent}%` :
             bookReady ? '正在初始化场景与材质…' : '正在初始化 3D 引擎…'}
         </span>
         {slowLoad && !sceneReady && (
