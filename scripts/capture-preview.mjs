@@ -139,8 +139,8 @@ try {
     console.log('[visual-qa] CDP failed, falling back to Playwright: '+String(e))
     data = await page.screenshot({type:'jpeg',quality:30,fullPage:false,timeout:90000,animations:'disabled'})
   }
-  fs.writeFileSync('dist/scene-props-v2-leather1k-review.jpg',data)
-  fs.writeFileSync('dist/scene-props-v2-leather1k-qa.json',JSON.stringify({
+  fs.writeFileSync('dist/photographic-stage-v1-review.jpg',data)
+  fs.writeFileSync('dist/photographic-stage-v1-qa.json',JSON.stringify({
     timestamp:new Date().toISOString(),
     viewport:{width:1500,height:815},
     intro:introCheck,props:await page.evaluate(()=>window.__SCENE_PROPS_METRICS__||{}),
