@@ -18,7 +18,15 @@ export default function App() {
   const [propsReady, setPropsReady] = useState(false)
   const [sceneReady, setSceneReady] = useState(false)
   const { active: assetLoading, progress: assetProgress, loaded: assetLoaded, total: assetTotal } = useProgress()
-  const loadingPhase = !bookReady ? '正在准备主魔法书' : '正在装配桌面场景'
+  // Expose an explicit progress state that does not promise byte accuracy.
+  useEffect(() => {
+    window.__LUMISLE_LOAD_STATE__ = {
+      bookReady, propsReady, sceneReady,
+      loaded: assetLoaded, total: assetTotal,
+      elapsedMs: Math.round(performance.now())
+    }
+  }, [bookReady, propsReady, sceneReady, assetLoaded, assetTotal])
+  const loadingPhase = !bookReady ? '正在加载魔法书' : '正在加载桌面装饰'
   // Resource counts are discoverable while GLTFLoader resolves dependent files.
   // Use two real load phases, weighted by task criticality. Unlike a simulated
   // timer, the bar only moves as Three's LoadingManager reports completion.
@@ -44,7 +52,7 @@ export default function App() {
   }, [sceneReady])
   useEffect(() => {
     if (sceneReady) return
-    const timer = setTimeout(() => setSlowLoad(true), 16000)
+    const timer = setTimeout(() => setSlowLoad(true), 12000)
     return () => clearTimeout(timer)
   }, [sceneReady])
   useEffect(() => {

@@ -16,8 +16,10 @@ const CODEC = (() => {
 const grimoireAsset = (name) => CODEC === 'raw'
   ? `/models/${name}.glb`
   : `/models/variants/${name}.${CODEC}.glb`
+// 1K is the default for cold visits. An explicit ?leather=2k restores the
+// exact original high-detail maps (no geometry or material parameter changes).
 const LEATHER_DETAIL = (typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('leather') === '1k') ? '1k' : '2k'
+  new URLSearchParams(window.location.search).get('leather') === '2k') ? '2k' : '1k'
 if (CODEC === 'draco') useGLTF.setDecoderPath('/draco/')
 if (typeof window !== 'undefined') {
   window.__CODEC_BENCH__ = { codec: CODEC, navigationStart: performance.timeOrigin }
