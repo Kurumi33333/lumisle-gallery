@@ -214,8 +214,11 @@ export default function App() {
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.18,
         }}
-        onCreated={({ scene }) => {
+        onCreated={({ scene, camera, gl }) => {
           window.__SCENE__ = scene
+          if (new URLSearchParams(window.location.search).get('qa') === '1') {
+            window.__RENDER_QA__ = { scene, camera, gl }
+          }
           if (window.__CODEC_BENCH__) {
             window.__CODEC_BENCH__.webglReadyMs = Math.round(performance.now())
           }

@@ -55,6 +55,24 @@ try {
   })
   console.log('[visual-qa] TELEMETRY '+JSON.stringify(telemetry).slice(0,7000))
   console.log('[visual-qa] ERRORS '+JSON.stringify(errors.slice(-12)))
+  const rigState=await page.evaluate(() => {
+    const names=['BaseBookRig','BreathingBookRig','LeftWing','RightWing','FrontCoverSculpt','ClosedSpine','OpenGutter','LeftPageBlock','RightPageBlock','CameraRig','BookStackRig','PenLetterRig','CandleRig','PlantRig']
+    const nodes={}
+    for (const name of names) {
+      const o=window.__SCENE__?.getObjectByName(name)
+      nodes[name]=o?{visible:o.visible,children:o.children.length,position:o.position.toArray().map(x=>+x.toFixed(4)),rotation:o.rotation.toArray().slice(0,3).map(x=>+x.toFixed(4))}:null
+    }
+    return {nodes,intro:window.__TEST_STAGE__?.getIntroState?.(),
+      cover:window.__TEST_STAGE__?.intro?.coverOpenRef?.current?.val}
+  })
+  console.log('[visual-qa] RIGS '+JSON.stringify(rigState))
+  try {
+    await page.evaluate(() => {
+      const {gl,scene,camera}=window.__RENDER_QA__||{}
+      if (gl && scene && camera) { gl.render(scene,camera); gl.render(scene,camera) }
+    })
+    await page.waitForTimeout(1200)
+  }catch(e){ console.log('[visual-qa] Force render issue '+String(e)) }
   console.log('[visual-qa] Starting CDP direct screenshot 800x450')
   const client = await page.context().newCDPSession(page)
   let data
