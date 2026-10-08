@@ -44,13 +44,13 @@ export const INITIAL_STUDIO_CONFIG = {
     // 5. Brass candlestick: intentionally near right background edge.
     candle: {
       name: '🕯️ 黄铜烛台 · 右后方',
-      posX: 315.0, posY: 0.0, posZ: 85.0,
+      posX: 280.0, posY: 0.0, posZ: 85.0,
       rotX: 0.0, rotY: 0.0, rotZ: 0.0, scale: 1.0,
     },
     // 6. Olive branches emerging from an antique vase on the left edge.
     plant: {
       name: '🌿 橄榄枝花瓶 · 左边缘',
-      posX: -285.0, posY: 0.0, posZ: 100.0,
+      posX: -255.0, posY: 0.0, posZ: 100.0,
       rotX: 0.0, rotY: 22.0, rotZ: 0.0, scale: 1.0,
     },
     // 7. Key Sun Light Position (Upper-left window diagonal beam matching reference)
