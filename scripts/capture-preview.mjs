@@ -237,6 +237,14 @@ try {
     if(shot.length < 10000) throw Error('Midpoint screenshot too small: '+label)
     fs.writeFileSync(filename, shot)
     midpointShots.push({direction, bytes:shot.length, filename})
+    // Encode review frames into CI logs, like the existing static QA image,
+    // so independent reviewers can inspect the exact WebGL pixels without a
+    // separate browser or paid screenshot service.
+    const encodedFrame = shot.toString('base64')
+    for (let i=0; i<encodedFrame.length; i+=1700) {
+      console.log('[phase2-'+label+'-jpeg] '+String(i/1700).padStart(3,'0')+
+        ':'+encodedFrame.slice(i,i+1700))
+    }
   }
   await page.evaluate(() => window.__TEST_STAGE__?.setFlipProgress?.(0, 1))
   console.log('[visual-qa] MIDPOINT_SHOTS '+JSON.stringify(midpointShots))
@@ -266,6 +274,40 @@ try {
   }
   await page.evaluate(()=>window.__TEST_STAGE__?.setFlipProgress?.(0,1))
   console.log('[visual-qa] TURN_FRAMES '+JSON.stringify(turnQA))
+  // Drive every physical intro slot at a deterministic quarter turn, rather
+  // than mistaking a working interactive flip for a working opening cascade.
+  await page.evaluate(() => {
+    const api=window.__TEST_STAGE__
+    api?.playIntro?.()
+    window.__DEBUG_INTRO_TL__?.pause()
+    if (api?.intro?.coverOpenRef?.current) api.intro.coverOpenRef.current.val=1
+  })
+  await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.()==='playing',
+    null,{timeout:15000})
+  const introSlots=[]
+  for(const frame of [0.25,1.25,2.25]){
+    await page.evaluate((v) => {
+      const api=window.__TEST_STAGE__
+      api.intro.coverOpenRef.current.val=1
+      api.intro.flipCascadeRef.current.val=v
+    },frame)
+    await page.waitForFunction((target)=>{
+      const hero=window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum')
+      if(!hero)return false
+      const leaves=[]
+      hero.traverse(o=>{if(o.isSkinnedMesh)leaves.push(o)})
+      if(leaves.length!==4)return false // three real intro leaves + interactive leaf
+      const active=leaves.slice(0,3).filter(o=>o.parent?.parent?.visible)
+      if(active.length!==1)return false
+      return Math.abs(active[0].skeleton.bones[0].rotation.z-2.5751)<0.05
+    },frame,{timeout:75000,polling:300})
+    introSlots.push({f:frame,visibleLeafCount:1,progress:.25,physicalDirection:'backward'})
+  }
+  console.log('[visual-qa] INTRO_RIFFLE_SMOKE '+JSON.stringify(introSlots))
+  await page.evaluate(() => window.__TEST_STAGE__?.skipIntro?.())
+  await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.()==='completed',
+    null,{timeout:15000})
+  
   if (!allReady) throw new Error('Visual QA failed: required props did not mount')
   if (errors.length) throw new Error('Visual QA failed: browser errors: '+errors.slice(0,5).join('; '))
 
