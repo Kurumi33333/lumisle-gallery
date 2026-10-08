@@ -56,6 +56,34 @@ export default function App() {
   const fpsFramesRef = useRef(0)
   const fpsTimeRef = useRef(performance.now())
 
+  useEffect(() => {
+    // Browser-side codec benchmark: timings use performance.now() and keep the
+    // same path through the React/R3F application for all three variants.
+    if (window.__CODEC_BENCH__) {
+      window.__CODEC_BENCH__.reactMountedMs = Math.round(performance.now())
+    }
+    if (!new URLSearchParams(window.location.search).has('bench')) return
+    const panel = document.createElement('pre')
+    panel.id = 'codec-bench-telemetry'
+    panel.style.cssText = 'position:fixed;top:10px;right:10px;z-index:99999;max-width:47vw;max-height:70vh;overflow:auto;padding:12px;background:#080b0ce0;color:#b7f3d7;border:1px solid #527469;border-radius:8px;font:11px monospace;white-space:pre-wrap;pointer-events:none;'
+    document.body.appendChild(panel)
+    const update = () => {
+      const modelResources = performance.getEntriesByType('resource')
+        .filter((entry) => /grimoire_clean_(front|back|spine).*\\.glb/.test(entry.name))
+        .map((entry) => ({
+          name: entry.name.split('/').pop(),
+          durationMs: Math.round(entry.duration),
+          sizeKiB: Math.round(entry.transferSize / 1024),
+          endMs: Math.round(entry.responseEnd),
+        }))
+      const report = { ...window.__CODEC_BENCH__, elapsedMs: Math.round(performance.now()), modelResources }
+      panel.textContent = JSON.stringify(report, null, 2)
+    }
+    update()
+    const timer = setInterval(update, 600)
+    return () => { clearInterval(timer); panel.remove() }
+  }, [])
+
   // Keyboard navigation: Left Arrow (prev), Right Arrow (next)
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -178,6 +206,9 @@ export default function App() {
         }}
         onCreated={({ scene }) => {
           window.__SCENE__ = scene
+          if (window.__CODEC_BENCH__) {
+            window.__CODEC_BENCH__.webglReadyMs = Math.round(performance.now())
+          }
         }}
       >
         <Suspense fallback={null}>
@@ -194,7 +225,15 @@ export default function App() {
             onMetricsUpdate={onMetricsUpdate}
             studio={studio}
             introAnimation={intro}
-            onBookReady={() => setBookReady(true)}
+            onBookReady={() => {
+              if (window.__CODEC_BENCH__ && !window.__CODEC_BENCH__.bookRigMountedMs) {
+                window.__CODEC_BENCH__.bookRigMountedMs = Math.round(performance.now())
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                  window.__CODEC_BENCH__.bookPostPaintMs = Math.round(performance.now())
+                }))
+              }
+              setBookReady(true)
+            }}
           />
         </Suspense>
       </Canvas>
