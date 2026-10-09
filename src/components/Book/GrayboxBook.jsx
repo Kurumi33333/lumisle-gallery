@@ -78,44 +78,43 @@ export function GrayboxBook({
   ])
 
   const [extraPages, setExtraPages] = useState({})
-  const [sceneSettled, setSceneSettled] = useState(
-    () => typeof window !== 'undefined' && !!window.__LUMISLE_SCENE_READY__
-  )
+
+  // All four intro turns show pages 1–8. Fetch 3–8 immediately, in parallel,
+  // and hold the cinematic until the real textures are available. Never swap
+  // a placeholder for a real photograph during a visible flip.
   useEffect(() => {
-    const onReady = () => setSceneSettled(true)
-    window.addEventListener('lumisle-scene-ready', onReady)
-    if (window.__LUMISLE_SCENE_READY__) setSceneSettled(true)
-    return () => window.removeEventListener('lumisle-scene-ready', onReady)
-  }, [])
-  useEffect(() => {
-    if (!sceneSettled) return
-    // Start nearby spreads only after the full 3D scene has been presented.
-    // Far pages are requested only once the user navigates beyond spread 1.
-    const near = currentPage > 1 ? [3, 4, 5, 6, 7, 8] : [3, 4]
     let cancelled = false
     const loader = new THREE.TextureLoader()
-    const timer = setTimeout(() => {
-      for (const number of near) {
-        if (extraPages[number]) continue
-        const path = `/textures/album/page_${String(number).padStart(2, '0')}.jpg`
-        loader.load(path, (texture) => {
-          if (cancelled) { texture.dispose(); return }
-          texture.colorSpace = THREE.SRGBColorSpace
-          texture.generateMipmaps = true
-          texture.minFilter = THREE.LinearMipmapLinearFilter
-          texture.magFilter = THREE.LinearFilter
-          texture.anisotropy = 8
-          setExtraPages((current) => ({ ...current, [number]: texture }))
-        }, undefined, (error) => {
-          console.warn('Deferred album texture failed:', path, error)
-        })
-      }
-    }, currentPage > 1 ? 100 : 500)
-    return () => { cancelled = true; clearTimeout(timer) }
-  }, [sceneSettled, currentPage])
+    for (const number of [3, 4, 5, 6, 7, 8]) {
+      const path = `/textures/album/page_${String(number).padStart(2, '0')}.jpg`
+      loader.load(path, (texture) => {
+        if (cancelled) { texture.dispose(); return }
+        texture.colorSpace = THREE.SRGBColorSpace
+        texture.generateMipmaps = true
+        texture.minFilter = THREE.LinearMipmapLinearFilter
+        texture.magFilter = THREE.LinearFilter
+        texture.anisotropy = 8
+        setExtraPages((previous) => ({ ...previous, [number]: texture }))
+      }, undefined, (error) => {
+        if (cancelled) return
+        console.warn('Album intro texture failed:', path, error)
+        // Keep the introduction usable even if an individual asset is missing.
+        // A fixed fallback is preferable to swapping maps mid-animation.
+        setExtraPages((previous) => ({
+          ...previous,
+          [number]: number % 2 ? album01 : album02,
+        }))
+      })
+    }
+    return () => { cancelled = true }
+  }, [album01, album02])
 
-  // While later spreads are loading, preserve a valid texture object in every
-  // mesh material. The correct images replace the temporary maps on arrival.
+  useEffect(() => {
+    if ([3, 4, 5, 6, 7, 8].every((number) => extraPages[number])) {
+      introAnimation?.onIntroPagesReady?.()
+    }
+  }, [extraPages, introAnimation?.onIntroPagesReady])
+
   const album03 = extraPages[3] || album01
   const album04 = extraPages[4] || album02
   const album05 = extraPages[5] || album01
@@ -652,7 +651,7 @@ export function GrayboxBook({
         <SkinnedDynamicPage
           progressRef={slot2ProgRef}
           direction={1}
-          frontTexture={album08}
+          frontTexture={album06}
           backTexture={album05}
           wingTilt={WING_TILT}
           leftHeight={dynamicLeftHeight}
@@ -665,7 +664,7 @@ export function GrayboxBook({
         <SkinnedDynamicPage
           progressRef={slot3ProgRef}
           direction={1}
-          frontTexture={album06}
+          frontTexture={album04}
           backTexture={album03}
           wingTilt={WING_TILT}
           leftHeight={dynamicLeftHeight}
@@ -678,7 +677,7 @@ export function GrayboxBook({
         <SkinnedDynamicPage
           progressRef={slot4ProgRef}
           direction={1}
-          frontTexture={album04}
+          frontTexture={album02}
           backTexture={album01}
           wingTilt={WING_TILT}
           leftHeight={dynamicLeftHeight}
