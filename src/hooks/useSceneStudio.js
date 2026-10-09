@@ -1,5 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 
+const CINEMATIC_LIGHT = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('lighting') !== 'classic'
+
 export const INITIAL_STUDIO_CONFIG = {
   // Currently active selected target for 3D Gizmo and pose adjustments:
   // 'book' | 'camera' | 'bookStack' | 'penLetter' | 'candle' | 'plant' | 'keyLight'
@@ -11,14 +13,14 @@ export const INITIAL_STUDIO_CONFIG = {
     book: {
       name: '📖 主魔法书',
       posX: 12.3,
-      posY: 133.6,
-      posZ: 183.1,
-      rotX: 50.9,
-      rotY: 2.8,
-      rotZ: -0.8,
+      posY: 94.0,
+      posZ: 82.0,
+      rotX: 34.0,
+      rotY: -4.5,
+      rotZ: -2.2,
       scale: 0.59,
-      breathingEnabled: true,
-      breathAmp: 6.0,
+      breathingEnabled: false,
+      breathAmp: 0.0,
       breathSpeed: 3.9,
     },
     // V2 photographic composition: all props use WORLD metres converted from
@@ -32,8 +34,8 @@ export const INITIAL_STUDIO_CONFIG = {
     // 3. Irregular horizontal leather-bound volumes in the upper-left.
     bookStack: {
       name: '📚 横放古书 · 左后方',
-      posX: -270.0, posY: 0.0, posZ: 25.0,
-      rotX: 0.0, rotY: -12.0, rotZ: 0.0, scale: 1.0,
+      posX: -310.0, posY: 0.0, posZ: -100.0,
+      rotX: 0.0, rotY: -12.0, rotZ: 0.0, scale: 0.74,
     },
     // 4. Handwritten stationery in the lower-left foreground.
     penLetter: {
@@ -50,7 +52,7 @@ export const INITIAL_STUDIO_CONFIG = {
     // 6. Olive branches emerging from an antique vase on the left edge.
     plant: {
       name: '🌿 橄榄枝花瓶 · 左边缘',
-      posX: -255.0, posY: 0.0, posZ: 100.0,
+      posX: -255.0, posY: 0.0, posZ: 50.0,
       rotX: 0.0, rotY: 22.0, rotZ: 0.0, scale: 1.0,
     },
     // 7. Key Sun Light Position (Upper-left window diagonal beam matching reference)
@@ -68,20 +70,20 @@ export const INITIAL_STUDIO_CONFIG = {
 
   // Studio Lighting & Atmosphere (Calibrated strictly against reference image)
   lighting: {
-    exposure: 1.18,          // ACESFilmic filmic exposure
-    ambientIntensity: 0.62,  // Soft warm ambient fill with rich photographic contrast (no washed-out flat shadows)
+    exposure: CINEMATIC_LIGHT ? 1.05 : 1.18,          // ACESFilmic filmic exposure
+    ambientIntensity: CINEMATIC_LIGHT ? 0.38 : 0.62,  // Soft warm ambient fill with rich photographic contrast (no washed-out flat shadows)
     skyColor: '#fff1de',     // Warm golden room ambient light
     groundColor: '#6c4728',  // Honey walnut desk bounce light
-    keyLightIntensity: 3.5,  // Dramatic golden sunbeam pouring from upper-left window
+    keyLightIntensity: CINEMATIC_LIGHT ? 3.1 : 3.5,  // Dramatic golden sunbeam pouring from upper-left window
     keyLightColor: '#fff0db',// Warm 3200K golden sunlight
-    fillLightIntensity: 0.60,// Soft warm fill from right
+    fillLightIntensity: CINEMATIC_LIGHT ? 0.30 : 0.60,// Soft warm fill from right
     fillLightColor: '#ffe9d2',
     fillLightPos: [1.8, 1.2, 0.5],
-    rimLightIntensity: 0.75, // Golden edge backlight
+    rimLightIntensity: CINEMATIC_LIGHT ? 0.42 : 0.75, // Golden edge backlight
     rimLightColor: '#fff2e0',
     rimLightPos: [-0.3, 1.5, -1.2],
     deskColor: '#ffffff',    // Neutral tint letting calibrated golden oak wood shine naturally without reddish cast
-    deskRoughness: 0.38,     // Oiled satin finish (subtle creamy specular sheen matching reference table)
+    deskRoughness: CINEMATIC_LIGHT ? 0.82 : 0.56,     // Oiled satin finish (subtle creamy specular sheen matching reference table)
     shadowOpacity: 0.55,     // Deep grounding contact shadows
     shadowBlur: 1.8,
   },

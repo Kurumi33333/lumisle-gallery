@@ -28,6 +28,8 @@ const selections = [
     ['potted_plant_01_stem', 'potted_plant_01_leaves']],
   ['postcards/postcard_set_01_1k.gltf', 'postcards/postcard_set_01_v2.gltf',
     ['postcard_01']],
+  ['vase/brass_vase_03/brass_vase_03_1k.gltf', 'vase/brass_vase_03/brass_vase_03_v2.gltf',
+    ['brass_vase_03']],
 ]
 for (const [source, destination, names] of selections) {
   extractSelectedProps(root, source, destination, names)

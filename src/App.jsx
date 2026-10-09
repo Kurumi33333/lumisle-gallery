@@ -12,6 +12,8 @@ import { SceneStudioPanel } from './components/Controls/SceneStudioPanel'
 // Limit GSAP ticker animation updates to strictly 60 FPS
 gsap.ticker.fps(60)
 
+const SHOW_STUDIO = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('studio') === '1'
+
 export default function App() {
   const intro = useIntroAnimation()
   const [bookReady, setBookReady] = useState(false)
@@ -363,6 +365,7 @@ export default function App() {
       </div>
 
       {/* Floating HUD Panel for Multi-Object 3D Gizmos & Studio Lighting */}
+      {SHOW_STUDIO && (
       <SceneStudioPanel
         studioState={studio.studioState}
         updateObjectTransform={studio.updateObjectTransform}
@@ -379,6 +382,7 @@ export default function App() {
         setActiveTab={studio.setActiveTab}
         copiedNotification={studio.copiedNotification}
       />
+      )}
 
       <div className="grain" />
 

@@ -8,6 +8,14 @@ const PAGE_H = 0.286  // 286mm length (along Z) - precisely matches BLOCK_L
 const SEG_X = 48      // High-resolution subdivision along width for organic cotton flex
 const SEG_Z = 24      // High-resolution subdivision along length for smooth corner roll
 
+// Legacy sign is retained only for side-by-side visual regression testing.
+// The root already mirrors right-to-left and left-to-right turns. The local
+// flight curvature must point toward the destination, not back toward the
+// source stack. Keep the idle hover peel independent of that correction.
+const LEGACY_CURL = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('curl') === 'legacy'
+const FLIGHT_CURL_SIGN = LEGACY_CURL ? 1 : -1
+
 /**
  * SkinnedDynamicPage
  *
@@ -64,6 +72,14 @@ export function SkinnedDynamicPage({
       polygonOffsetUnits: -1,
     })
   }, [])
+
+  // Real 0.3mm paper cuts remain visible when the turning leaf is edge-on.
+  const edgeMat = useMemo(() => new THREE.MeshStandardMaterial({
+    color: '#e8decf',
+    roughness: 0.97,
+    metalness: 0,
+    side: THREE.FrontSide,
+  }), [])
 
   // Keep textures in sync without rebuilding geometry or skeletal hierarchy
   useEffect(() => {
@@ -187,6 +203,44 @@ export function SkinnedDynamicPage({
     }
     const backIndexCount = indices.length - frontIndexCount
 
+    // Seal all four exposed cuts between the front and back faces.
+    // The ribbons use the exact same bone weights as their neighboring
+    // face vertices; they curl with the page instead of remaining rigid.
+    const edgeIndexStart = indices.length
+    const addEdgeSegment = (x0, z0, x1, z1, nx, nz, u0, u1) => {
+      const start = positions.length / 3
+      const corners = [
+        [x0, halfThick, z0, u0, 1],
+        [x0, -halfThick, z0, u0, 0],
+        [x1, halfThick, z1, u1, 1],
+        [x1, -halfThick, z1, u1, 0],
+      ]
+      for (const [x, y, z, u, v] of corners) {
+        positions.push(x, y, z)
+        normals.push(nx, 0, nz)
+        uvs.push(u, v)
+        const { b0, b1, w0, w1 } = getWeights(x)
+        skinIndices.push(b0, b1, 0, 0)
+        skinWeights.push(w0, w1, 0, 0)
+      }
+      indices.push(start, start + 1, start + 2)
+      indices.push(start + 1, start + 3, start + 2)
+    }
+
+    for (let ix = 0; ix < nx; ix++) {
+      const x0 = PAGE_W * ix / nx
+      const x1 = PAGE_W * (ix + 1) / nx
+      addEdgeSegment(x0, PAGE_H / 2, x1, PAGE_H / 2, 0, 1, ix / nx, (ix + 1) / nx)
+      addEdgeSegment(x1, -PAGE_H / 2, x0, -PAGE_H / 2, 0, -1, ix / nx, (ix + 1) / nx)
+    }
+    for (let iz = 0; iz < nz; iz++) {
+      const z0 = -PAGE_H / 2 + PAGE_H * iz / nz
+      const z1 = -PAGE_H / 2 + PAGE_H * (iz + 1) / nz
+      addEdgeSegment(PAGE_W, z1, PAGE_W, z0, 1, 0, iz / nz, (iz + 1) / nz)
+      addEdgeSegment(0, z0, 0, z1, -1, 0, iz / nz, (iz + 1) / nz)
+    }
+    const edgeIndexCount = indices.length - edgeIndexStart
+
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
@@ -198,17 +252,18 @@ export function SkinnedDynamicPage({
     // Material groups: Group 0 = frontMat, Group 1 = backMat
     geo.addGroup(0, frontIndexCount, 0)
     geo.addGroup(frontIndexCount, backIndexCount, 1)
+    geo.addGroup(edgeIndexStart, edgeIndexCount, 2)
 
     // 3. Create Skeleton and SkinnedMesh
     const skeleton = new THREE.Skeleton(boneList)
-    const mesh = new THREE.SkinnedMesh(geo, [frontMat, backMat])
+    const mesh = new THREE.SkinnedMesh(geo, [frontMat, backMat, edgeMat])
     mesh.add(boneList[0]) // Root bone must be child of mesh
     mesh.bind(skeleton)
     mesh.castShadow = castShadow
     mesh.receiveShadow = receiveShadow
 
     return { skinnedMesh: mesh, bones: boneList }
-  }, [frontMat, backMat, castShadow, receiveShadow])
+  }, [frontMat, backMat, edgeMat, castShadow, receiveShadow])
 
   // Cache bones for useFrame updates
   bonesRef.current = bones
@@ -279,6 +334,10 @@ export function SkinnedDynamicPage({
       dynamicPeel = Math.sin(peelNorm * Math.PI) * Math.pow(1.0 - peelNorm, 0.45)
     }
     const peelIntensity = Math.min(1.0, activeTease * 0.85 + dynamicPeel * 1.25)
+    // Preserve original hover-only curl at p=0, while allowing the turn's
+    // dynamic peel/arch/drape to change handedness together.
+    const hoverPeel = Math.min(peelIntensity, activeTease * 0.85)
+    const flightPeel = peelIntensity - hoverPeel
 
     // (c) Gravity Draping (p > 0.42):
     // Once past vertical (90°), heavy cotton paper (300gsm) sags downward
@@ -313,28 +372,31 @@ export function SkinnedDynamicPage({
       // - archWeight: catenary arch bending across mid-sheet
       const archWeight = Math.sin(u * Math.PI) * (1.0 - 0.25 * u)
 
-      // --- ROTATION AROUND LOCAL Z (Pitch Curvature in Page Width Plane) ---
-      // 1. Corner peel & tease upward curl
-      const bendPeel = peelIntensity * tipWeight * 0.038
-      // 2. Aerodynamic arch lag and inflection traveling wave
+      // --- LOCAL Z: bending across the turning page ---
+      // Hover is intentionally unmodified. Only the motion-related bend
+      // changes sign; the root bone's angular trajectory stays untouched.
+      const bendHover = hoverPeel * tipWeight * 0.038
+      const bendFlightPeel = flightPeel * tipWeight * 0.038
       const bendArch = -archIntensity * archWeight + sWave * tipWeight
-      // 3. Gravity draping: downward deflection toward landing stack
       const bendDrape = gravityDrape * drapeWeight * 0.044
+      bone.rotation.z = dirSign * (
+        bendHover + FLIGHT_CURL_SIGN * (bendFlightPeel + bendArch + bendDrape)
+      )
 
-      const totalBend = bendPeel + bendArch + bendDrape
-      bone.rotation.z = dirSign * totalBend
+      // --- LOCAL X: twist the free corner with the same handedness ---
+      const rollWeight = Math.pow(u, 2.2) * 0.015
+      const rollHover = -hoverPeel * rollWeight
+      const rollFlight = -flightPeel * rollWeight
+        - Math.sin(p * Math.PI) * (1.0 - p) * Math.pow(u, 1.8) * 0.005
+      bone.rotation.x = dirSign * (
+        rollHover + FLIGHT_CURL_SIGN * rollFlight
+      ) * (1.0 - Math.pow(p, 3.0))
 
-      // --- ROTATION AROUND LOCAL X (Torsion / Roll: 3D Corner Peeling & Twisting) ---
-      // Negative rotation around local X lifts the +Z edge (bottom corner facing reader)
-      // while keeping the top corner resting naturally, creating an authentic 3D diagonal curl.
-      const rollPeel = -peelIntensity * Math.pow(u, 2.2) * 0.015
-      const rollFlight = -Math.sin(p * Math.PI) * (1.0 - p) * Math.pow(u, 1.8) * 0.005
-      const totalRoll = (rollPeel + rollFlight) * (1.0 - Math.pow(p, 3.0))
-      bone.rotation.x = dirSign * totalRoll
-
-      // --- ROTATION AROUND LOCAL Y (Yaw: Subtle Paper Fiber Diagonal Tension) ---
-      const yawTension = peelIntensity * Math.pow(u, 2.0) * 0.003
-      bone.rotation.y = dirSign * yawTension
+      // --- LOCAL Y: diagonal fibre tension shares the motion sign ---
+      const yawWeight = Math.pow(u, 2.0) * 0.003
+      bone.rotation.y = dirSign * (
+        hoverPeel * yawWeight + FLIGHT_CURL_SIGN * flightPeel * yawWeight
+      )
     }
 
     if (meshRef.current) {

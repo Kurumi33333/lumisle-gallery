@@ -4,6 +4,7 @@ import { useTexture, useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
+import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -34,6 +35,96 @@ const TOTAL_BLOCK_THICK = 0.024 // 24mm combined page block thickness
 
 // Shallow V-shape wing tilt: 0.11 rad (~6.3 degrees) per wing -> 167.4° regal obtuse angle
 const WING_TILT = 0.11
+/**
+ * A softly bound, solid-edged fibre-paper crown above the rigid page stack.
+ * The stack box still supplies clickable area, thickness and gilded edges.
+ * This grid uses the same exact photo material and updates its elevation with
+ * the top of the stack. No image resampling, no runtime geometry mutations.
+ */
+const CURVED_PAPER = typeof window === 'undefined' ||
+  new URLSearchParams(window.location.search).get('paper') !== 'flat'
+
+
+/**
+ * A curved photo page needs a physical perimeter: the original top-only
+ * plane hovered visibly over the flat rectangular page-block. This thin
+ * bound-paper crown keeps the authored photo's UVs unchanged and closes
+ * the front, back and outer cuts down into the existing page stack.
+ *
+ * One non-indexed BufferGeometry, two existing materials and no frame-wise
+ * vertex uploads or extra texture requests.
+ */
+function restingPageLift(x, side) {
+  const u = side === 'left'
+    ? (BLOCK_W / 2 - x) / BLOCK_W
+    : (x + BLOCK_W / 2) / BLOCK_W
+  const edgeLift = 0.0019 * Math.pow(Math.max(0, u - 0.75) / 0.25, 2)
+  const bindingLift = 0.0048 * Math.exp(-Math.pow(u / 0.17, 2))
+  const pageBow = 0.00095 * Math.sin(Math.PI * u)
+  return bindingLift + edgeLift + pageBow
+}
+
+function makeRestingPageGeometry(side) {
+  const surface = new THREE.PlaneGeometry(BLOCK_W, BLOCK_L, 30, 12)
+  surface.rotateX(-Math.PI / 2)
+  const position = surface.attributes.position
+  for (let i = 0; i < position.count; i++) {
+    position.setY(i, restingPageLift(position.getX(i), side))
+  }
+  surface.computeVertexNormals()
+
+  // Convert once, because perimeter and photo face use distinct materials.
+  const expanded = surface.toNonIndexed()
+  const positions = Array.from(expanded.attributes.position.array)
+  const normals = Array.from(expanded.attributes.normal.array)
+  const uvs = Array.from(expanded.attributes.uv.array)
+  const photoVertexCount = positions.length / 3
+  surface.dispose()
+  expanded.dispose()
+
+  // Each strip extends 1mm inside the existing paper block; its lower seam
+  // cannot float above the solid deckle edge at shallow camera angles.
+  const bottomY = -0.001
+  const appendStrip = (xa, za, xb, zb, nx, nz, u0, u1) => {
+    const aTop = [xa, restingPageLift(xa, side), za]
+    const aBottom = [xa, bottomY, za]
+    const bTop = [xb, restingPageLift(xb, side), zb]
+    const bBottom = [xb, bottomY, zb]
+    const corners = [
+      [aTop, u0, 1], [aBottom, u0, 0], [bTop, u1, 1],
+      [aBottom, u0, 0], [bBottom, u1, 0], [bTop, u1, 1],
+    ]
+    for (const [p, u, v] of corners) {
+      positions.push(...p)
+      normals.push(nx, 0, nz)
+      uvs.push(u, v)
+    }
+  }
+
+  // Winding is outward-facing: +Z and -Z fore edges, then ±X page cuts.
+  for (let i = 0; i < 30; i++) {
+    const x0 = -BLOCK_W / 2 + BLOCK_W * i / 30
+    const x1 = -BLOCK_W / 2 + BLOCK_W * (i + 1) / 30
+    appendStrip(x0, BLOCK_L / 2, x1, BLOCK_L / 2, 0, 1, i / 30, (i + 1) / 30)
+    appendStrip(x1, -BLOCK_L / 2, x0, -BLOCK_L / 2, 0, -1, i / 30, (i + 1) / 30)
+  }
+  for (let i = 0; i < 12; i++) {
+    const z0 = -BLOCK_L / 2 + BLOCK_L * i / 12
+    const z1 = -BLOCK_L / 2 + BLOCK_L * (i + 1) / 12
+    appendStrip(BLOCK_W / 2, z1, BLOCK_W / 2, z0, 1, 0, i / 12, (i + 1) / 12)
+    appendStrip(-BLOCK_W / 2, z0, -BLOCK_W / 2, z1, -1, 0, i / 12, (i + 1) / 12)
+  }
+
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.addGroup(0, photoVertexCount, 0)
+  geometry.addGroup(photoVertexCount, positions.length / 3 - photoVertexCount, 1)
+  geometry.computeBoundingSphere()
+  return geometry
+}
+
 
 /**
  * MagicGrimoireAlbum (GrayboxBook):
@@ -62,8 +153,8 @@ export function GrayboxBook({
   // Keep only the currently visible spread on the critical path.
   // Other pages are fetched after this component commits, without suspending the book.
   const [
-    album01,
-    album02,
+    authoredAlbum01,
+    authoredAlbum02,
     gildedDeckleEdge,
     leatherDiff,
     leatherNor,
@@ -77,6 +168,9 @@ export function GrayboxBook({
     `/textures/pbr_leather/leather_rough_${LEATHER_DETAIL}.jpg`,
   ])
 
+  // Independent authored JPEG textures remain available as original comparison.
+  const album01 = useMemo(() => reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
+  const album02 = useMemo(() => reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
   const [extraPages, setExtraPages] = useState({})
   const [sceneSettled, setSceneSettled] = useState(
     () => typeof window !== 'undefined' && !!window.__LUMISLE_SCENE_READY__
@@ -248,12 +342,12 @@ export function GrayboxBook({
     return new THREE.MeshStandardMaterial({
       map: leatherDiff,
       normalMap: leatherNor,
-      normalScale: new THREE.Vector2(1.25, 1.25),
+      normalScale: new THREE.Vector2(0.78, 0.78),
       roughnessMap: leatherRough,
       color: '#261309', // Deep royal antique grimoire leather
-      roughness: 0.38,
+      roughness: 0.46,
       metalness: 0.08,
-      envMapIntensity: 1.3,
+      envMapIntensity: 1.15,
     })
   }, [leatherDiff, leatherNor, leatherRough])
 
@@ -262,8 +356,8 @@ export function GrayboxBook({
     return new THREE.MeshStandardMaterial({
       color: '#d4af37',
       metalness: 0.92,
-      roughness: 0.25,
-      envMapIntensity: 1.7,
+      roughness: 0.38,
+      envMapIntensity: 1.3,
     })
   }, [])
 
@@ -295,7 +389,8 @@ export function GrayboxBook({
   const leftTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
       map: leftSurfaceTex,
-      roughness: 0.88,
+      color: '#f4e9db',
+      roughness: 0.94,
       metalness: 0.0,
     })
   }, [leftSurfaceTex])
@@ -303,7 +398,8 @@ export function GrayboxBook({
   const rightTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
       map: rightSurfaceTex,
-      roughness: 0.88,
+      color: '#f4e9db',
+      roughness: 0.94,
       metalness: 0.0,
     })
   }, [rightSurfaceTex])
@@ -319,6 +415,15 @@ export function GrayboxBook({
       paperDeckleMaterial, // -Z (back edge)
     ]
   }, [paperDeckleMaterial, leftTopMat])
+
+  const leftPaperGeometry = useMemo(() => makeRestingPageGeometry('left'), [])
+  const rightPaperGeometry = useMemo(() => makeRestingPageGeometry('right'), [])
+  const leftPaperRef = useRef()
+  const rightPaperRef = useRef()
+  useEffect(() => () => {
+    leftPaperGeometry.dispose()
+    rightPaperGeometry.dispose()
+  }, [leftPaperGeometry, rightPaperGeometry])
 
   const rightBlockMaterials = useMemo(() => {
     return [
@@ -429,6 +534,17 @@ export function GrayboxBook({
     slot4ProgRef.current = p4
     if (slot4GroupRef.current) {
       slot4GroupRef.current.visible = isIntro && f >= 2.35
+    }
+
+    // The same curved paper surfaces follow the top of each moving page stack.
+    // Hide them while the relevant stack is invisible in the opening sequence.
+    if (leftPaperRef.current) {
+      leftPaperRef.current.position.y = COVER_THICK / 2 + leftBlockThick + 0.0005
+      leftPaperRef.current.visible = !isIntro || f >= 0.75
+    }
+    if (rightPaperRef.current) {
+      rightPaperRef.current.position.y = COVER_THICK / 2 + rightBlockThick + 0.0005
+      rightPaperRef.current.visible = !isIntro || cEase >= 0.15
     }
 
     // 3. Dynamic Stack Heights & Reveal Textures during Intro
@@ -569,6 +685,15 @@ export function GrayboxBook({
           >
             <boxGeometry args={[BLOCK_W, 1, BLOCK_L]} />
           </mesh>
+          {CURVED_PAPER && (
+            <mesh
+              ref={leftPaperRef}
+              geometry={leftPaperGeometry}
+              material={[leftTopMat, paperDeckleMaterial]}
+              position={[0, COVER_THICK / 2 + leftBlockThick + 0.0005, 0]}
+              castShadow receiveShadow
+            />
+          )}
         </group>
       </group>
 
@@ -628,6 +753,15 @@ export function GrayboxBook({
           >
             <boxGeometry args={[BLOCK_W, 1, BLOCK_L]} />
           </mesh>
+          {CURVED_PAPER && (
+            <mesh
+              ref={rightPaperRef}
+              geometry={rightPaperGeometry}
+              material={[rightTopMat, paperDeckleMaterial]}
+              position={[0, COVER_THICK / 2 + rightBlockThick + 0.0005, 0]}
+              castShadow receiveShadow
+            />
+          )}
         </group>
       </group>
 

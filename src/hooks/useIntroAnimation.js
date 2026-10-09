@@ -3,13 +3,13 @@ import gsap from 'gsap'
 
 export const TARGET_BOOK_POSE = {
   posX: 12.3,
-  posY: 133.6,
-  posZ: 183.1,
-  rotX: 50.9,
-  rotY: 2.8,
-  rotZ: -0.8,
+  posY: 94.0,
+  posZ: 82.0,
+  rotX: 34.0,
+  rotY: -4.5,
+  rotZ: -2.2,
   scale: 0.59,
-  breathingEnabled: true,
+  breathingEnabled: false,
 }
 
 export const START_BOOK_POSE = {
