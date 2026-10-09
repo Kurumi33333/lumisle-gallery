@@ -99,6 +99,9 @@ function FloatingMagicBookRig({
     bookPose?.scale,
   ])
 
+  // Root pose must be committed BEFORE book page stacks and paper bones.
+  // Negative useFrame priority preserves R3F's own renderer and sorts updates.
+  // -3 book world pose -> -2 intro spread + static photo -> 0 skinned bones.
   // Real-time animation loop
   useFrame((state) => {
     if (!breathingRigRef.current || !baseRigRef.current) return
@@ -186,7 +189,7 @@ function FloatingMagicBookRig({
         glowLightRef.current.intensity = settledGlowIntensity(bookPose?.posY ?? 94)
       }
     }
-  })
+  }, -3)
 
   return (
     <>
