@@ -36,8 +36,8 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   const flipCascadeRef = useRef({ val: 0 })
 
   const timelineRef = useRef(null)
-  const completionFrameRef = useRef(null)
-  const completionGenerationRef = useRef(0)
+  // -1 = not armed; 0..2 = genuine Three/R3F frames after final photo.
+  const terminalRenderFramesRef = useRef(-1)
   const skipRequestedRef = useRef(false)
   const hasStartedRef = useRef(false)
   const onTriggerRef = useRef(onTriggerOpeningPage)
@@ -45,11 +45,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
   // Skip animation immediately. Cancel deferred on-ready animation start too.
   const skipIntro = useCallback(() => {
-    completionGenerationRef.current++
-    if (completionFrameRef.current !== null) {
-      cancelAnimationFrame(completionFrameRef.current)
-      completionFrameRef.current = null
-    }
+    terminalRenderFramesRef.current = -1
     skipRequestedRef.current = true
     hasStartedRef.current = true
     if (timelineRef.current) {
@@ -83,11 +79,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
   // Play / Replay opening cinematic animation
   const playIntro = useCallback(() => {
-    completionGenerationRef.current++
-    if (completionFrameRef.current !== null) {
-      cancelAnimationFrame(completionFrameRef.current)
-      completionFrameRef.current = null
-    }
+    terminalRenderFramesRef.current = -1
     skipRequestedRef.current = false
     if (timelineRef.current) {
       timelineRef.current.kill()
@@ -117,15 +109,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         flipCascadeRef.current.val = 3.0
         lightFactorRef.current.val = 1.0
         poseRef.current = { ...TARGET_BOOK_POSE }
-        const generation = completionGenerationRef.current
-        completionFrameRef.current = requestAnimationFrame(() => {
-          completionFrameRef.current = requestAnimationFrame(() => {
-            completionFrameRef.current = null
-            if (completionGenerationRef.current !== generation || skipRequestedRef.current) return
-            setIntroState('completed')
-            setUiOpacity(1)
-          })
-        })
+        terminalRenderFramesRef.current = 0
       },
     })
     timelineRef.current = tl
@@ -214,6 +198,20 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     )
   }, [])
 
+  // Called from R3F useFrame, not window.requestAnimationFrame: with demand
+  // rendering at 30 fps two browser callbacks may not include even one WebGL
+  // render. Wait for TWO true renderer passes at the final photo/pose before
+  // committing the alternate React tree on the following renderer tick.
+  const acknowledgeTerminalFrame = useCallback(() => {
+    if (terminalRenderFramesRef.current < 0 || skipRequestedRef.current) return
+    terminalRenderFramesRef.current++
+    if (terminalRenderFramesRef.current >= 3) {
+      terminalRenderFramesRef.current = -1
+      setIntroState('completed')
+      setUiOpacity(1)
+    }
+  }, [])
+
   // Start animation only after 3D canvas and assets are fully loaded and painted
   const onSceneReady = useCallback(() => {
     if (!hasStartedRef.current) {
@@ -232,9 +230,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   // Asset readiness owns cinematic start. Never replay an unfinished intro
   // after an arbitrary timeout while photos or GLTF dependencies are loading.
   useEffect(() => () => {
-    completionGenerationRef.current++
-    if (completionFrameRef.current !== null)
-      cancelAnimationFrame(completionFrameRef.current)
+    terminalRenderFramesRef.current = -1
     timelineRef.current?.kill()
   }, [])
 
@@ -250,6 +246,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     playIntro,
     skipIntro,
     onSceneReady,
+    acknowledgeTerminalFrame,
     getLivePose: () => poseRef.current,
   }
 }
