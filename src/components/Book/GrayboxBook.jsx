@@ -598,6 +598,23 @@ export function GrayboxBook({
         // Texture uniform change only: no shader recompilation per photo.
       }
     }
+    // QA only: capture the *presented* photo/leaf state as one parent pass.
+    // This catches a per-frame material/bone desync missed by checking only
+    // terminal texture IDs after the entire cinematic.
+    if (typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('qa') === '1') {
+      window.__INTRO_FRAME_ATOMIC__ = {
+        phase: isIntro ? 'playing' : 'completed',
+        f: isIntro ? f : 3,
+        activeSlot: isIntro ? introPageFrame.slot : 0,
+        leftPage: isIntro ? introPageFrame.leftPage : 1,
+        rightPage: isIntro ? introPageFrame.rightPage : 2,
+        leftTextureId: leftTopMat.map?.uuid,
+        rightTextureId: rightTopMat.map?.uuid,
+        leftExpectedId: albumTextures[(isIntro ? introPageFrame.leftPage : 1) - 1]?.uuid,
+        rightExpectedId: albumTextures[(isIntro ? introPageFrame.rightPage : 2) - 1]?.uuid,
+      }
+    }
   }, -2)
 
   return (
