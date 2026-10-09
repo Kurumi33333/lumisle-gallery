@@ -43,6 +43,34 @@ export default function App() {
     hud.id = 'lumisle-gpu-probe'
     hud.style.cssText = 'position:fixed;left:12px;top:12px;z-index:99999;margin:0;padding:10px 12px;max-width:min(90vw,380px);white-space:pre-wrap;border-radius:9px;background:#0e151be8;color:#d8f2e8;font:12px/1.5 Consolas,monospace;pointer-events:none'
     document.body.appendChild(hud)
+    // Catch *stalls* rather than only averages. Long tasks capture JS/decoder
+    // blocking; the RAF gap counter also catches compositor/GPU frame misses.
+    const stalls = { longTasks: 0, longestTaskMs: 0, rafStalls: 0, worstRafGapMs: 0 }
+    let observer
+    try {
+      observer = new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) {
+          stalls.longTasks++
+          stalls.longestTaskMs = Math.max(stalls.longestTaskMs, entry.duration)
+        }
+      })
+      observer.observe({ entryTypes: ['longtask'] })
+    } catch {}
+    let rafId = 0
+    let previousRaf = 0
+    const observeGap = now => {
+      if (previousRaf > 0) {
+        const gap = now - previousRaf
+        if (gap > 100) {
+          stalls.rafStalls++
+          stalls.worstRafGapMs = Math.max(stalls.worstRafGapMs, gap)
+        }
+      }
+      previousRaf = now
+      rafId = requestAnimationFrame(observeGap)
+    }
+    rafId = requestAnimationFrame(observeGap)
+    window.__LUMISLE_STALLS__ = stalls
     const refresh = () => {
       const f = window.__LUMISLE_FRAME_STATS__ || {}
       const n = (value, digits = 0) => Number.isFinite(value) ? Number(value).toFixed(digits) : '—'
@@ -54,12 +82,14 @@ export default function App() {
         '实测: ' + n(f.measuredFps, 1) + 'fps',
         '帧间隔 p50 / p95: ' + n(f.p50FrameMs, 1) + ' / ' + n(f.p95FrameMs, 1) + ' ms',
         'Draw calls: ' + n(f.drawCalls) + ' / 三角面: ' + n(f.triangles),
-        '统计每 2 秒刷新一次；开场及翻页分别观察'
+        '主线程长任务: ' + stalls.longTasks + '次 / 最长: ' + n(stalls.longestTaskMs, 0) + 'ms',
+        '画面停顿(>100ms): ' + stalls.rafStalls + '次 / 最长: ' + n(stalls.worstRafGapMs, 0) + 'ms',
+        '观察卡住时这两项是否突然增加'
       ].join('\n')
     }
     refresh()
     const id = setInterval(refresh, 750)
-    return () => { clearInterval(id); hud.remove() }
+    return () => { clearInterval(id); cancelAnimationFrame(rafId); observer?.disconnect(); hud.remove(); delete window.__LUMISLE_STALLS__ }
   }, [])
 
   const [bookReady, setBookReady] = useState(false)
