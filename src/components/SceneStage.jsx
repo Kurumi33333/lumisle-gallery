@@ -299,6 +299,7 @@ export function SceneStage({
   const candleRigRef = useRef()
   const plantRigRef = useRef()
   const keyLightRigRef = useRef()
+  const keySunRef = useRef()
 
   // The main book is available as soon as the rig mounts. Its opening
   // cinematic has a separate gate: pages 3-8 must actually be decoded.
@@ -329,16 +330,27 @@ export function SceneStage({
     return () => clearTimeout(timer)
   }, [bookRigNode, loadProps, performanceMode, introAnimation?.introState])
 
-  // The hero's contact shadow remains during the cinematic; disabling
-  // expensive directional shadow-map passes for those four seconds saves
-  // many material redraws. Restore full shadows for interactive viewing.
+  // Keep the shadow pipeline stable for the entire animation. Switching
+  // WebGLRenderer.shadowMap.enabled at the 4s boundary flashed the whole
+  // lighting rig when the previous experiment re-enabled the 1024px map.
+  // Balanced mode uses a permanent smaller shadow map to reduce GPU cost
+  // without an on/off transition or shader recompilation at intro completion.
   useEffect(() => {
     if (!gl) return
     gl.toneMappingExposure = lighting.exposure ?? 1.18
-    gl.shadowMap.enabled = performanceMode === 'classic' || introAnimation?.introState !== 'playing'
+    gl.shadowMap.enabled = true
     gl.shadowMap.type = THREE.PCFSoftShadowMap
-    gl.shadowMap.needsUpdate = true
-  }, [gl, lighting.exposure, performanceMode, introAnimation?.introState])
+  }, [gl, lighting.exposure])
+
+  // GSAP writes lightFactorRef every tick; JSX only commits on React updates.
+  // Sample the live ref immediately before each 3D render, including replay
+  // and completion, so brightness follows one continuous curve.
+  useFrame(() => {
+    if (!keySunRef.current) return
+    keySunRef.current.intensity = (lighting.keyLightIntensity ?? 3.5) *
+      (introAnimation?.lightFactorRef?.current?.val ??
+        introAnimation?.keyLightFactor ?? 1.0)
+  })
 
   // Synchronize non-book objects poses when not dragging gizmo
   useEffect(() => {
@@ -450,6 +462,7 @@ export function SceneStage({
       {/* ========================================================= */}
       {/* 1. Key Sun Light (Warm diagonal window sunlight beam) */}
       <directionalLight
+        ref={keySunRef}
         position={[
           (objects.keyLight?.posX ?? -1400) / 1000,
           (objects.keyLight?.posY ?? 1750) / 1000,
@@ -460,7 +473,7 @@ export function SceneStage({
         }
         color={lighting.keyLightColor ?? '#fff0db'}
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={performanceMode === 'classic' ? [1024, 1024] : [512, 512]}
         shadow-camera-near={0.5}
         shadow-camera-far={4.5}
         shadow-camera-left={-0.75}
@@ -509,27 +522,14 @@ export function SceneStage({
       {/* Soft warm contact shadows under floating book on desk */}
       <ContactShadows
         position={[
-          introAnimation?.introState === 'playing'
-            ? ((introAnimation.poseRef?.current?.posX ?? 12.3) / 1000)
-            : (objects.book?.posX ?? 12.3) / 1000,
-          0.001,
-          introAnimation?.introState === 'playing'
-            ? ((introAnimation.poseRef?.current?.posZ ?? 183.1) / 1000)
-            : (objects.book?.posZ ?? 183.1) / 1000,
+          (objects.book?.posX ?? 12.3) / 1000, 0.001,
+          (objects.book?.posZ ?? 183.1) / 1000,
         ]}
-        opacity={
-          introAnimation?.introState === 'playing'
-            ? Math.max(0.35, (lighting.shadowOpacity ?? 0.46) * (1.1 - (((introAnimation.poseRef?.current?.posY ?? 18) - 18) / 200)))
-            : (lighting.shadowOpacity ?? 0.46)
-        }
+        opacity={lighting.shadowOpacity ?? 0.46}
         scale={1.2}
         resolution={256}
-        frames={introAnimation?.introState === 'completed' ? 2 : 1}
-        blur={
-          introAnimation?.introState === 'playing'
-            ? 1.0 + ((((introAnimation.poseRef?.current?.posY ?? 18) - 18) / 115) * 1.5)
-            : (lighting.shadowBlur ?? 2.0)
-        }
+        frames={2}
+        blur={lighting.shadowBlur ?? 2.0}
         far={0.45}
         color="#2a180c"
       />
