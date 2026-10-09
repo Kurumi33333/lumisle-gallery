@@ -20,6 +20,9 @@ const PERF_PARAMS = new URLSearchParams(window.location.search)
 const PERF_CLASSIC = PERF_PARAMS.get('perf') === 'classic'
 const PERF_COMPACT = window.matchMedia('(max-width: 768px)').matches
 const FPS_OVERRIDE = PERF_PARAMS.get('fps')
+const PROBE_SUN_OFF = PERF_PARAMS.get('sunShadow') === 'off'
+const PROBE_PROPS_OFF = PERF_PARAMS.get('props') === 'off'
+const PROBE_DPR_ONE = PERF_PARAMS.get('dpr') === '1'
 
 export default function App() {
   const intro = useIntroAnimation()
@@ -32,6 +35,33 @@ export default function App() {
   useEffect(() => {
     window.__LUMISLE_RENDER_POLICY__ = renderPolicy
   }, [renderPolicy.mode, renderPolicy.fps, renderPolicy.dpr, renderPolicy.sunShadows])
+  // Lightweight, opt-in device-side performance readout, without causing
+  // React or R3F rerenders. Every A/B route uses the same source revision.
+  useEffect(() => {
+    if (PERF_PARAMS.get('probe') !== '1') return
+    const hud = document.createElement('pre')
+    hud.id = 'lumisle-gpu-probe'
+    hud.style.cssText = 'position:fixed;left:12px;top:12px;z-index:99999;margin:0;padding:10px 12px;max-width:min(90vw,380px);white-space:pre-wrap;border-radius:9px;background:#0e151be8;color:#d8f2e8;font:12px/1.5 Consolas,monospace;pointer-events:none'
+    document.body.appendChild(hud)
+    const refresh = () => {
+      const f = window.__LUMISLE_FRAME_STATS__ || {}
+      const n = (value, digits = 0) => Number.isFinite(value) ? Number(value).toFixed(digits) : '—'
+      hud.textContent = [
+        'LUMISLE · PERFORMANCE A/B',
+        '模式: ' + (PROBE_SUN_OFF ? '关太阳阴影 ' : '开太阳阴影 ') +
+          (PROBE_PROPS_OFF ? '关摆件' : '开摆件'),
+        '像素比: ' + n(f.pixelRatio, 2) + ' / 目标: ' + n(f.targetFps) + 'fps',
+        '实测: ' + n(f.measuredFps, 1) + 'fps',
+        '帧间隔 p50 / p95: ' + n(f.p50FrameMs, 1) + ' / ' + n(f.p95FrameMs, 1) + ' ms',
+        'Draw calls: ' + n(f.drawCalls) + ' / 三角面: ' + n(f.triangles),
+        '统计每 2 秒刷新一次；开场及翻页分别观察'
+      ].join('\n')
+    }
+    refresh()
+    const id = setInterval(refresh, 750)
+    return () => { clearInterval(id); hud.remove() }
+  }, [])
+
   const [bookReady, setBookReady] = useState(false)
   const [propsReady, setPropsReady] = useState(false)
   const [sceneReady, setSceneReady] = useState(false)
@@ -309,8 +339,8 @@ export default function App() {
     >
       <Canvas
         frameloop={renderPolicy.frameLoop}
-        dpr={PERF_CLASSIC ? [1, 1.5] : renderPolicy.dpr}
-        shadows={renderPolicy.sunShadows}
+        dpr={PROBE_DPR_ONE ? 1 : (PERF_CLASSIC ? [1, 1.5] : renderPolicy.dpr)}
+        shadows={renderPolicy.sunShadows && !PROBE_SUN_OFF}
         camera={{ position: [0.000, 0.540, 0.880], fov: 19.805 }}
         gl={{
           antialias: true,
@@ -346,6 +376,8 @@ export default function App() {
             studio={studio}
             introAnimation={intro}
             performanceMode={renderPolicy.mode}
+            disableSunShadows={PROBE_SUN_OFF}
+            disableProps={PROBE_PROPS_OFF}
             onPropsReady={() => {
               if (window.__CODEC_BENCH__ && !window.__CODEC_BENCH__.propsReadyMs) {
                 window.__CODEC_BENCH__.propsReadyMs = Math.round(performance.now())
