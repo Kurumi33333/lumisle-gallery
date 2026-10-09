@@ -124,6 +124,11 @@ export default function App() {
 
   const fpsFramesRef = useRef(0)
   const fpsTimeRef = useRef(performance.now())
+  // During cinematic playback metrics are read-only. Publishing React state
+  // every second re-rendered the entire R3F tree mid-page-turn; some material
+  // and light JSX props could briefly overwrite their frame-driven values.
+  const introPlayingRef = useRef(intro.introState === 'playing')
+  introPlayingRef.current = intro.introState === 'playing'
 
   useEffect(() => {
     // Browser-side codec benchmark: timings use performance.now() and keep the
@@ -220,11 +225,15 @@ export default function App() {
       const calculatedFps = Math.round(
         (fpsFramesRef.current * 1000) / (now - fpsTimeRef.current)
       )
-      setMetrics((m) => ({
-        ...m,
-        ...data,
-        fps: calculatedFps,
-      }))
+      // Publish after the cinematic only. Render-loop counters still reset
+      // at each 1s interval so the first settled FPS sample is fresh.
+      if (!introPlayingRef.current) {
+        setMetrics((m) => ({
+          ...m,
+          ...data,
+          fps: calculatedFps,
+        }))
+      }
       fpsFramesRef.current = 0
       fpsTimeRef.current = now
     }
