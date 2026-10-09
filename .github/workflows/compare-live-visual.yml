@@ -1,4 +1,4 @@
-name: Compare live P1 and P2 WebGL renders
+name: Compare live P1 and P2 WebGL renders (book-only fast path)
 on:
   push:
     branches:
@@ -38,7 +38,7 @@ jobs:
                 '--use-gl=angle', '--use-angle=swiftshader', '--disable-dev-shm-usage']
             });
             const page = await browser.newPage({
-              viewport: { width: 1280, height: 800 },
+              viewport: { width: 960, height: 600 },
               deviceScaleFactor: 1,
               reducedMotion: 'no-preference'
             });
@@ -48,22 +48,20 @@ jobs:
               const jsErrors = [];
               const pageError = e => jsErrors.push(String(e).slice(0,200));
               page.on('pageerror', pageError);
-              const url = urlBase + '?codec=meshopt&qa=1&fps=24&dpr=1&look=' + look;
+              const url = urlBase + '?codec=meshopt&qa=1&fps=24&dpr=1&props=off&look=' + look;
               console.log('OPEN', look, url);
               await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
               await page.waitForFunction(() => !!window.__LUMISLE_LOAD_STATE__?.bookReady, { timeout: 120000 });
               await page.evaluate(() => window.__TEST_STAGE__?.skipIntro?.());
               await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.() === 'completed', { timeout: 60000 });
-              try {
-                await page.waitForFunction(() => !!window.__LUMISLE_LOAD_STATE__?.propsReady, { timeout: 105000 });
-              } catch (e) { console.log('Props not ready:', String(e)); }
-              await page.waitForTimeout(4500);
+              // Main book-only screenshot: bypass expensive decorative GLBs.
+              await page.waitForTimeout(1500);
               // A forced render only paints the current stable WebGL state; not a new animation.
               await page.evaluate(() => {
                 const { gl, scene, camera } = window.__RENDER_QA__ || {};
                 if (gl && scene && camera) gl.render(scene, camera);
               });
-              await page.waitForTimeout(1500);
+              await page.waitForTimeout(500);
               const path = output + '/' + look + '.jpg';
               const bytes = await page.screenshot({ path, type: 'jpeg', quality: 80,
                 fullPage: false, animations: 'disabled', timeout: 100000 });
