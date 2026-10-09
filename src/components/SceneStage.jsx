@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { useThree, useFrame } from '@react-three/fiber'
 import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
+import { RelicStudioReflections } from './RelicStudioReflections'
 import { ScenePropsV2 } from './ScenePropsV2'
 import { introGlowIntensity, settledGlowIntensity } from '../utils/introLighting.js'
 
@@ -17,6 +18,7 @@ const BASE_VFOV = 19.805 // Degrees, 58mm lens on 36x20.25mm 16:9 gate
  * Supports interactive camera optical zoom.
  */
 const MATTE_DESK = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('desk') !== 'classic'
+const RELIC_LOOK = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('look') === 'relic'
 
 export function ResponsiveMasterCamera({ orbitEnabled = false, cameraZoom = 1.0 }) {
   const { camera, size } = useThree()
@@ -455,6 +457,9 @@ export function SceneStage({
         orbitEnabled={viewport.orbitEnabled}
         cameraZoom={viewport.cameraZoom ?? 1.0}
       />
+      {/* Reflection environment is a one-time baked PMREM; no added live lights
+          or extra per-frame shadow/draw passes. Baseline and atelier untouched. */}
+      {RELIC_LOOK && <RelicStudioReflections />}
 
       {/* Free 360° Orbit Camera (when enabled by user in HUD panel) */}
       {viewport.orbitEnabled && (
