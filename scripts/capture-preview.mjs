@@ -349,8 +349,18 @@ try {
     window.__DEBUG_INTRO_TL__?.pause()
     if (api?.intro?.coverOpenRef?.current) api.intro.coverOpenRef.current.val=1
   })
+  // SwiftShader can block React commit for many seconds. The timeline is
+  // paused at t=0, so a 15s wall-clock cutoff was incorrectly failing an
+  // otherwise valid intro replay on software renderers.
   await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.()==='playing',
-    null,{timeout:15000})
+    null,{timeout:90000,polling:400})
+  const shadowBefore=await page.evaluate(() => ({
+    enabled: window.__RENDER_QA__?.gl?.shadowMap?.enabled,
+    intensity: window.__SCENE__?.getObjectByName('CinematicKeySun')?.intensity,
+  }))
+  if (shadowBefore.enabled!==true || !Number.isFinite(shadowBefore.intensity))
+    throw new Error('Missing/stale key light at cinematic restart: '+JSON.stringify(shadowBefore))
+  console.log('[visual-qa] INTRO_LIGHT_START '+JSON.stringify(shadowBefore))
   const introSlots=[]
   for(const frame of [0.25,1.25,2.25]){
     await page.evaluate((v) => {
@@ -368,12 +378,27 @@ try {
       if(active.length!==1)return false
       return Math.abs(active[0].skeleton.bones[0].rotation.z-2.5751)<0.05
     },frame,{timeout:75000,polling:300})
-    introSlots.push({f:frame,visibleLeafCount:1,progress:.25,physicalDirection:'backward'})
+    await page.evaluate(() => {
+      const {gl,scene,camera}=window.__RENDER_QA__||{}
+      if(gl&&scene&&camera)gl.render(scene,camera)
+    })
+    const introShot=await captureReviewFrame('intro-riffle-'+frame,40)
+    if(introShot.length<10000)throw new Error('Intro screenshot missing at '+frame)
+    fs.writeFileSync('dist/intro-riffle-'+String(frame).replace('.','-')+'.jpg',introShot)
+    introSlots.push({f:frame,visibleLeafCount:1,progress:.25,physicalDirection:'backward',
+      screenshotBytes:introShot.length})
   }
   console.log('[visual-qa] INTRO_RIFFLE_SMOKE '+JSON.stringify(introSlots))
   await page.evaluate(() => window.__TEST_STAGE__?.skipIntro?.())
   await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.()==='completed',
-    null,{timeout:15000})
+    null,{timeout:90000,polling:400})
+  const shadowAfter=await page.evaluate(() => ({
+    enabled: window.__RENDER_QA__?.gl?.shadowMap?.enabled,
+    intensity: window.__SCENE__?.getObjectByName('CinematicKeySun')?.intensity,
+  }))
+  if(shadowAfter.enabled!==true || !Number.isFinite(shadowAfter.intensity))
+    throw new Error('Shadow pipeline switched at completion: '+JSON.stringify(shadowAfter))
+  console.log('[visual-qa] INTRO_LIGHT_END '+JSON.stringify(shadowAfter))
   
   if (!allReady) throw new Error('Visual QA failed: required props did not mount')
   if (errors.length) throw new Error('Visual QA failed: browser errors: '+errors.slice(0,5).join('; '))
