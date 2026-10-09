@@ -12,7 +12,7 @@ test('R3F sim passes execute in deterministic parent -> stack -> bone order', ()
   // renderer from R3F. This ordering prevents old bone angles being drawn
   // over a *new* static photo/material at f=1/2/3.
   assert.match(rig, /glowLightRef\.current\.intensity = settledGlowIntensity[\s\S]{0,170}\}, -3\)/)
-  assert.match(graybox, /rightTopMat\.map = rightSurfaceTex[\s\S]{0,230}\}, -2\)/)
+  assert.match(graybox, /rightTopMat\.map = rightSurfaceTex[\s\S]*?\}, -2\)\s*\n\s*return \(\s*\n\s*<group name="HeroMagicGrimoireAlbum"/)
   assert.match(leaf, /useFrame\(\(\) => \{/)
   assert.doesNotMatch(leaf,/\},\s*[1-9]\d*\)/)
 })
