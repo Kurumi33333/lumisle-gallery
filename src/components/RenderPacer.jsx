@@ -46,6 +46,7 @@ export function FrameStatistics({ targetFps = 0 }) {
       p50FrameMs: Math.round((data[Math.floor(data.length*.5)]||0)*10)/10,
       p95FrameMs: Math.round((data[Math.floor(data.length*.95)]||0)*10)/10,
       targetFps, pixelRatio:gl.getPixelRatio(), drawCalls:gl.info.render.calls,
+      triangles:gl.info.render.triangles,
       frames:st.count,
       timestamp:Math.round(now)
     }
