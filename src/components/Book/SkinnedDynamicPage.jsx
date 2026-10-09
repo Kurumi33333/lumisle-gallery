@@ -2,12 +2,18 @@ import React, { useMemo, useRef, useEffect } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { flipRotationProgress } from '../../utils/flipKinematics.js'
+import { PAGE_WIDTH, PAGE_LENGTH, PAGE_THICKNESS, restingPageSlope } from '../../utils/boundPageMath.js'
+import { turningLeafTangent, turningLeafRoll } from '../../utils/turningLeafProfile.js'
 
 const NUM_BONES = 32
-const PAGE_W = 0.208  // 208mm width (along X) - precisely matches BLOCK_W
-const PAGE_H = 0.286  // 286mm length (along Z) - precisely matches BLOCK_L
+const PAGE_W = PAGE_WIDTH
+const PAGE_H = PAGE_LENGTH
 const SEG_X = 48      // High-resolution subdivision along width for organic cotton flex
 const SEG_Z = 24      // High-resolution subdivision along length for smooth corner roll
+
+// ?curl=legacy isolates the former inward curl for visual A/B regression.
+const MOTION_SIGN = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('curl') === 'legacy' ? 1 : -1
 
 /**
  * SkinnedDynamicPage
@@ -26,6 +32,8 @@ const SEG_Z = 24      // High-resolution subdivision along length for smooth cor
 export function SkinnedDynamicPage({
   progress = 0,       // 0 to 1
   progressRef,        // Optional ref for 60fps GPU animation
+  anchorsRef,         // Live geometric gutter anchors shared with resting leaves
+  restingProfile = true,
   direction = 1,      // 1 = forward (right-to-left), -1 = backward (left-to-right)
   wingTilt = 0.11,    // Match book obtuse wing tilt
   frontTexture,
@@ -35,7 +43,7 @@ export function SkinnedDynamicPage({
   rightHeight = 0.0268, // Elevation of right page block (e.g. 0.0268m)
   gutterOffset = 0.010, // 10mm gutter offset from spine centerline
   cornerTease = 0,    // 0 to 1: subtle hover lift of corner while idle
-  castShadow = true,
+  castShadow = false, // Deliberately disable large, razor-edged sun shadow on photo page.
   receiveShadow = true,
 }) {
   const meshRef = useRef()
@@ -46,7 +54,8 @@ export function SkinnedDynamicPage({
   const frontMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
       map: frontTexture || null,
-      roughness: 0.92,
+      color: '#f4e9db', // same reflectance as static bound-photo crown
+      roughness: 0.94,
       metalness: 0.0,
       side: THREE.FrontSide,
       polygonOffset: true,
@@ -58,7 +67,8 @@ export function SkinnedDynamicPage({
   const backMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
       map: backTexture || null,
-      roughness: 0.92,
+      color: '#f4e9db', // same reflectance as static bound-photo crown
+      roughness: 0.94,
       metalness: 0.0,
       side: THREE.FrontSide,
       polygonOffset: true,
@@ -134,7 +144,7 @@ export function SkinnedDynamicPage({
     }
 
     // Thickness offset for heavy 300gsm paper (0.3mm total thickness)
-    const halfThick = 0.00015 // 0.15mm
+    const halfThick = PAGE_THICKNESS / 2 // 0.15mm
 
     // --- FRONT SIDE (Top face, normal +Y, offset +halfThick) ---
     for (let iz = 0; iz <= nz; iz++) {
@@ -259,6 +269,16 @@ export function SkinnedDynamicPage({
     return { skinnedMesh: mesh, bones: boneList }
   }, [frontMat, backMat, edgeMat, castShadow, receiveShadow])
 
+  // SkinnedMesh is mounted via <primitive>: R3F does not own its lifecycle.
+  // Release one geometry, skeleton and the three leaf materials per slot.
+  useEffect(() => () => {
+    skinnedMesh.geometry.dispose()
+    skinnedMesh.skeleton?.dispose()
+    frontMat.dispose()
+    backMat.dispose()
+    edgeMat.dispose()
+  }, [skinnedMesh, frontMat, backMat, edgeMat])
+
   // Cache bones for useFrame updates
   bonesRef.current = bones
 
@@ -281,12 +301,17 @@ export function SkinnedDynamicPage({
     // hEnd:   elevation of the page stack where the page lands
     // Forward (+1):  Right Block (rightHeight) -> Left Block (leftHeight)
     // Backward (-1): Left Block (leftHeight)  -> Right Block (rightHeight)
-    const hStart = dirSign > 0 ? rightHeight : leftHeight
-    const hEnd = dirSign > 0 ? leftHeight : rightHeight
+    const anchors = anchorsRef?.current
+    const startAnchor = dirSign > 0 ? anchors?.right : anchors?.left
+    const endAnchor = dirSign > 0 ? anchors?.left : anchors?.right
+    const hStart = startAnchor?.y ?? (dirSign > 0 ? rightHeight : leftHeight)
+    const hEnd = endAnchor?.y ?? (dirSign > 0 ? leftHeight : rightHeight)
 
-    // Smooth cubic hermite transition between start and end stack elevations
+    // The static top sheet is the leaf's visible face; subtract half its
+    // physical 0.3mm thickness so either face lands flush at the handoff.
     const stackTransition = p * p * (3 - 2 * p)
-    const hBase = hStart + (hEnd - hStart) * stackTransition
+    const hBase = hStart + (hEnd - hStart) * stackTransition -
+      (restingProfile ? PAGE_THICKNESS / 2 : 0)
 
     // =========================================================================
     // 2. ROOT BONE ROTATION & DELAYED CORNER PEEL ENVELOPE
@@ -306,87 +331,45 @@ export function SkinnedDynamicPage({
     // When flipping forward (+1): root bone starts at +gutterOffset (matching RightPageBlock inner edge)
     // and glides across the spine to -gutterOffset (matching LeftPageBlock inner edge).
     // When flipping backward (-1): starts at -gutterOffset and glides to +gutterOffset.
-    const xStart = dirSign > 0 ? gutterOffset : -gutterOffset
-    const xEnd = dirSign > 0 ? -gutterOffset : gutterOffset
+    const xStart = startAnchor?.x ?? (dirSign > 0 ? gutterOffset : -gutterOffset)
+    const xEnd = endAnchor?.x ?? (dirSign > 0 ? -gutterOffset : gutterOffset)
     const rootX = xStart + (xEnd - xStart) * pRot
 
     const rootLiftEnvelope = Math.sin(Math.pow(p, 0.92) * Math.PI)
-    const maxLift = 0.028 // 28mm peak lift clearance above stack
+    const maxLift = 0.0035 // 3.5mm, keeps sewn hinge close to its gutter
     const liftY = maxLift * Math.pow(Math.max(0, rootLiftEnvelope), 1.2)
 
     const rootBone = bonesRef.current[0]
     rootBone.position.set(rootX, hBase + liftY, 0)
     rootBone.rotation.set(0, 0, rootAngle)
 
-    // =========================================================================
-    // 4. KINEMATIC ENVELOPES
-    // =========================================================================
-    // (a) Active Tease: hover curl decays seamlessly as flip starts
-    const activeTease = tease * Math.max(0, 1.0 - p / 0.16)
+    // The whole width follows a differentiable tangent profile. Previous
+    // per-bone ad-hoc bends had almost no visible distributed curvature and
+    // sometimes accumulated a triangular hinge at the photo edge.
+    const activeTease = tease * Math.max(0, 1 - p / 0.16)
+    const peelEnvelope = p < 0.32
+      ? Math.sin(Math.PI * p / 0.32) * Math.pow(1 - p / 0.32, 0.45)
+      : 0
+    const peelIntensity = Math.min(1, activeTease * 0.85 + peelEnvelope * 0.5)
 
-    // (b) Corner Peel Lead: outer tip bones lift and twist during p: 0 -> 0.28
-    let dynamicPeel = 0
-    if (p < 0.32) {
-      const peelNorm = p / 0.32
-      dynamicPeel = Math.sin(peelNorm * Math.PI) * Math.pow(1.0 - peelNorm, 0.45)
-    }
-    const peelIntensity = Math.min(1.0, activeTease * 0.85 + dynamicPeel * 1.25)
-
-    // (c) Gravity Draping (p > 0.42):
-    // Once past vertical (90°), heavy cotton paper (300gsm) sags downward
-    // under gravity acceleration toward the landing stack instead of staying stiff.
-    let gravityDrape = 0
-    if (p > 0.42) {
-      const drapeNorm = (p - 0.42) / 0.58
-      const drapeAccel = Math.pow(drapeNorm, 1.35) // Gravitational acceleration
-      // Pneumatic air cushioning as falling sheet approaches stack (p: 0.80 -> 1.0)
-      const airCushion = p > 0.80 ? Math.pow((1.0 - p) / 0.20, 1.35) : 1.0
-      gravityDrape = drapeAccel * airCushion
-    }
-
-    // (d) Aerodynamic Arch & S-Curve Traveling Wave
-    const archIntensity = Math.sin(p * Math.PI) * 0.025
-    const sWave = (p - 0.48) * Math.sin(p * Math.PI) * 0.018
-
-    // =========================================================================
-    // 5. PER-BONE FORWARD KINEMATICS (Bones 1 to 31)
-    // =========================================================================
     for (let i = 1; i < NUM_BONES; i++) {
       const bone = bonesRef.current[i]
-      const u = i / (NUM_BONES - 1) // 0 (near spine) to 1 (outer page tip)
+      const u = i / (NUM_BONES - 1)
+      const prevU = (i - 1) / (NUM_BONES - 1)
 
-      // Weight profiles across the bone chain:
-      // - tipWeight: strongly concentrates deformation at outer tip (i >= 20, u >= 0.65)
-      const tipWeight = Math.pow(u, 2.8)
+      const baseProfile = restingProfile ? dirSign * (1 - 2 * pRot) : 0
+      const restingJoint = baseProfile *
+        (restingPageSlope(u) - restingPageSlope(prevU))
+      const activeJoint = turningLeafTangent(u, p, dirSign, activeTease, MOTION_SIGN) -
+        turningLeafTangent(prevU, p, dirSign, activeTease, MOTION_SIGN)
 
-      // - drapeWeight: Euler-Bernoulli cantilever bending moment under uniform mass
-      const drapeWeight = u * Math.sin(u * Math.PI * 0.5) * (1.1 - 0.2 * u)
+      bone.rotation.z = restingJoint + activeJoint
 
-      // - archWeight: catenary arch bending across mid-sheet
-      const archWeight = Math.sin(u * Math.PI) * (1.0 - 0.25 * u)
-
-      // --- ROTATION AROUND LOCAL Z (Pitch Curvature in Page Width Plane) ---
-      // 1. Corner peel & tease upward curl
-      const bendPeel = peelIntensity * tipWeight * 0.038
-      // 2. Aerodynamic arch lag and inflection traveling wave
-      const bendArch = -archIntensity * archWeight + sWave * tipWeight
-      // 3. Gravity draping: downward deflection toward landing stack
-      const bendDrape = gravityDrape * drapeWeight * 0.044
-
-      const totalBend = bendPeel + bendArch + bendDrape
-      bone.rotation.z = dirSign * totalBend
-
-      // --- ROTATION AROUND LOCAL X (Torsion / Roll: 3D Corner Peeling & Twisting) ---
-      // Negative rotation around local X lifts the +Z edge (bottom corner facing reader)
-      // while keeping the top corner resting naturally, creating an authentic 3D diagonal curl.
-      const rollPeel = -peelIntensity * Math.pow(u, 2.2) * 0.015
-      const rollFlight = -Math.sin(p * Math.PI) * (1.0 - p) * Math.pow(u, 1.8) * 0.005
-      const totalRoll = (rollPeel + rollFlight) * (1.0 - Math.pow(p, 3.0))
-      bone.rotation.x = dirSign * totalRoll
-
-      // --- ROTATION AROUND LOCAL Y (Yaw: Subtle Paper Fiber Diagonal Tension) ---
-      const yawTension = peelIntensity * Math.pow(u, 2.0) * 0.003
-      bone.rotation.y = dirSign * yawTension
+      // One distributed twist envelope, rather than adding a full roll
+      // at every joint and producing an unnatural kink near the lower cut.
+      bone.rotation.x = turningLeafRoll(u, p, dirSign, activeTease, MOTION_SIGN) -
+        turningLeafRoll(prevU, p, dirSign, activeTease, MOTION_SIGN)
+      bone.rotation.y = 0
     }
 
     if (meshRef.current) {

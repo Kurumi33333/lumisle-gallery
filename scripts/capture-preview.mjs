@@ -143,6 +143,23 @@ try {
   }catch(e){ console.log('[visual-qa] Force render issue '+String(e)) }
   console.log('[visual-qa] Starting CDP direct screenshot 1500x815')
   const client = await page.context().newCDPSession(page)
+  // Playwright page.screenshot() synchronizes fonts and animation frames.
+  // On GitHub's software WebGL runner that can wait 90s even when the
+  // 32-bone scene is ready. Use Chrome's direct compositor snapshot, which
+  // already works for the settled hero above. Pose validation still happens
+  // against the *actual* skinned bones immediately before each capture.
+  async function captureReviewFrame(label, quality = 42) {
+    const result = await client.send('Page.captureScreenshot', {
+      format: 'jpeg', quality, fromSurface: true, captureBeyondViewport: false,
+    })
+    const buffer = Buffer.from(result.data, 'base64')
+    if (buffer.length < 10000 ||
+        buffer[0] !== 0xff || buffer[1] !== 0xd8 ||
+        buffer[buffer.length - 2] !== 0xff || buffer[buffer.length - 1] !== 0xd9) {
+      throw new Error('Invalid or incomplete CDP JPEG (' + label + '): ' + buffer.length)
+    }
+    return buffer
+  }
   let data
   try {
     const shot = await client.send('Page.captureScreenshot',{
@@ -220,6 +237,85 @@ try {
   await page.evaluate(() => window.__TEST_STAGE__?.setFlipProgress?.(0, 1))
   console.log('[visual-qa] TURN_SMOKE '+JSON.stringify(turnSmoke))
 
+  // Publish midpoint snapshots for reviewing both rotating sheet faces.
+  // The base static hero alone cannot verify transition intersections.
+  const turnReview = []
+  for (const direction of [1, -1]) {
+    const label = direction > 0 ? 'forward' : 'backward'
+    for (const progress of [0.25, 0.50, 0.75]) {
+      await page.evaluate(({ dir, p }) => {
+        window.__TEST_STAGE__?.setFlipProgress?.(p, dir)
+      }, { dir: direction, p: progress })
+      // SwiftShader may render <1fps. A wall-clock sleep does not guarantee
+      // React Three Fiber advanced to the requested progress. Previously
+      // "50%" screenshots silently contained 25% geometry. Observe the
+      // *real* skinned root AND total bend before capturing a frame.
+      await page.waitForFunction(({dir,p}) => {
+        const hero = window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum')
+        if(!hero) return false
+        const pages=[]
+        hero.traverse(node => { if(node.isSkinnedMesh) pages.push(node) })
+        const active=pages.at(-1)
+        const bones=active?.skeleton?.bones
+        if(!bones?.length || !active.parent?.visible) return false
+        const tilt=.11, smooth=p*p*(3-2*p)
+        const expectedRoot=(dir>0 ? tilt : Math.PI-tilt)+
+          (dir>0 ? 1 : -1)*(Math.PI-2*tilt)*smooth
+        const expectedCurl=-dir*1.53*Math.pow(Math.sin(Math.PI*p),2)
+        const expectedRoll=dir*.17*Math.pow(Math.sin(Math.PI*p),2)
+        const actualCurl=bones.slice(1).reduce((sum,b)=>sum+b.rotation.z,0)
+        const actualRoll=bones.slice(1).reduce((sum,b)=>sum+b.rotation.x,0)
+        return Math.abs(bones[0].rotation.z-expectedRoot)<.025 &&
+          Math.abs(actualCurl-expectedCurl)<.05 &&
+          Math.abs(actualRoll-expectedRoll)<.03
+      }, {dir:direction,p:progress}, {timeout:90000,polling:300})
+      await page.evaluate(() => {
+        const {gl, scene, camera} = window.__RENDER_QA__ || {}
+        if(gl && scene && camera) gl.render(scene,camera)
+      })
+      const diagnostics = await page.evaluate(() => {
+        const hero = window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum')
+        const leaves = []
+        hero?.traverse(node => { if(node.isSkinnedMesh) leaves.push(node) })
+        const current = leaves.at(-1)
+        const bones = current?.skeleton?.bones
+        if(!bones || !current.parent.visible) return null
+        const totalCurl = bones.slice(1).reduce((sum,b)=>sum+b.rotation.z,0)
+        const totalRoll = bones.slice(1).reduce((sum,b)=>sum+b.rotation.x,0)
+        hero.updateWorldMatrix(true,true)
+        const root = bones[0].matrixWorld.elements
+        const tip = bones.at(-1).matrixWorld.elements
+        return {
+          cumulativeCurl:+totalCurl.toFixed(4),
+          cumulativeRoll:+totalRoll.toFixed(4),
+          verticalTipDelta:+(tip[13]-root[13]).toFixed(4),
+        }
+      })
+      if(!diagnostics) throw new Error('Dynamic sheet not visible at '+label+' '+progress)
+      if(Math.abs(diagnostics.cumulativeCurl)<0.35)
+        throw new Error('Paper remained rigid at '+label+' '+progress+': '+JSON.stringify(diagnostics))
+      if(Math.abs(diagnostics.cumulativeRoll)>0.22)
+        throw new Error('Paper torsion out of control: '+JSON.stringify(diagnostics))
+      const frameNum=Math.round(progress*100)
+      const filename='dist/phase2-'+label+'-'+frameNum+'.jpg'
+      const shot=await captureReviewFrame(label+'-'+Math.round(progress*100),42)
+      if(shot.length<10000)throw new Error('Review screenshot suspiciously empty: '+filename)
+      fs.writeFileSync(filename,shot)
+      if(frameNum===50) {
+        fs.writeFileSync('dist/phase2-midpoint-'+label+'.jpg',shot)
+        const encodedFrame=shot.toString('base64')
+        for(let i=0;i<encodedFrame.length;i+=1700)
+          console.log('[phase2-'+label+'-jpeg] '+String(i/1700).padStart(3,'0')+
+            ':'+encodedFrame.slice(i,i+1700))
+      }
+      turnReview.push({direction,progress,bytes:shot.length,diagnostics,filename})
+    }
+  }
+  console.log('[visual-qa] TURN_REVIEW '+JSON.stringify(turnReview))
+  console.log('[visual-qa] TURN_FRAME_SYNC verified all six photos against both root and joint angles')
+  await page.evaluate(() => window.__TEST_STAGE__?.setFlipProgress?.(0, 1))
+  // Captures and curl telemetry have already been emitted as TURN_REVIEW
+
   // Physical page-turn regression: do not mistake an intact cover screenshot
   // for proof that the dynamic skinned page still renders at intermediate angles.
   const turnQA=[]
@@ -239,12 +335,46 @@ try {
     })
     const label=Math.round(progress*100)
     const output='dist/photographic-stage-turn-'+label+'.jpg'
-    const frame=await page.screenshot({type:'jpeg',quality:37,timeout:60000})
+    const frame=await captureReviewFrame('optional-turn-'+label,37)
     fs.writeFileSync(output,frame)
     turnQA.push({progress,active,bytes:frame.length})
   }
   await page.evaluate(()=>window.__TEST_STAGE__?.setFlipProgress?.(0,1))
   console.log('[visual-qa] TURN_FRAMES '+JSON.stringify(turnQA))
+  // Drive every physical intro slot at a deterministic quarter turn, rather
+  // than mistaking a working interactive flip for a working opening cascade.
+  await page.evaluate(() => {
+    const api=window.__TEST_STAGE__
+    api?.playIntro?.()
+    window.__DEBUG_INTRO_TL__?.pause()
+    if (api?.intro?.coverOpenRef?.current) api.intro.coverOpenRef.current.val=1
+  })
+  await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.()==='playing',
+    null,{timeout:15000})
+  const introSlots=[]
+  for(const frame of [0.25,1.25,2.25]){
+    await page.evaluate((v) => {
+      const api=window.__TEST_STAGE__
+      api.intro.coverOpenRef.current.val=1
+      api.intro.flipCascadeRef.current.val=v
+    },frame)
+    await page.waitForFunction((target)=>{
+      const hero=window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum')
+      if(!hero)return false
+      const leaves=[]
+      hero.traverse(o=>{if(o.isSkinnedMesh)leaves.push(o)})
+      if(leaves.length!==4)return false // three real intro leaves + interactive leaf
+      const active=leaves.slice(0,3).filter(o=>o.parent?.parent?.visible)
+      if(active.length!==1)return false
+      return Math.abs(active[0].skeleton.bones[0].rotation.z-2.5751)<0.05
+    },frame,{timeout:75000,polling:300})
+    introSlots.push({f:frame,visibleLeafCount:1,progress:.25,physicalDirection:'backward'})
+  }
+  console.log('[visual-qa] INTRO_RIFFLE_SMOKE '+JSON.stringify(introSlots))
+  await page.evaluate(() => window.__TEST_STAGE__?.skipIntro?.())
+  await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.()==='completed',
+    null,{timeout:15000})
+  
   if (!allReady) throw new Error('Visual QA failed: required props did not mount')
   if (errors.length) throw new Error('Visual QA failed: browser errors: '+errors.slice(0,5).join('; '))
 
