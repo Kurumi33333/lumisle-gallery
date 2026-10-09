@@ -365,7 +365,9 @@ try {
   // disappears and the next sheet becomes visible. A dropped WebGL frame
   // could therefore skip a whole spread while all former gates passed.
   const introSlots=[]
-  for(const frame of [0.25,0.97,1.03,1.25,1.97,2.03,2.25]){
+  // One extra near-terminal frame; compare the landing photo to the final
+  // static crown instead of only checking an artificial f=3 end state.
+  for(const frame of [0.25,0.99,1.01,1.25,1.99,2.01,2.25,2.995]){
     await page.evaluate((v) => {
       const api=window.__TEST_STAGE__
       api.intro.coverOpenRef.current.val=1
@@ -375,6 +377,11 @@ try {
       const stage=window.__TEST_STAGE__?.intro
       const displayed=stage?.displayedCascadeRef?.current?.val
       if (!Number.isFinite(displayed) || Math.abs(displayed-target)>.002) return false
+      const snapshot=window.__INTRO_FRAME_ATOMIC__
+      if(!snapshot || snapshot.phase!=='playing' ||
+        Math.abs(snapshot.f-target)>.002 ||
+        snapshot.leftTextureId!==snapshot.leftExpectedId ||
+        snapshot.rightTextureId!==snapshot.rightExpectedId) return false
       const hero=window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum')
       if(!hero)return false
       const leaves=[]
@@ -395,9 +402,13 @@ try {
     const introShot=await captureReviewFrame('intro-riffle-'+frame,40)
     if(introShot.length<10000)throw new Error('Intro screenshot missing at '+frame)
     fs.writeFileSync('dist/intro-riffle-'+String(frame).replace('.','-')+'.jpg',introShot)
+    const photoState=await page.evaluate(()=>window.__INTRO_FRAME_ATOMIC__)
+    if(photoState.leftTextureId!==photoState.leftExpectedId ||
+      photoState.rightTextureId!==photoState.rightExpectedId)
+      throw new Error('INTRO_FRAME_PHOTO_MISMATCH '+JSON.stringify(photoState))
     introSlots.push({f:frame,visibleLeafCount:1,
       progress:+(frame%1).toFixed(3),physicalDirection:'backward',
-      screenshotBytes:introShot.length})
+      screenshotBytes:introShot.length,photoState})
   }
   console.log('[visual-qa] INTRO_RIFFLE_SMOKE '+JSON.stringify(introSlots))
   // Explicit end-of-cinematic equality gate. Previously tests covered three
