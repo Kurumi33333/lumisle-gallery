@@ -20,3 +20,9 @@
 - [ ] Do not switch the default codec or merge into production without visual approval.
 
 The baseline P0-1 fast deployment branch is merged into Phase 2 via PR #9; the production `main` remains untouched.
+
+## Follow-up: combined GLB without extra texture requests
+
+The shared `.gltf` variant cut download bytes but an uncontrolled Cloudflare SwiftShader paired observation recorded 8,969ms book post-paint for default Meshopt vs 12,562ms for `shared` (one sample, different background load conditions). The additional `.gltf`/`.bin`/WebP fetches can offset the smaller payload. **Do not promote shared as the default on this evidence.**
+
+Added experimental `?codec=combo`, merging the three original book pieces into one GLB containing **three separate authored scenes** and one copy of each identical WebP map. The builder uses glTF Transform `merge` (preserve scenes, de-duplicate textures) followed by `meshopt` 16-bit packing. Validate scene count, texture hashes, mesh/accessor counts, and total transferred bytes. Independent six-frame visual QA now exercises `combo` to test the potentially faster single-request approach. Both A/B variants remain opt-in until accepted.

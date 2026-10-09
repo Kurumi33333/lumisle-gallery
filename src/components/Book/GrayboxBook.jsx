@@ -17,13 +17,15 @@ import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 const CODEC = (() => {
   if (typeof window === 'undefined') return 'raw'
   const input = new URLSearchParams(window.location.search).get('codec')
-  return input === 'meshopt' || input === 'shared' || input === 'draco' || input === 'raw' ? input : 'meshopt'
+  return input === 'meshopt' || input === 'shared' || input === 'combo' || input === 'draco' || input === 'raw' ? input : 'meshopt'
 })()
-const grimoireAsset = (name) => CODEC === 'raw'
-  ? `/models/${name}.glb`
-  : CODEC === 'shared'
-    ? `/models/variants/${name}.shared.gltf`
-    : `/models/variants/${name}.${CODEC}.glb`
+const grimoireAsset = (name) => CODEC === 'combo'
+  ? '/models/variants/grimoire_combined.meshopt.glb'
+  : CODEC === 'raw'
+    ? `/models/${name}.glb`
+    : CODEC === 'shared'
+      ? `/models/variants/${name}.shared.gltf`
+      : `/models/variants/${name}.${CODEC}.glb`
 // 1K is the default for cold visits. An explicit ?leather=2k restores the
 // exact original high-detail maps (no geometry or material parameter changes).
 const LEATHER_DETAIL = (typeof window !== 'undefined' &&
@@ -170,9 +172,15 @@ export function GrayboxBook({
   const album08 = extraPages[8] || album02
 
   // Load authentic 3D Baroque Gold Sculptures directly from user's grimoire
-  const frontCoverGltf = useGLTF(grimoireAsset('grimoire_clean_front'), CODEC === 'draco', true)
-  const backCoverGltf = useGLTF(grimoireAsset('grimoire_clean_back'), CODEC === 'draco', true)
-  const spineGltf = useGLTF(grimoireAsset('grimoire_clean_spine'), CODEC === 'draco', true)
+  const frontAsset = useGLTF(grimoireAsset('grimoire_clean_front'), CODEC === 'draco', true)
+  const backAsset = useGLTF(grimoireAsset('grimoire_clean_back'), CODEC === 'draco', true)
+  const spineAsset = useGLTF(grimoireAsset('grimoire_clean_spine'), CODEC === 'draco', true)
+  // The combo GLB stores the 3 authored models in separate scenes in the
+  // original front/back/spine order, and is requested only once by useGLTF.
+  // Keep all 3 hook calls unconditional so codec switching never breaks Hooks.
+  const frontCoverGltf = CODEC === 'combo' ? { scene: frontAsset.scenes[0] } : frontAsset
+  const backCoverGltf = CODEC === 'combo' ? { scene: backAsset.scenes[1] } : backAsset
+  const spineGltf = CODEC === 'combo' ? { scene: spineAsset.scenes[2] } : spineAsset
   useEffect(() => {
     if (window.__CODEC_BENCH__) {
       window.__CODEC_BENCH__.allGrimoireGLBsParsedMs = Math.round(performance.now())

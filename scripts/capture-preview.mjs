@@ -27,7 +27,7 @@ try {
   page.on('console', msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,240))})
   page.on('requestfailed',req=>errors.push('REQUEST '+req.url().split('/').slice(-2).join('/')+' '+req.failure()?.errorText))
   const requestedCodec = process.env.LUMISLE_QA_CODEC
-  const qaCodec = requestedCodec === 'shared' ? 'shared' : 'meshopt'
+  const qaCodec = requestedCodec === 'shared' || requestedCodec === 'combo' ? requestedCodec : 'meshopt'
   console.log('[visual-qa] CODEC '+qaCodec)
   await page.goto(origin+'/?codec='+qaCodec+'&qa=1&leather=1k',{waitUntil:'domcontentloaded',timeout:30000})
   await page.waitForFunction(()=>window.__CODEC_BENCH__?.bookRigMountedMs,{timeout:45000}).catch(()=>{})
