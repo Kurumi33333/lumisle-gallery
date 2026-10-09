@@ -229,7 +229,29 @@ try {
       await page.evaluate(({ dir, p }) => {
         window.__TEST_STAGE__?.setFlipProgress?.(p, dir)
       }, { dir: direction, p: progress })
-      await page.waitForTimeout(950)
+      // SwiftShader may render <1fps. A wall-clock sleep does not guarantee
+      // React Three Fiber advanced to the requested progress. Previously
+      // "50%" screenshots silently contained 25% geometry. Observe the
+      // *real* skinned root AND total bend before capturing a frame.
+      await page.waitForFunction(({dir,p}) => {
+        const hero = window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum')
+        if(!hero) return false
+        const pages=[]
+        hero.traverse(node => { if(node.isSkinnedMesh) pages.push(node) })
+        const active=pages.at(-1)
+        const bones=active?.skeleton?.bones
+        if(!bones?.length || !active.parent?.visible) return false
+        const tilt=.11, smooth=p*p*(3-2*p)
+        const expectedRoot=(dir>0 ? tilt : Math.PI-tilt)+
+          (dir>0 ? 1 : -1)*(Math.PI-2*tilt)*smooth
+        const expectedCurl=dir*1.53*Math.pow(Math.sin(Math.PI*p),2)
+        const expectedRoll=-dir*.17*Math.pow(Math.sin(Math.PI*p),2)
+        const actualCurl=bones.slice(1).reduce((sum,b)=>sum+b.rotation.z,0)
+        const actualRoll=bones.slice(1).reduce((sum,b)=>sum+b.rotation.x,0)
+        return Math.abs(bones[0].rotation.z-expectedRoot)<.025 &&
+          Math.abs(actualCurl-expectedCurl)<.05 &&
+          Math.abs(actualRoll-expectedRoll)<.03
+      }, {dir:direction,p:progress}, {timeout:90000,polling:300})
       await page.evaluate(() => {
         const {gl, scene, camera} = window.__RENDER_QA__ || {}
         if(gl && scene && camera) gl.render(scene,camera)
@@ -273,6 +295,7 @@ try {
     }
   }
   console.log('[visual-qa] TURN_REVIEW '+JSON.stringify(turnReview))
+  console.log('[visual-qa] TURN_FRAME_SYNC verified all six photos against both root and joint angles')
   await page.evaluate(() => window.__TEST_STAGE__?.setFlipProgress?.(0, 1))
   // Captures and curl telemetry have already been emitted as TURN_REVIEW
 
