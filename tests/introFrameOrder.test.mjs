@@ -28,3 +28,20 @@ test('all three same-frame photo and leaf handoffs have one canonical state', ()
     assert.equal(right.slot,after===3?0:Math.floor(after)+1)
   }
 })
+
+test('P2 reflection studio must not alter animated photo mechanics or add live render passes', () => {
+  const fs = readFileSync
+  const scene = fs(new URL('../src/components/SceneStage.jsx',import.meta.url),'utf8')
+  const reflections = fs(new URL('../src/components/RelicStudioReflections.jsx',import.meta.url),'utf8')
+  const studio = fs(new URL('../src/hooks/useSceneStudio.js',import.meta.url),'utf8')
+  const moving = fs(new URL('../src/components/Book/SkinnedDynamicPage.jsx',import.meta.url),'utf8')
+
+  assert.match(scene, /RELIC_LOOK && <RelicStudioReflections\s*\/>/)
+  assert.match(studio, /RELIC_LOOK \? 3\.2 : ATELIER_LOOK/)
+  assert.match(reflections, /new THREE\.PMREMGenerator\(gl\)/)
+  assert.match(reflections, /generator\.fromEquirectangular\(equirect\)/)
+  assert.match(reflections, /scene\.environment = target\.texture/)
+  assert.doesNotMatch(reflections, /useFrame|CubeCamera|EffectComposer|requestAnimationFrame/)
+  assert.match(moving, /envMapIntensity: RELIC_LOOK \? 0\.20 : 1/g)
+  assert.match(graybox, /envMapIntensity: RELIC_LOOK \? 0\.20 : 1/g)
+})
