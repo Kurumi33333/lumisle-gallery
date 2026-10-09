@@ -67,6 +67,7 @@ export default function App() {
   const {
     page,
     setPage,
+    resetBook,
     flipProgress,
     setFlipProgress,
     setFlipProgressWithDir,
@@ -89,7 +90,13 @@ export default function App() {
     maxPage: 47,
     step: 2,
     flipDuration: 650,
+    enabled: intro.introState !== 'playing',
   })
+
+  const replayOpening = useCallback(() => {
+    resetBook()
+    intro.playIntro()
+  }, [resetBook, intro.playIntro])
 
   // Full-Scene Studio & Studio Lighting System
   const studio = useSceneStudio()
@@ -252,7 +259,7 @@ export default function App() {
       resetToDefaults: studio.resetAllToDefaults,
       // Cinematic Intro Animation API
       intro,
-      playIntro: intro.playIntro,
+      playIntro: replayOpening,
       skipIntro: intro.skipIntro,
       getIntroState: () => intro.introState,
     }
@@ -265,6 +272,7 @@ export default function App() {
     setCornerTease,
     studio,
     intro,
+    replayOpening,
   ])
 
   return (
@@ -406,7 +414,7 @@ export default function App() {
           title="重播开场动画"
           onClick={(e) => {
             e.stopPropagation()
-            intro.playIntro()
+            replayOpening()
           }}
         >
           🎬 重播开场
@@ -418,7 +426,7 @@ export default function App() {
       <div className="pager" aria-hidden={!sceneReady}>
         <button
           onClick={() => triggerFlip(-1)}
-          disabled={!canFlipPrev}
+          disabled={intro.introState === 'playing' || !canFlipPrev}
           style={{ opacity: !canFlipPrev ? 0.4 : 1 }}
         >
           ‹
@@ -426,7 +434,7 @@ export default function App() {
         <span>{page} / 48</span>
         <button
           onClick={() => triggerFlip(1)}
-          disabled={!canFlipNext}
+          disabled={intro.introState === 'playing' || !canFlipNext}
           style={{ opacity: !canFlipNext ? 0.4 : 1 }}
         >
           ›
