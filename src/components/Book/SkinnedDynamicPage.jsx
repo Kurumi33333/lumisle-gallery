@@ -8,6 +8,14 @@ const PAGE_H = 0.286  // 286mm length (along Z) - precisely matches BLOCK_L
 const SEG_X = 48      // High-resolution subdivision along width for organic cotton flex
 const SEG_Z = 24      // High-resolution subdivision along length for smooth corner roll
 
+// Legacy sign is retained only for side-by-side visual regression testing.
+// The root already mirrors right-to-left and left-to-right turns. The local
+// flight curvature must point toward the destination, not back toward the
+// source stack. Keep the idle hover peel independent of that correction.
+const LEGACY_CURL = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('curl') === 'legacy'
+const FLIGHT_CURL_SIGN = LEGACY_CURL ? 1 : -1
+
 /**
  * SkinnedDynamicPage
  *
@@ -326,6 +334,10 @@ export function SkinnedDynamicPage({
       dynamicPeel = Math.sin(peelNorm * Math.PI) * Math.pow(1.0 - peelNorm, 0.45)
     }
     const peelIntensity = Math.min(1.0, activeTease * 0.85 + dynamicPeel * 1.25)
+    // Preserve original hover-only curl at p=0, while allowing the turn's
+    // dynamic peel/arch/drape to change handedness together.
+    const hoverPeel = Math.min(peelIntensity, activeTease * 0.85)
+    const flightPeel = peelIntensity - hoverPeel
 
     // (c) Gravity Draping (p > 0.42):
     // Once past vertical (90°), heavy cotton paper (300gsm) sags downward
@@ -360,28 +372,31 @@ export function SkinnedDynamicPage({
       // - archWeight: catenary arch bending across mid-sheet
       const archWeight = Math.sin(u * Math.PI) * (1.0 - 0.25 * u)
 
-      // --- ROTATION AROUND LOCAL Z (Pitch Curvature in Page Width Plane) ---
-      // 1. Corner peel & tease upward curl
-      const bendPeel = peelIntensity * tipWeight * 0.038
-      // 2. Aerodynamic arch lag and inflection traveling wave
+      // --- LOCAL Z: bending across the turning page ---
+      // Hover is intentionally unmodified. Only the motion-related bend
+      // changes sign; the root bone's angular trajectory stays untouched.
+      const bendHover = hoverPeel * tipWeight * 0.038
+      const bendFlightPeel = flightPeel * tipWeight * 0.038
       const bendArch = -archIntensity * archWeight + sWave * tipWeight
-      // 3. Gravity draping: downward deflection toward landing stack
       const bendDrape = gravityDrape * drapeWeight * 0.044
+      bone.rotation.z = dirSign * (
+        bendHover + FLIGHT_CURL_SIGN * (bendFlightPeel + bendArch + bendDrape)
+      )
 
-      const totalBend = bendPeel + bendArch + bendDrape
-      bone.rotation.z = dirSign * totalBend
+      // --- LOCAL X: twist the free corner with the same handedness ---
+      const rollWeight = Math.pow(u, 2.2) * 0.015
+      const rollHover = -hoverPeel * rollWeight
+      const rollFlight = -flightPeel * rollWeight
+        - Math.sin(p * Math.PI) * (1.0 - p) * Math.pow(u, 1.8) * 0.005
+      bone.rotation.x = dirSign * (
+        rollHover + FLIGHT_CURL_SIGN * rollFlight
+      ) * (1.0 - Math.pow(p, 3.0))
 
-      // --- ROTATION AROUND LOCAL X (Torsion / Roll: 3D Corner Peeling & Twisting) ---
-      // Negative rotation around local X lifts the +Z edge (bottom corner facing reader)
-      // while keeping the top corner resting naturally, creating an authentic 3D diagonal curl.
-      const rollPeel = -peelIntensity * Math.pow(u, 2.2) * 0.015
-      const rollFlight = -Math.sin(p * Math.PI) * (1.0 - p) * Math.pow(u, 1.8) * 0.005
-      const totalRoll = (rollPeel + rollFlight) * (1.0 - Math.pow(p, 3.0))
-      bone.rotation.x = dirSign * totalRoll
-
-      // --- ROTATION AROUND LOCAL Y (Yaw: Subtle Paper Fiber Diagonal Tension) ---
-      const yawTension = peelIntensity * Math.pow(u, 2.0) * 0.003
-      bone.rotation.y = dirSign * yawTension
+      // --- LOCAL Y: diagonal fibre tension shares the motion sign ---
+      const yawWeight = Math.pow(u, 2.0) * 0.003
+      bone.rotation.y = dirSign * (
+        hoverPeel * yawWeight + FLIGHT_CURL_SIGN * flightPeel * yawWeight
+      )
     }
 
     if (meshRef.current) {
