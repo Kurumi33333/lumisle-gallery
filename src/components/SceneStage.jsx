@@ -4,6 +4,7 @@ import { useThree, useFrame } from '@react-three/fiber'
 import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
 import { ScenePropsV2 } from './ScenePropsV2'
+import { introGlowIntensity, settledGlowIntensity } from '../utils/introLighting.js'
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
@@ -130,8 +131,7 @@ function FloatingMagicBookRig({
           Math.max(0.015, p.position.y - 0.05),
           p.position.z
         )
-        const riseRatio = Math.max(0, Math.min(1, ((pose.posY ?? 18) - 18) / (133.6 - 18)))
-        glowLightRef.current.intensity = 0.15 + riseRatio * 0.45 + burst * 0.5
+        glowLightRef.current.intensity = introGlowIntensity(pose.posY ?? 18, burst)
       }
       return
     }
@@ -170,7 +170,7 @@ function FloatingMagicBookRig({
           Math.max(0.015, baseRigRef.current.position.y - 0.05),
           baseRigRef.current.position.z
         )
-        glowLightRef.current.intensity = 0.40 + (primaryBreath * 0.5 + 0.5) * 0.25 * easeFactor
+        glowLightRef.current.intensity = settledGlowIntensity(bookPose?.posY ?? 94)
       }
     } else {
       breathingRigRef.current.position.set(0, 0, 0)
@@ -181,7 +181,9 @@ function FloatingMagicBookRig({
           Math.max(0.015, baseRigRef.current.position.y - 0.05),
           baseRigRef.current.position.z
         )
-        glowLightRef.current.intensity = 0.12
+        // The endpoint must match the last frame of the opening sequence:
+        // the old 0.12 cut caused book/photographs to dim on completion.
+        glowLightRef.current.intensity = settledGlowIntensity(bookPose?.posY ?? 94)
       }
     }
   })
@@ -189,6 +191,7 @@ function FloatingMagicBookRig({
   return (
     <>
       <pointLight
+        name="BookGlowLight"
         ref={glowLightRef}
         position={[0, 0.02, 0]}
         intensity={0.12}
