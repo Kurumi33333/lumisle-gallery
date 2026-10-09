@@ -356,6 +356,10 @@ export function SceneStage({
       (introAnimation?.lightFactorRef?.current?.val ??
         introAnimation?.keyLightFactor ?? 1.0)
   })
+  // Use genuine Three renderer frames for the terminal photo/pose latch.
+  useFrame(() => {
+    introAnimation?.acknowledgeTerminalFrame?.()
+  })
 
   // Synchronize non-book objects poses when not dragging gizmo
   useEffect(() => {
