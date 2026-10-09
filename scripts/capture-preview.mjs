@@ -143,6 +143,23 @@ try {
   }catch(e){ console.log('[visual-qa] Force render issue '+String(e)) }
   console.log('[visual-qa] Starting CDP direct screenshot 1500x815')
   const client = await page.context().newCDPSession(page)
+  // Playwright page.screenshot() synchronizes fonts and animation frames.
+  // On GitHub's software WebGL runner that can wait 90s even when the
+  // 32-bone scene is ready. Use Chrome's direct compositor snapshot, which
+  // already works for the settled hero above. Pose validation still happens
+  // against the *actual* skinned bones immediately before each capture.
+  async function captureReviewFrame(label, quality = 42) {
+    const result = await client.send('Page.captureScreenshot', {
+      format: 'jpeg', quality, fromSurface: true, captureBeyondViewport: false,
+    })
+    const buffer = Buffer.from(result.data, 'base64')
+    if (buffer.length < 10000 ||
+        buffer[0] !== 0xff || buffer[1] !== 0xd8 ||
+        buffer[buffer.length - 2] !== 0xff || buffer[buffer.length - 1] !== 0xd9) {
+      throw new Error('Invalid or incomplete CDP JPEG (' + label + '): ' + buffer.length)
+    }
+    return buffer
+  }
   let data
   try {
     const shot = await client.send('Page.captureScreenshot',{
@@ -281,7 +298,7 @@ try {
         throw new Error('Paper torsion out of control: '+JSON.stringify(diagnostics))
       const frameNum=Math.round(progress*100)
       const filename='dist/phase2-'+label+'-'+frameNum+'.jpg'
-      const shot=await page.screenshot({type:'jpeg',quality:42,fullPage:false,timeout:90000})
+      const shot=await captureReviewFrame(label+'-'+Math.round(progress*100),42)
       if(shot.length<10000)throw new Error('Review screenshot suspiciously empty: '+filename)
       fs.writeFileSync(filename,shot)
       if(frameNum===50) {
@@ -318,7 +335,7 @@ try {
     })
     const label=Math.round(progress*100)
     const output='dist/photographic-stage-turn-'+label+'.jpg'
-    const frame=await page.screenshot({type:'jpeg',quality:37,timeout:60000})
+    const frame=await captureReviewFrame('optional-turn-'+label,37)
     fs.writeFileSync(output,frame)
     turnQA.push({progress,active,bytes:frame.length})
   }
