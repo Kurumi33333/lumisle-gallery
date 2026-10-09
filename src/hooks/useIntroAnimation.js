@@ -38,6 +38,8 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   const timelineRef = useRef(null)
   const skipRequestedRef = useRef(false)
   const hasStartedRef = useRef(false)
+  const sceneReadyRef = useRef(false)
+  const introPagesReadyRef = useRef(false)
   const onTriggerRef = useRef(onTriggerOpeningPage)
   onTriggerRef.current = onTriggerOpeningPage
 
@@ -97,11 +99,14 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
     const tl = gsap.timeline({
       onComplete: () => {
-        setIntroState('completed')
-        setUiOpacity(1)
+        // Commit the final pose before the state switches to interactive rendering.
         coverOpenRef.current.val = 1.0
         flipCascadeRef.current.val = 3.4
         poseRef.current = { ...TARGET_BOOK_POSE }
+        burstRef.current.val = 0
+        lightFactorRef.current.val = 1.0
+        setUiOpacity(1)
+        setIntroState('completed')
       },
     })
     timelineRef.current = tl
@@ -188,36 +193,40 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     )
   }, [])
 
-  // Start animation only after 3D canvas and assets are fully loaded and painted
-  const onSceneReady = useCallback(() => {
-    if (!hasStartedRef.current) {
-      hasStartedRef.current = true
-      // Double rAF ensures the first frame with the closed book is fully painted to the screen
+  // Both prerequisites are required. Starting with placeholder textures causes
+  // photo swaps in the middle of the cinematic on slow first visits.
+  const tryStartIntro = useCallback(() => {
+    if (!sceneReadyRef.current || !introPagesReadyRef.current ||
+        hasStartedRef.current || skipRequestedRef.current) return
+    hasStartedRef.current = true
+    requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          // A user/test skip can occur while these two rAF callbacks are queued.
-          // Do not restart the cinematic after it has explicitly been skipped.
-          if (!skipRequestedRef.current) playIntro()
-        })
+        if (!skipRequestedRef.current) playIntro()
       })
-    }
+    })
   }, [playIntro])
 
-  // Fallback safety timer only in extreme case onSceneReady never fired
+  const onSceneReady = useCallback(() => {
+    sceneReadyRef.current = true
+    tryStartIntro()
+  }, [tryStartIntro])
+
+  const onIntroPagesReady = useCallback(() => {
+    introPagesReadyRef.current = true
+    tryStartIntro()
+  }, [tryStartIntro])
+
+  // If the scene-ready signal was lost, still wait for the actual photo assets.
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (!hasStartedRef.current) {
-        hasStartedRef.current = true
-        playIntro()
-      }
+      sceneReadyRef.current = true
+      tryStartIntro()
     }, 8000)
     return () => {
       clearTimeout(timer)
-      if (timelineRef.current) {
-        timelineRef.current.kill()
-      }
+      if (timelineRef.current) timelineRef.current.kill()
     }
-  }, [playIntro])
+  }, [tryStartIntro])
 
   return {
     introState,
@@ -231,6 +240,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     playIntro,
     skipIntro,
     onSceneReady,
+    onIntroPagesReady,
     getLivePose: () => poseRef.current,
   }
 }
