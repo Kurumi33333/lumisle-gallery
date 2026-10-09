@@ -24,14 +24,21 @@ test('severe GPU stall never skips one or more album photos in one frame', () =>
   assert.equal(introCascadeAtRest(visual,3),true)
 })
 
-test('natural 30fps GSAP progress is not delayed or altered', () => {
-  let visual=0
-  for(let frame=1;frame<=60;frame++){
-    const target=3*frame/60
-    visual=advanceIntroCascade(visual,target)
-    assert.ok(Math.abs(target-visual)<1e-9)
+test('real GSAP power1.inOut peak does not slow normal 24/30fps playback', () => {
+  // Three sheets over 1.9 seconds. The eased middle is ~2x the mean speed;
+  // a fixed limit sized from only the average slows healthy 30fps playback.
+  const ease = t => t < .5 ? 2*t*t : 1-2*(1-t)*(1-t)
+  for(const fps of [24,30,60]) {
+    let visual=0
+    const frames=Math.round(1.9*fps)
+    for(let frame=1;frame<=frames;frame++){
+      const target=3*ease(frame/frames)
+      visual=advanceIntroCascade(visual,target)
+      assert.ok(Math.abs(target-visual)<1e-8,
+        'no normal-frame lag at '+fps+'fps step '+frame)
+    }
+    assert.equal(visual,3)
   }
-  assert.equal(visual,3)
 })
 
 test('ignore invalid targets, never run time backward, do not finish prematurely', () => {
