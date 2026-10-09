@@ -4,6 +4,8 @@ import { Canvas } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
 import gsap from 'gsap'
 import { SceneStage } from './components/SceneStage'
+import { RenderPacer, FrameStatistics } from './components/RenderPacer'
+import { getRenderPolicy } from './utils/renderPolicy.js'
 import { useBookInteraction } from './hooks/useBookInteraction'
 import { useSceneStudio } from './hooks/useSceneStudio'
 import { useIntroAnimation } from './hooks/useIntroAnimation'
@@ -13,9 +15,23 @@ import { SceneStudioPanel } from './components/Controls/SceneStudioPanel'
 gsap.ticker.fps(60)
 
 const SHOW_STUDIO = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('studio') === '1'
+// Same-build visual & performance A/B: ?perf=classic restores the old renderer.
+const PERF_PARAMS = new URLSearchParams(window.location.search)
+const PERF_CLASSIC = PERF_PARAMS.get('perf') === 'classic'
+const PERF_COMPACT = window.matchMedia('(max-width: 768px)').matches
+const FPS_OVERRIDE = PERF_PARAMS.get('fps')
 
 export default function App() {
   const intro = useIntroAnimation()
+  const renderPolicy = getRenderPolicy({
+    classic: PERF_CLASSIC,
+    introPlaying: intro.introState === 'playing',
+    compact: PERF_COMPACT,
+    fpsOverride: FPS_OVERRIDE,
+  })
+  useEffect(() => {
+    window.__LUMISLE_RENDER_POLICY__ = renderPolicy
+  }, [renderPolicy.mode, renderPolicy.fps, renderPolicy.dpr, renderPolicy.sunShadows])
   const [bookReady, setBookReady] = useState(false)
   const [propsReady, setPropsReady] = useState(false)
   const [sceneReady, setSceneReady] = useState(false)
@@ -147,6 +163,8 @@ export default function App() {
 
       const report = {
         ...window.__CODEC_BENCH__,
+        renderPolicy: window.__LUMISLE_RENDER_POLICY__,
+        actualFrameStats: window.__LUMISLE_FRAME_STATS__,
         elapsedMs: Math.round(performance.now()),
         loadedProps: window.__SCENE_PROPS_METRICS__ || {},
         resourceTransferMB,
@@ -281,8 +299,9 @@ export default function App() {
       }}
     >
       <Canvas
-        dpr={[1, 1.5]}
-        shadows
+        frameloop={renderPolicy.frameLoop}
+        dpr={PERF_CLASSIC ? [1, 1.5] : renderPolicy.dpr}
+        shadows={renderPolicy.sunShadows}
         camera={{ position: [0.000, 0.540, 0.880], fov: 19.805 }}
         gl={{
           antialias: true,
@@ -300,6 +319,8 @@ export default function App() {
           }
         }}
       >
+        {!PERF_CLASSIC && <RenderPacer fps={renderPolicy.fps} />}
+        <FrameStatistics targetFps={renderPolicy.fps} />
         <Suspense fallback={null}>
           <SceneStage
             flipProgress={flipProgress}
@@ -315,6 +336,7 @@ export default function App() {
             onMetricsUpdate={onMetricsUpdate}
             studio={studio}
             introAnimation={intro}
+            performanceMode={renderPolicy.mode}
             onPropsReady={() => {
               if (window.__CODEC_BENCH__ && !window.__CODEC_BENCH__.propsReadyMs) {
                 window.__CODEC_BENCH__.propsReadyMs = Math.round(performance.now())
