@@ -36,6 +36,8 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   const flipCascadeRef = useRef({ val: 0 })
 
   const timelineRef = useRef(null)
+  const completionFrameRef = useRef(null)
+  const completionGenerationRef = useRef(0)
   const skipRequestedRef = useRef(false)
   const hasStartedRef = useRef(false)
   const onTriggerRef = useRef(onTriggerOpeningPage)
@@ -43,6 +45,11 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
   // Skip animation immediately. Cancel deferred on-ready animation start too.
   const skipIntro = useCallback(() => {
+    completionGenerationRef.current++
+    if (completionFrameRef.current !== null) {
+      cancelAnimationFrame(completionFrameRef.current)
+      completionFrameRef.current = null
+    }
     skipRequestedRef.current = true
     hasStartedRef.current = true
     if (timelineRef.current) {
@@ -76,6 +83,11 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
   // Play / Replay opening cinematic animation
   const playIntro = useCallback(() => {
+    completionGenerationRef.current++
+    if (completionFrameRef.current !== null) {
+      cancelAnimationFrame(completionFrameRef.current)
+      completionFrameRef.current = null
+    }
     skipRequestedRef.current = false
     if (timelineRef.current) {
       timelineRef.current.kill()
@@ -97,11 +109,23 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
     const tl = gsap.timeline({
       onComplete: () => {
-        setIntroState('completed')
-        setUiOpacity(1)
+        // The terminal book/photos/light should be rendered while the scene
+        // is STILL in cinematic mode, before React reconciles completed mode.
+        // Previously the leaf was hidden in the same tick that it landed,
+        // revealing a stale under-sheet for a single rendered frame.
         coverOpenRef.current.val = 1.0
         flipCascadeRef.current.val = 3.0
+        lightFactorRef.current.val = 1.0
         poseRef.current = { ...TARGET_BOOK_POSE }
+        const generation = completionGenerationRef.current
+        completionFrameRef.current = requestAnimationFrame(() => {
+          completionFrameRef.current = requestAnimationFrame(() => {
+            completionFrameRef.current = null
+            if (completionGenerationRef.current !== generation || skipRequestedRef.current) return
+            setIntroState('completed')
+            setUiOpacity(1)
+          })
+        })
       },
     })
     timelineRef.current = tl
@@ -208,6 +232,9 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   // Asset readiness owns cinematic start. Never replay an unfinished intro
   // after an arbitrary timeout while photos or GLTF dependencies are loading.
   useEffect(() => () => {
+    completionGenerationRef.current++
+    if (completionFrameRef.current !== null)
+      cancelAnimationFrame(completionFrameRef.current)
     timelineRef.current?.kill()
   }, [])
 
