@@ -3,6 +3,9 @@ on:
   push:
     branches:
       - visual/qa-p1-p2-screenshots
+  pull_request:
+    branches:
+      - visual/p2-relic-material-reflections
   workflow_dispatch:
 permissions:
   contents: write
