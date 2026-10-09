@@ -1,0 +1,117 @@
+{
+  "atelier": {
+    "load": {
+      "bookReady": true,
+      "propsReady": false,
+      "sceneReady": true,
+      "loaded": 35,
+      "total": 35,
+      "elapsedMs": 24937
+    },
+    "phase": "completed",
+    "renderer": {
+      "mode": "balanced",
+      "frameLoop": "demand",
+      "fps": 24,
+      "dpr": 1.25,
+      "sunShadows": true,
+      "deferProps": true
+    },
+    "reflection": null,
+    "frameStats": {
+      "measuredFps": 0.2,
+      "p50FrameMs": 4888.8,
+      "p95FrameMs": 4888.8,
+      "targetFps": 24,
+      "pixelRatio": 1,
+      "drawCalls": 24,
+      "triangles": 1102440,
+      "frames": 1,
+      "timestamp": 73946
+    },
+    "photos": {
+      "phase": "completed",
+      "f": 3,
+      "activeSlot": 0,
+      "leftPage": 1,
+      "rightPage": 2,
+      "leftTextureId": "877d848d-67a9-4c35-9371-96711d791bcb",
+      "rightTextureId": "e12d3b90-65ea-493d-8153-ec6da1ac0700",
+      "leftExpectedId": "877d848d-67a9-4c35-9371-96711d791bcb",
+      "rightExpectedId": "e12d3b90-65ea-493d-8153-ec6da1ac0700"
+    },
+    "visibleCanvas": {
+      "x": 0,
+      "y": 0,
+      "width": 960,
+      "height": 600,
+      "top": 0,
+      "right": 960,
+      "bottom": 600,
+      "left": 0
+    },
+    "webgl": true,
+    "jsErrors": []
+  },
+  "relic": {
+    "load": {
+      "bookReady": true,
+      "propsReady": false,
+      "sceneReady": true,
+      "loaded": 35,
+      "total": 35,
+      "elapsedMs": 53837
+    },
+    "phase": "completed",
+    "renderer": {
+      "mode": "balanced",
+      "frameLoop": "demand",
+      "fps": 24,
+      "dpr": 1.25,
+      "sunShadows": true,
+      "deferProps": true
+    },
+    "reflection": {
+      "kind": "baked-pmrem",
+      "size": [
+        512,
+        256
+      ],
+      "livePasses": 0
+    },
+    "frameStats": {
+      "measuredFps": 0.1,
+      "p50FrameMs": 0,
+      "p95FrameMs": 0,
+      "targetFps": 24,
+      "pixelRatio": 1,
+      "drawCalls": 24,
+      "triangles": 1102440,
+      "frames": 1,
+      "timestamp": 107193
+    },
+    "photos": {
+      "phase": "completed",
+      "f": 3,
+      "activeSlot": 0,
+      "leftPage": 1,
+      "rightPage": 2,
+      "leftTextureId": "0353f4f5-90f7-4119-b182-1e95e0357a7c",
+      "rightTextureId": "67cf87fd-799e-4c5a-b876-3ebbc9976305",
+      "leftExpectedId": "0353f4f5-90f7-4119-b182-1e95e0357a7c",
+      "rightExpectedId": "67cf87fd-799e-4c5a-b876-3ebbc9976305"
+    },
+    "visibleCanvas": {
+      "x": 0,
+      "y": 0,
+      "width": 960,
+      "height": 600,
+      "top": 0,
+      "right": 960,
+      "bottom": 600,
+      "left": 0
+    },
+    "webgl": true,
+    "jsErrors": []
+  }
+}
