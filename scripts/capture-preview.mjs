@@ -389,6 +389,47 @@ try {
       screenshotBytes:introShot.length})
   }
   console.log('[visual-qa] INTRO_RIFFLE_SMOKE '+JSON.stringify(introSlots))
+  // Explicit end-of-cinematic equality gate. Previously tests covered three
+  // quarter-turns but never the actual state switch that dimmed the book.
+  await page.evaluate(() => {
+    const intro=window.__TEST_STAGE__?.intro
+    if (!intro) throw new Error('No intro test API')
+    Object.assign(intro.poseRef.current,{
+      posX:12.3,posY:94,posZ:82,rotX:34,rotY:-4.5,rotZ:-2.2,scale:.59
+    })
+    intro.coverOpenRef.current.val=1
+    intro.flipCascadeRef.current.val=3
+    intro.lightFactorRef.current.val=1
+  })
+  const readTerminalState=()=>page.evaluate(() => {
+    const scene=window.__SCENE__
+    const light=scene?.getObjectByName('BookGlowLight')
+    const sun=scene?.getObjectByName('CinematicKeySun')
+    const rig=scene?.getObjectByName('BaseBookRig')
+    const pageMap=(name)=>{
+      const group=scene?.getObjectByName(name)
+      const mesh=group?.children?.find(o=>o.isMesh && Array.isArray(o.material))
+      return mesh?.material?.[2]?.map?.uuid ?? null
+    }
+    const leaves=[]
+    scene?.getObjectByName('HeroMagicGrimoireAlbum')?.traverse(o=>{
+      if(o.isSkinnedMesh && o.parent?.parent?.visible)leaves.push(o.uuid)
+    })
+    return {phase:window.__TEST_STAGE__?.getIntroState?.(),
+      glow:light?.intensity, sun:sun?.intensity,
+      shadowMap:window.__RENDER_QA__?.gl?.shadowMap?.enabled,
+      left:pageMap('LeftPageBlock'),right:pageMap('RightPageBlock'),
+      leaves:leaves.length,pose:rig?.position?.toArray?.()}
+  })
+  await page.waitForFunction(() => {
+    const rig=window.__SCENE__?.getObjectByName('BaseBookRig')
+    const glow=window.__SCENE__?.getObjectByName('BookGlowLight')
+    return rig && glow && Math.abs(rig.position.y-.094)<.002 &&
+      glow.intensity>.4 && glow.intensity<.5
+  },null,{timeout:90000,polling:400})
+  const playingTerminal=await readTerminalState()
+  const playingShot=await captureReviewFrame('intro-terminal-playing',40)
+  fs.writeFileSync('dist/intro-terminal-playing.jpg',playingShot)
   await page.evaluate(() => window.__TEST_STAGE__?.skipIntro?.())
   await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.()==='completed',
     null,{timeout:90000,polling:400})
@@ -399,6 +440,27 @@ try {
   if(shadowAfter.enabled!==true || !Number.isFinite(shadowAfter.intensity))
     throw new Error('Shadow pipeline switched at completion: '+JSON.stringify(shadowAfter))
   console.log('[visual-qa] INTRO_LIGHT_END '+JSON.stringify(shadowAfter))
+  await page.waitForFunction(() => {
+    const rig=window.__SCENE__?.getObjectByName('BaseBookRig')
+    const glow=window.__SCENE__?.getObjectByName('BookGlowLight')
+    return rig && glow && Math.abs(rig.position.y-.094)<.002 &&
+      glow.intensity>.4 && glow.intensity<.5
+  },null,{timeout:90000,polling:400})
+  const settledTerminal=await readTerminalState()
+  const settledShot=await captureReviewFrame('intro-terminal-completed',40)
+  fs.writeFileSync('dist/intro-terminal-completed.jpg',settledShot)
+  for (const prop of ['left','right','shadowMap','leaves']) {
+    if (playingTerminal[prop]!==settledTerminal[prop])
+      throw new Error('INTRO_END_FLICKER '+prop+': '+JSON.stringify({playingTerminal,settledTerminal}))
+  }
+  for (const prop of ['glow','sun']) {
+    if (Math.abs(playingTerminal[prop]-settledTerminal[prop])>.003)
+      throw new Error('INTRO_END_LIGHT_JUMP '+prop+': '+JSON.stringify({playingTerminal,settledTerminal}))
+  }
+  console.log('[visual-qa] INTRO_TERMINAL_CONTINUITY '+JSON.stringify({
+    playingTerminal,settledTerminal,playingBytes:playingShot.length,
+    settledBytes:settledShot.length
+  }))
   
   if (!allReady) throw new Error('Visual QA failed: required props did not mount')
   if (errors.length) throw new Error('Visual QA failed: browser errors: '+errors.slice(0,5).join('; '))
