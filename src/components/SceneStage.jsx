@@ -282,6 +282,8 @@ export function SceneStage({
   studio,
   introAnimation,
   performanceMode = 'classic',
+  disableSunShadows = false,
+  disableProps = false,
   onBookReady,
   onPropsReady,
 }) {
@@ -331,12 +333,12 @@ export function SceneStage({
   // Classic A/B retains the previous simultaneous fetch order.
   const [loadProps, setLoadProps] = useState(false)
   useEffect(() => {
-    if (!bookRigNode || loadProps) return
+    if (!bookRigNode || loadProps || disableProps) return
     if (performanceMode !== 'classic' && introAnimation?.introState === 'playing') return
     const delay = performanceMode === 'classic' ? 0 : 250
     const timer = setTimeout(() => setLoadProps(true), delay)
     return () => clearTimeout(timer)
-  }, [bookRigNode, loadProps, performanceMode, introAnimation?.introState])
+  }, [bookRigNode, loadProps, disableProps, performanceMode, introAnimation?.introState])
 
   // Keep the shadow pipeline stable for the entire animation. Switching
   // WebGLRenderer.shadowMap.enabled at the 4s boundary flashed the whole
@@ -346,9 +348,10 @@ export function SceneStage({
   useEffect(() => {
     if (!gl) return
     gl.toneMappingExposure = lighting.exposure ?? 1.18
-    gl.shadowMap.enabled = true
+    // Same-load shadow-off experiment. Never toggle dynamically mid-cinematic.
+    gl.shadowMap.enabled = !disableSunShadows
     gl.shadowMap.type = THREE.PCFSoftShadowMap
-  }, [gl, lighting.exposure])
+  }, [gl, lighting.exposure, disableSunShadows])
 
   // GSAP writes lightFactorRef every tick; JSX only commits on React updates.
   // Sample the live ref immediately before each 3D render, including replay
@@ -485,7 +488,7 @@ export function SceneStage({
           (lighting.keyLightIntensity ?? 3.5) * (introAnimation?.lightFactorRef?.current?.val ?? introAnimation?.keyLightFactor ?? 1.0)
         }
         color={lighting.keyLightColor ?? '#fff0db'}
-        castShadow
+        castShadow={!disableSunShadows}
         shadow-mapSize={performanceMode === 'classic' ? [1024, 1024] : [512, 512]}
         shadow-camera-near={0.5}
         shadow-camera-far={4.5}
@@ -586,7 +589,7 @@ export function SceneStage({
 
       {/* Defer the 22MB props model until the main book is mounted. */}
       <Suspense fallback={null}>
-        {loadProps && (
+        {loadProps && !disableProps && (
           <ScenePropsV2
             cameraRigRef={cameraRigRef}
             bookStackRigRef={bookStackRigRef}
