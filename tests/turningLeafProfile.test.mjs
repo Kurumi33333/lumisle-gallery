@@ -19,6 +19,8 @@ test('paper bends smoothly over 31 joints rather than a rigid slab', () => {
     assert.ok(angles.filter(x=>Math.abs(x)>.005).length>=16)
     const opposite=turningLeafTangent(1,p,-dir)
     assert.ok(Math.abs(total+opposite)<1e-9)
+    // The mobile sheet lags the root: positive X for forward, negative for reverse.
+    assert.ok(dir*total<-.3, 'motion curl must oppose root rotation')
   }
 })
 
@@ -28,6 +30,13 @@ test('hover affects only the outer corner and preserves finished turn',()=>{
   assert.ok(Math.abs(turningLeafTangent(1,.3,1,1)-
     turningLeafTangent(1,.3,1,0))<1e-9)
   assert.ok(Number.isFinite(turningLeafTangent(.5,.5,1)))
+  // Still curl upward on hover; do not invert the idle free corner.
+  assert.ok(turningLeafTangent(1,0,1,1)>.09)
+  assert.ok(turningLeafRoll(1,0,1,1)<-.05)
+  assert.ok(turningLeafTangent(1,.5,1)<0)
+  assert.ok(turningLeafTangent(1,.5,1,0,1)>0)
+  assert.ok(turningLeafRoll(1,.5,1)>0)
+  assert.ok(turningLeafRoll(1,.5,1,0,1)<0)
 })
 
 test('the free tip bends toward the landing wing at midturn without late clipping',()=>{
@@ -37,8 +46,9 @@ test('the free tip bends toward the landing wing at midturn without late clippin
     const late=estimateTurningLeafSilhouette(.75,dir)
     const end=estimateTurningLeafSilhouette(1,dir)
     assert.ok(middle.peak<.145 && middle.peak>.09)
-    assert.ok(Math.abs(middle.x)>.105)
+    assert.ok(dir*middle.x>.105, 'free tip must trail the turning root at midpoint')
     assert.ok(late.low>=-.002)
+    assert.ok(dir*late.x<-.09, 'leaf must progress toward destination after midpoint')
     assert.ok(Math.abs(beginning.y)<.04 && Math.abs(end.y)<.04)
   }
 })

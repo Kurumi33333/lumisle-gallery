@@ -11,6 +11,10 @@ const PAGE_H = PAGE_LENGTH
 const SEG_X = 48      // High-resolution subdivision along width for organic cotton flex
 const SEG_Z = 24      // High-resolution subdivision along length for smooth corner roll
 
+// ?curl=legacy isolates the former inward curl for visual A/B regression.
+const MOTION_SIGN = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('curl') === 'legacy' ? 1 : -1
+
 /**
  * SkinnedDynamicPage
  *
@@ -356,15 +360,15 @@ export function SkinnedDynamicPage({
       const baseProfile = restingProfile ? dirSign * (1 - 2 * pRot) : 0
       const restingJoint = baseProfile *
         (restingPageSlope(u) - restingPageSlope(prevU))
-      const activeJoint = turningLeafTangent(u, p, dirSign, activeTease) -
-        turningLeafTangent(prevU, p, dirSign, activeTease)
+      const activeJoint = turningLeafTangent(u, p, dirSign, activeTease, MOTION_SIGN) -
+        turningLeafTangent(prevU, p, dirSign, activeTease, MOTION_SIGN)
 
       bone.rotation.z = restingJoint + activeJoint
 
       // One distributed twist envelope, rather than adding a full roll
       // at every joint and producing an unnatural kink near the lower cut.
-      bone.rotation.x = turningLeafRoll(u, p, dirSign, activeTease) -
-        turningLeafRoll(prevU, p, dirSign, activeTease)
+      bone.rotation.x = turningLeafRoll(u, p, dirSign, activeTease, MOTION_SIGN) -
+        turningLeafRoll(prevU, p, dirSign, activeTease, MOTION_SIGN)
       bone.rotation.y = 0
     }
 

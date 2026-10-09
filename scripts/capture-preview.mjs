@@ -244,8 +244,8 @@ try {
         const tilt=.11, smooth=p*p*(3-2*p)
         const expectedRoot=(dir>0 ? tilt : Math.PI-tilt)+
           (dir>0 ? 1 : -1)*(Math.PI-2*tilt)*smooth
-        const expectedCurl=dir*1.53*Math.pow(Math.sin(Math.PI*p),2)
-        const expectedRoll=-dir*.17*Math.pow(Math.sin(Math.PI*p),2)
+        const expectedCurl=-dir*1.53*Math.pow(Math.sin(Math.PI*p),2)
+        const expectedRoll=dir*.17*Math.pow(Math.sin(Math.PI*p),2)
         const actualCurl=bones.slice(1).reduce((sum,b)=>sum+b.rotation.z,0)
         const actualRoll=bones.slice(1).reduce((sum,b)=>sum+b.rotation.x,0)
         return Math.abs(bones[0].rotation.z-expectedRoot)<.025 &&

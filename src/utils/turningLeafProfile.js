@@ -7,7 +7,7 @@ const smoothstep = (a, b, x) => {
   return t * t * (3 - 2 * t)
 }
 
-export function turningLeafTangent(u, progress, direction = 1, tease = 0) {
+export function turningLeafTangent(u, progress, direction = 1, tease = 0, motionSign = -1) {
   const x = clamp01(u)
   const p = clamp01(progress)
   const sign = direction >= 0 ? 1 : -1
@@ -22,21 +22,24 @@ export function turningLeafTangent(u, progress, direction = 1, tease = 0) {
   // Hover only affects the outer cut and eases out before the active turn.
   const hover = 0.095 * clamp01(tease) * smoothstep(0.70, 1, x) *
     (1 - smoothstep(0, 0.18, p))
-  return sign * (curl + hover)
+  // The hinged root already turns toward the landing wing; the free edge
+  // must lag on the source wing during flight. Mirror only the moving curl.
+  // Preserve the separately defined hover curl at progress=0.
+  return sign * (motionSign * curl + hover)
 }
 
-export function turningLeafJointAngle(index, boneCount, progress, direction = 1, tease = 0) {
+export function turningLeafJointAngle(index, boneCount, progress, direction = 1, tease = 0, motionSign = -1) {
   if (!Number.isInteger(index) || index < 1 || index >= boneCount) {
     throw new RangeError('Leaf bone index outside the movable chain')
   }
   const previous = (index - 1) / (boneCount - 1)
   const current = index / (boneCount - 1)
-  return turningLeafTangent(current, progress, direction, tease) -
-    turningLeafTangent(previous, progress, direction, tease)
+  return turningLeafTangent(current, progress, direction, tease, motionSign) -
+    turningLeafTangent(previous, progress, direction, tease, motionSign)
 }
 
 /** Smooth cumulative torsion angle: apply differences, not absolutes, per bone. */
-export function turningLeafRoll(u, progress, direction = 1, tease = 0) {
+export function turningLeafRoll(u, progress, direction = 1, tease = 0, motionSign = -1) {
   const x = clamp01(u)
   const p = clamp01(progress)
   const sign = direction >= 0 ? 1 : -1
@@ -44,7 +47,9 @@ export function turningLeafRoll(u, progress, direction = 1, tease = 0) {
   const freeCorner = -0.17 * smoothstep(0.24, 1, x) * flight
   const hoverCorner = -0.052 * clamp01(tease) * smoothstep(0.72, 1, x) *
     (1 - smoothstep(0, 0.18, p))
-  const roll = sign * (freeCorner + hoverCorner)
+  // Flip airborne torsion with the corrected airborne bend, while keeping
+  // the stationary hover-corner peel exactly as authored.
+  const roll = sign * (motionSign * freeCorner + hoverCorner)
   return Math.abs(roll) < 1e-12 ? 0 : roll
 }
 
