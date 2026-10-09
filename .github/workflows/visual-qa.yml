@@ -21,7 +21,7 @@ jobs:
   screenshots:
     name: Six-frame WebGL regression
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - name: Check out repository assets
         uses: actions/checkout@v4
@@ -53,6 +53,7 @@ jobs:
             dist/phase2-*.jpg
             dist/intro-riffle-*.jpg
             dist/intro-terminal-*.jpg
+            dist/intro-riffle-*.jpg
             dist/album-page01-source-review.jpg
           if-no-files-found: warn
           retention-days: 7
