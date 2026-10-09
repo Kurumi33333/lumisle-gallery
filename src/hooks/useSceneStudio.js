@@ -1,6 +1,11 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 
 const CINEMATIC_LIGHT = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('lighting') !== 'classic'
+// Strictly opt-in light study. The unflagged URL is byte-for-byte the frozen
+// rendering baseline, including cinematic photo/leaf timing and light handoff.
+// ?look=atelier changes only light/material scalar and color parameters.
+const ATELIER_LOOK = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('look') === 'atelier'
 
 export const INITIAL_STUDIO_CONFIG = {
   // Currently active selected target for 3D Gizmo and pose adjustments:
@@ -70,22 +75,22 @@ export const INITIAL_STUDIO_CONFIG = {
 
   // Studio Lighting & Atmosphere (Calibrated strictly against reference image)
   lighting: {
-    exposure: CINEMATIC_LIGHT ? 1.05 : 1.18,          // ACESFilmic filmic exposure
-    ambientIntensity: CINEMATIC_LIGHT ? 0.38 : 0.62,  // Soft warm ambient fill with rich photographic contrast (no washed-out flat shadows)
-    skyColor: '#fff1de',     // Warm golden room ambient light
-    groundColor: '#6c4728',  // Honey walnut desk bounce light
-    keyLightIntensity: CINEMATIC_LIGHT ? 3.1 : 3.5,  // Dramatic golden sunbeam pouring from upper-left window
-    keyLightColor: '#fff0db',// Warm 3200K golden sunlight
-    fillLightIntensity: CINEMATIC_LIGHT ? 0.30 : 0.60,// Soft warm fill from right
-    fillLightColor: '#ffe9d2',
+    exposure: ATELIER_LOOK ? 1.08 : (CINEMATIC_LIGHT ? 1.05 : 1.18),          // ACESFilmic filmic exposure
+    ambientIntensity: ATELIER_LOOK ? 0.46 : (CINEMATIC_LIGHT ? 0.38 : 0.62),  // Soft warm ambient fill with rich photographic contrast (no washed-out flat shadows)
+    skyColor: ATELIER_LOOK ? '#e3ebf7' : '#fff1de',     // Warm golden room ambient light
+    groundColor: ATELIER_LOOK ? '#776052' : '#6c4728',  // Honey walnut desk bounce light
+    keyLightIntensity: ATELIER_LOOK ? 2.9 : (CINEMATIC_LIGHT ? 3.1 : 3.5),  // Dramatic golden sunbeam pouring from upper-left window
+    keyLightColor: ATELIER_LOOK ? '#ffedda' : '#fff0db',// Warm 3200K golden sunlight
+    fillLightIntensity: ATELIER_LOOK ? 0.56 : (CINEMATIC_LIGHT ? 0.30 : 0.60),// Soft warm fill from right
+    fillLightColor: ATELIER_LOOK ? '#dce9ff' : '#ffe9d2',
     fillLightPos: [1.8, 1.2, 0.5],
-    rimLightIntensity: CINEMATIC_LIGHT ? 0.42 : 0.75, // Golden edge backlight
-    rimLightColor: '#fff2e0',
+    rimLightIntensity: ATELIER_LOOK ? 0.55 : (CINEMATIC_LIGHT ? 0.42 : 0.75), // Golden edge backlight
+    rimLightColor: ATELIER_LOOK ? '#e5eefe' : '#fff2e0',
     rimLightPos: [-0.3, 1.5, -1.2],
-    deskColor: '#ffffff',    // Neutral tint letting calibrated golden oak wood shine naturally without reddish cast
-    deskRoughness: CINEMATIC_LIGHT ? 0.82 : 0.56,     // Oiled satin finish (subtle creamy specular sheen matching reference table)
-    shadowOpacity: 0.55,     // Deep grounding contact shadows
-    shadowBlur: 1.8,
+    deskColor: ATELIER_LOOK ? '#e8e2db' : '#ffffff',    // Neutral tint letting calibrated golden oak wood shine naturally without reddish cast
+    deskRoughness: ATELIER_LOOK ? 0.80 : (CINEMATIC_LIGHT ? 0.82 : 0.56),     // Oiled satin finish (subtle creamy specular sheen matching reference table)
+    shadowOpacity: ATELIER_LOOK ? 0.42 : 0.55,     // Deep grounding contact shadows
+    shadowBlur: ATELIER_LOOK ? 2.3 : 1.8,
   },
 
   // Viewport Settings
