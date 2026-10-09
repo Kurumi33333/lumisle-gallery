@@ -28,6 +28,8 @@ const grimoireAsset = (name) => CODEC === 'raw'
 // exact original high-detail maps (no geometry or material parameter changes).
 const LEATHER_DETAIL = (typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('leather') === '2k') ? '2k' : '1k'
+const RELIC_LOOK = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('look') === 'relic'
 if (CODEC === 'draco') useGLTF.setDecoderPath('/draco/')
 if (typeof window !== 'undefined') {
   window.__CODEC_BENCH__ = { codec: CODEC, navigationStart: performance.timeOrigin }
@@ -251,7 +253,10 @@ export function GrayboxBook({
             child.material = child.material.clone()
             child.material.roughness = THREE.MathUtils.clamp(child.material.roughness ?? 0.45, 0.25, 0.70)
             child.material.metalness = THREE.MathUtils.clamp(child.material.metalness ?? 0.40, 0.15, 0.95)
-            child.material.envMapIntensity = 1.35
+            // Embossed brass and gilding share the original authored PBR
+            // metalness/roughness textures. Add reflection contrast; DO NOT
+            // replace those maps, add geometry, or rebuild the sculpt.
+            child.material.envMapIntensity = RELIC_LOOK ? 1.95 : 1.35
           }
         }
       })
@@ -325,12 +330,12 @@ export function GrayboxBook({
     return new THREE.MeshStandardMaterial({
       map: leatherDiff,
       normalMap: leatherNor,
-      normalScale: new THREE.Vector2(0.78, 0.78),
+      normalScale: new THREE.Vector2(RELIC_LOOK ? 0.98 : 0.78, RELIC_LOOK ? 0.98 : 0.78),
       roughnessMap: leatherRough,
-      color: '#261309', // Deep royal antique grimoire leather
-      roughness: 0.46,
+      color: RELIC_LOOK ? '#352016' : '#261309', // preserve warm worn leather rather than pure black
+      roughness: RELIC_LOOK ? 0.60 : 0.46,
       metalness: 0.08,
-      envMapIntensity: 1.15,
+      envMapIntensity: RELIC_LOOK ? 0.64 : 1.15,
     })
   }, [leatherDiff, leatherNor, leatherRough])
 
@@ -350,7 +355,7 @@ export function GrayboxBook({
       map: gildedDeckleEdge,
       roughness: 0.84,
       metalness: 0.04,
-      envMapIntensity: 0.95,
+      envMapIntensity: RELIC_LOOK ? 0.45 : 0.95,
     })
   }, [gildedDeckleEdge])
 
@@ -375,6 +380,7 @@ export function GrayboxBook({
       color: '#f4e9db',
       roughness: 0.94,
       metalness: 0.0,
+      envMapIntensity: RELIC_LOOK ? 0.20 : 1,
     })
   }, [album01])
 
@@ -384,6 +390,7 @@ export function GrayboxBook({
       color: '#f4e9db',
       roughness: 0.94,
       metalness: 0.0,
+      envMapIntensity: RELIC_LOOK ? 0.20 : 1,
     })
   }, [album02])
 
