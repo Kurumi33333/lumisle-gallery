@@ -506,7 +506,13 @@ export function GrayboxBook({
     // Three actual leaf transfers, not four forward turns that couldn't
     // possibly land on spread 1. Side materials reveal the newly uncovered
     // static sheet while the moving leaf carries the outgoing photograph.
-    const introCoverOpen = cEase >= 0.92
+    // The right page stack is exposed as the back board begins opening.
+    // The left page stack is attached to the front board and becomes
+    // front-facing once it swings past roughly 90 degrees. Previously both
+    // stacks were hard-hidden until 92% of the cover easing curve, creating a
+    // large all-black leather spread in the middle of the opening cinematic.
+    const introRightPageExposed = cEase >= 0.15
+    const introCoverOpen = cEase >= 0.50
     const p1 = THREE.MathUtils.clamp(f, 0, 1)
     const p2 = THREE.MathUtils.clamp(f - 1, 0, 1)
     const p3 = THREE.MathUtils.clamp(f - 2, 0, 1)
@@ -546,7 +552,7 @@ export function GrayboxBook({
     }
     if (rightPaperRef.current) {
       rightPaperRef.current.position.y = COVER_THICK / 2 + frameRightThick + 0.0005
-      rightPaperRef.current.visible = !isIntro || introCoverOpen
+      rightPaperRef.current.visible = !isIntro || introRightPageExposed
     }
 
     // 3. Dynamic Stack Heights & Reveal Textures during Intro
@@ -559,7 +565,7 @@ export function GrayboxBook({
       }
 
       if (rightBlockMeshRef.current) {
-        rightBlockMeshRef.current.visible = introCoverOpen
+        rightBlockMeshRef.current.visible = introRightPageExposed
         rightBlockMeshRef.current.scale.y = frameRightThick
         rightBlockMeshRef.current.position.y = COVER_THICK / 2 + frameRightThick / 2
       }
