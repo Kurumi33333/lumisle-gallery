@@ -11,7 +11,7 @@ export function turningLeafTangent(u, progress, direction = 1, tease = 0) {
   const x = clamp01(u)
   const p = clamp01(progress)
   const sign = direction >= 0 ? 1 : -1
-  const flight = Math.pow(Math.max(0, Math.sin(Math.PI * p)), 2)
+  const flight = (p <= 0 || p >= 1 ? 0 : Math.pow(Math.max(0, Math.sin(Math.PI * p)), 2))
 
   // The spine leads the turn, while the outer half of the sheet follows.
   // 0.82rad ~= 47° of cumulative, rounded flex during the mid-air phase.
@@ -40,11 +40,12 @@ export function turningLeafRoll(u, progress, direction = 1, tease = 0) {
   const x = clamp01(u)
   const p = clamp01(progress)
   const sign = direction >= 0 ? 1 : -1
-  const flight = Math.pow(Math.max(0, Math.sin(Math.PI * p)), 2)
+  const flight = (p <= 0 || p >= 1 ? 0 : Math.pow(Math.max(0, Math.sin(Math.PI * p)), 2))
   const freeCorner = -0.17 * smoothstep(0.24, 1, x) * flight
   const hoverCorner = -0.052 * clamp01(tease) * smoothstep(0.72, 1, x) *
     (1 - smoothstep(0, 0.18, p))
-  return sign * (freeCorner + hoverCorner)
+  const roll = sign * (freeCorner + hoverCorner)
+  return Math.abs(roll) < 1e-12 ? 0 : roll
 }
 
 /** Approximate x-y free edge silhouette, in metres, for unit-level QA. */
