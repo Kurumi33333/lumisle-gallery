@@ -4,7 +4,7 @@ import { Canvas } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
 import gsap from 'gsap'
 import { SceneStage } from './components/SceneStage'
-import { RenderPacer } from './components/RenderPacer'
+import { RenderPacer, FrameStatistics } from './components/RenderPacer'
 import { getRenderPolicy } from './utils/renderPolicy.js'
 import { useBookInteraction } from './hooks/useBookInteraction'
 import { useSceneStudio } from './hooks/useSceneStudio'
@@ -318,6 +318,7 @@ export default function App() {
         }}
       >
         {!PERF_CLASSIC && <RenderPacer fps={renderPolicy.fps} />}
+        <FrameStatistics targetFps={renderPolicy.fps} />
         <Suspense fallback={null}>
           <SceneStage
             flipProgress={flipProgress}
