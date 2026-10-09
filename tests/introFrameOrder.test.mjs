@@ -1,0 +1,30 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { getIntroPageFrame } from '../src/utils/introPageFrame.js'
+
+const graybox=readFileSync(new URL('../src/components/Book/GrayboxBook.jsx',import.meta.url),'utf8')
+const rig=readFileSync(new URL('../src/components/SceneStage.jsx',import.meta.url),'utf8')
+const leaf=readFileSync(new URL('../src/components/Book/SkinnedDynamicPage.jsx',import.meta.url),'utf8')
+
+test('R3F sim passes execute in deterministic parent -> stack -> bone order', () => {
+  // All callbacks use negative/zero priorities: they MUST NOT seize the
+  // renderer from R3F. This ordering prevents old bone angles being drawn
+  // over a *new* static photo/material at f=1/2/3.
+  assert.match(rig, /glowLightRef\.current\.intensity = settledGlowIntensity[\s\S]{0,170}\}, -3\)/)
+  assert.match(graybox, /rightTopMat\.map = rightSurfaceTex[\s\S]{0,230}\}, -2\)/)
+  assert.match(leaf, /useFrame\(\(\) => \{/)
+  assert.doesNotMatch(leaf,/\},\s*[1-9]\d*\)/)
+})
+
+test('all three same-frame photo and leaf handoffs have one canonical state', () => {
+  const pairs=[[.999,1.001,[5,8],[3,6]],[1.999,2.001,[3,6],[1,4]],[2.999,3,[1,4],[1,2]]]
+  for(const [before,after,a,b] of pairs) {
+    const left=getIntroPageFrame(before)
+    const right=getIntroPageFrame(after)
+    assert.deepEqual([left.leftPage,left.rightPage],a)
+    assert.deepEqual([right.leftPage,right.rightPage],b)
+    assert.equal(left.slot,Math.floor(before)+1)
+    assert.equal(right.slot,after===3?0:Math.floor(after)+1)
+  }
+})
