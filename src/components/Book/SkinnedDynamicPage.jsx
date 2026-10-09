@@ -10,6 +10,8 @@ const PAGE_W = PAGE_WIDTH
 const PAGE_H = PAGE_LENGTH
 const SEG_X = 48      // High-resolution subdivision along width for organic cotton flex
 const SEG_Z = 24      // High-resolution subdivision along length for smooth corner roll
+const RELIC_LOOK = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('look') === 'relic'
 
 // ?curl=legacy isolates the former inward curl for visual A/B regression.
 const MOTION_SIGN = typeof window !== 'undefined' &&
@@ -57,6 +59,7 @@ export function SkinnedDynamicPage({
       color: '#f4e9db', // same reflectance as static bound-photo crown
       roughness: 0.94,
       metalness: 0.0,
+      envMapIntensity: RELIC_LOOK ? 0.20 : 1,
       side: THREE.FrontSide,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -70,6 +73,7 @@ export function SkinnedDynamicPage({
       color: '#f4e9db', // same reflectance as static bound-photo crown
       roughness: 0.94,
       metalness: 0.0,
+      envMapIntensity: RELIC_LOOK ? 0.20 : 1,
       side: THREE.FrontSide,
       polygonOffset: true,
       polygonOffsetFactor: -1,
