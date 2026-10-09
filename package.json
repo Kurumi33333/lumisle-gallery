@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "node scripts/fetch-polyhaven-vase.mjs && node scripts/prepare-codec-ab.mjs && vite build && npm install --no-save playwright@1.55.1 && npx playwright install chromium && node scripts/capture-preview.mjs",
+    "build": "npm run test:logic && node scripts/fetch-polyhaven-vase.mjs && node scripts/prepare-codec-ab.mjs && vite build && npm install --no-save playwright@1.55.1 && npx playwright install chromium && node scripts/capture-preview.mjs",
     "preview": "vite preview --host 0.0.0.0",
-    "qa:screenshot": "node scripts/capture-preview.mjs"
+    "qa:screenshot": "node scripts/capture-preview.mjs",
+    "test:logic": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^9.122.0",

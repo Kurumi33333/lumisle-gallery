@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useEffect } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
+import { flipRotationProgress } from '../../utils/flipKinematics.js'
 
 const NUM_BONES = 32
 const PAGE_W = 0.208  // 208mm width (along X) - precisely matches BLOCK_W
@@ -46,6 +47,7 @@ export function SkinnedDynamicPage({
   receiveShadow = true,
 }) {
   const meshRef = useRef()
+  const groupRef = useRef()
   const bonesRef = useRef([])
 
   // Heavy archival cotton paper materials (ultra-matte, velvety fiber finish)
@@ -270,7 +272,10 @@ export function SkinnedDynamicPage({
 
   // Update physical kinematics each frame
   useFrame(() => {
-    if (!bonesRef.current || bonesRef.current.length === 0 || !visible) return
+    // Parent intro slots are toggled imperatively by GrayboxBook. Invisible
+    // slots must not keep solving 32 bones on every frame.
+    if (!visible || groupRef.current?.parent?.visible === false ||
+        !bonesRef.current?.length) return
 
     const rawP = progressRef?.current !== undefined ? progressRef.current : progress
     const p = THREE.MathUtils.clamp(rawP, 0, 1)
@@ -297,7 +302,7 @@ export function SkinnedDynamicPage({
     // In authentic page turning, the outer corner peels first (p: 0 -> 0.28)
     // before the spine root rotates. pRot models this initial physical hesitation.
     // Accurately aligns with 167° obtuse wing tilt at both start and landing page stacks.
-    const pRot = Math.pow(p, 1.25) * (3 - 2 * Math.pow(p, 0.75))
+    const pRot = flipRotationProgress(p)
     const startAngle = dirSign > 0 ? wingTilt : Math.PI - wingTilt
     const endAngle = dirSign > 0 ? Math.PI - wingTilt : wingTilt
     const rootAngle = startAngle + (endAngle - startAngle) * pRot
@@ -405,7 +410,7 @@ export function SkinnedDynamicPage({
   })
 
   return (
-    <group visible={visible}>
+    <group ref={groupRef} visible={visible}>
       <primitive
         ref={meshRef}
         object={skinnedMesh}
