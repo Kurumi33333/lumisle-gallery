@@ -20,6 +20,7 @@ export function useBookInteraction({
   commitThreshold = 0.38,
   flingThreshold = 0.75,
   flipDuration = 600, // ms for click flip
+  enabled = true, // Block user page interactions during the cinematic
 } = {}) {
   // Primary interaction states
   const [page, setPageState] = useState(initialPage)
@@ -31,6 +32,8 @@ export function useBookInteraction({
 
   // Refs for zero-latency frame tracking and async animation loops
   const pageRef = useRef(initialPage)
+  const enabledRef = useRef(enabled)
+  enabledRef.current = enabled
   const flipProgressRef = useRef(0.0)
   const isFlippingRef = useRef(false)
   const isDraggingRef = useRef(false)
@@ -294,6 +297,7 @@ export function useBookInteraction({
    */
   const triggerFlip = useCallback(
     (targetDir = 1) => {
+      if (!enabledRef.current) return
       // Calculate projected page based on current page + pending flips
       const pendingOffset = flipQueueRef.current.reduce((acc, d) => acc + d * step, 0)
       const projected =
@@ -325,6 +329,7 @@ export function useBookInteraction({
 
   const startDrag = useCallback(
     (e, dir) => {
+      if (!enabledRef.current) return
       // Check page boundaries
       if (dir > 0 && pageRef.current >= maxPage) return
       if (dir < 0 && pageRef.current <= minPage) return
@@ -660,13 +665,35 @@ export function useBookInteraction({
   )
 
   const setCornerTeaseTarget = useCallback((val) => {
-    targetCornerTeaseRef.current = Math.max(0, Math.min(1.0, val))
+    targetCornerTeaseRef.current = enabledRef.current
+      ? Math.max(0, Math.min(1.0, val)) : 0
   }, [])
+
+  // Replay must restore the same page and idle state that the cinematic
+  // will settle into, and cancel any in-flight interactive flip.
+  const resetBook = useCallback(() => {
+    if (animFrameRef.current !== null) {
+      cancelAnimationFrame(animFrameRef.current)
+      animFrameRef.current = null
+    }
+    flipQueueRef.current = []
+    dragRef.current.active = false
+    dragRef.current.started = false
+    targetCornerTeaseRef.current = 0
+    setPage(initialPage)
+    setFlipProgress(0)
+    setIsFlipping(false)
+    setIsDragging(false)
+    setFlipDirection(1)
+    setCornerTease(0)
+  }, [initialPage, setPage, setFlipProgress, setIsFlipping,
+      setIsDragging, setFlipDirection, setCornerTease])
 
   return {
     // State
     page,
     setPage,
+    resetBook,
     flipProgress,
     setFlipProgress,
     setFlipProgressWithDir,
