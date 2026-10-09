@@ -6,6 +6,7 @@ on:
       - experiment/phase2-bound-page-geometry
       - perf/p0-intro-frame-budget-20261009
       - fix/p0-intro-light-photo-flashes
+      - fix/p0-intro-cascade-frame-jitter
     paths:
       - 'src/**'
       - 'scripts/**'
