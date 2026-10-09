@@ -222,32 +222,59 @@ try {
 
   // Publish midpoint snapshots for reviewing both rotating sheet faces.
   // The base static hero alone cannot verify transition intersections.
-  const midpointShots = []
+  const turnReview = []
   for (const direction of [1, -1]) {
-    await page.evaluate((dir) => window.__TEST_STAGE__?.setFlipProgress?.(0.5, dir), direction)
-    await page.waitForTimeout(1100)
-    await page.evaluate(() => {
-      const {gl, scene, camera} = window.__RENDER_QA__ || {}
-      if(gl && scene && camera) gl.render(scene, camera)
-    })
     const label = direction > 0 ? 'forward' : 'backward'
-    const filename = 'dist/phase2-midpoint-' + label + '.jpg'
-    const shot = await page.screenshot({type:'jpeg', quality:42,
-      fullPage:false, timeout:90000})
-    if(shot.length < 10000) throw Error('Midpoint screenshot too small: '+label)
-    fs.writeFileSync(filename, shot)
-    midpointShots.push({direction, bytes:shot.length, filename})
-    // Encode review frames into CI logs, like the existing static QA image,
-    // so independent reviewers can inspect the exact WebGL pixels without a
-    // separate browser or paid screenshot service.
-    const encodedFrame = shot.toString('base64')
-    for (let i=0; i<encodedFrame.length; i+=1700) {
-      console.log('[phase2-'+label+'-jpeg] '+String(i/1700).padStart(3,'0')+
-        ':'+encodedFrame.slice(i,i+1700))
+    for (const progress of [0.25, 0.50, 0.75]) {
+      await page.evaluate(({ dir, p }) => {
+        window.__TEST_STAGE__?.setFlipProgress?.(p, dir)
+      }, { dir: direction, p: progress })
+      await page.waitForTimeout(950)
+      await page.evaluate(() => {
+        const {gl, scene, camera} = window.__RENDER_QA__ || {}
+        if(gl && scene && camera) gl.render(scene,camera)
+      })
+      const diagnostics = await page.evaluate(() => {
+        const hero = window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum')
+        const leaves = []
+        hero?.traverse(node => { if(node.isSkinnedMesh) leaves.push(node) })
+        const current = leaves.at(-1)
+        const bones = current?.skeleton?.bones
+        if(!bones || !current.parent.visible) return null
+        const totalCurl = bones.slice(1).reduce((sum,b)=>sum+b.rotation.z,0)
+        const totalRoll = bones.slice(1).reduce((sum,b)=>sum+b.rotation.x,0)
+        hero.updateWorldMatrix(true,true)
+        const root = bones[0].matrixWorld.elements
+        const tip = bones.at(-1).matrixWorld.elements
+        return {
+          cumulativeCurl:+totalCurl.toFixed(4),
+          cumulativeRoll:+totalRoll.toFixed(4),
+          verticalTipDelta:+(tip[13]-root[13]).toFixed(4),
+        }
+      })
+      if(!diagnostics) throw new Error('Dynamic sheet not visible at '+label+' '+progress)
+      if(Math.abs(diagnostics.cumulativeCurl)<0.35)
+        throw new Error('Paper remained rigid at '+label+' '+progress+': '+JSON.stringify(diagnostics))
+      if(Math.abs(diagnostics.cumulativeRoll)>0.22)
+        throw new Error('Paper torsion out of control: '+JSON.stringify(diagnostics))
+      const frameNum=Math.round(progress*100)
+      const filename='dist/phase2-'+label+'-'+frameNum+'.jpg'
+      const shot=await page.screenshot({type:'jpeg',quality:42,fullPage:false,timeout:90000})
+      if(shot.length<10000)throw new Error('Review screenshot suspiciously empty: '+filename)
+      fs.writeFileSync(filename,shot)
+      if(frameNum===50) {
+        fs.writeFileSync('dist/phase2-midpoint-'+label+'.jpg',shot)
+        const encodedFrame=shot.toString('base64')
+        for(let i=0;i<encodedFrame.length;i+=1700)
+          console.log('[phase2-'+label+'-jpeg] '+String(i/1700).padStart(3,'0')+
+            ':'+encodedFrame.slice(i,i+1700))
+      }
+      turnReview.push({direction,progress,bytes:shot.length,diagnostics,filename})
     }
   }
+  console.log('[visual-qa] TURN_REVIEW '+JSON.stringify(turnReview))
   await page.evaluate(() => window.__TEST_STAGE__?.setFlipProgress?.(0, 1))
-  console.log('[visual-qa] MIDPOINT_SHOTS '+JSON.stringify(midpointShots))
+  // Captures and curl telemetry have already been emitted as TURN_REVIEW
 
   // Physical page-turn regression: do not mistake an intact cover screenshot
   // for proof that the dynamic skinned page still renders at intermediate angles.
