@@ -361,23 +361,33 @@ try {
   if (shadowBefore.enabled!==true || !Number.isFinite(shadowBefore.intensity))
     throw new Error('Missing/stale key light at cinematic restart: '+JSON.stringify(shadowBefore))
   console.log('[visual-qa] INTRO_LIGHT_START '+JSON.stringify(shadowBefore))
+  // The old QA sampled ONLY quarter-turns, never f=1/2 where one photo
+  // disappears and the next sheet becomes visible. A dropped WebGL frame
+  // could therefore skip a whole spread while all former gates passed.
   const introSlots=[]
-  for(const frame of [0.25,1.25,2.25]){
+  for(const frame of [0.25,0.97,1.03,1.25,1.97,2.03,2.25]){
     await page.evaluate((v) => {
       const api=window.__TEST_STAGE__
       api.intro.coverOpenRef.current.val=1
       api.intro.flipCascadeRef.current.val=v
     },frame)
     await page.waitForFunction((target)=>{
+      const stage=window.__TEST_STAGE__?.intro
+      const displayed=stage?.displayedCascadeRef?.current?.val
+      if (!Number.isFinite(displayed) || Math.abs(displayed-target)>.002) return false
       const hero=window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum')
       if(!hero)return false
       const leaves=[]
       hero.traverse(o=>{if(o.isSkinnedMesh)leaves.push(o)})
-      if(leaves.length!==4)return false // three real intro leaves + interactive leaf
+      if(leaves.length!==4)return false
       const active=leaves.slice(0,3).filter(o=>o.parent?.parent?.visible)
       if(active.length!==1)return false
-      return Math.abs(active[0].skeleton.bones[0].rotation.z-2.5751)<0.05
-    },frame,{timeout:75000,polling:300})
+      const fraction=target%1
+      // For quarter-turn frames retain the physical 32-bone angle gate.
+      if(Math.abs(fraction-.25)<.001)
+        return Math.abs(active[0].skeleton.bones[0].rotation.z-2.5751)<.05
+      return true
+    },frame,{timeout:180000,polling:350})
     await page.evaluate(() => {
       const {gl,scene,camera}=window.__RENDER_QA__||{}
       if(gl&&scene&&camera)gl.render(scene,camera)
@@ -385,7 +395,8 @@ try {
     const introShot=await captureReviewFrame('intro-riffle-'+frame,40)
     if(introShot.length<10000)throw new Error('Intro screenshot missing at '+frame)
     fs.writeFileSync('dist/intro-riffle-'+String(frame).replace('.','-')+'.jpg',introShot)
-    introSlots.push({f:frame,visibleLeafCount:1,progress:.25,physicalDirection:'backward',
+    introSlots.push({f:frame,visibleLeafCount:1,
+      progress:+(frame%1).toFixed(3),physicalDirection:'backward',
       screenshotBytes:introShot.length})
   }
   console.log('[visual-qa] INTRO_RIFFLE_SMOKE '+JSON.stringify(introSlots))
@@ -427,6 +438,12 @@ try {
     return rig && glow && Math.abs(rig.position.y-.094)<.002 &&
       glow.intensity>.4 && glow.intensity<.5
   },null,{timeout:90000,polling:400})
+  // The visible, frame-budgeted cascade must truly reach its last sheet.
+  // A pure GSAP target of 3 alone is no longer proof of a settled album.
+  await page.waitForFunction(() => {
+    const v=window.__TEST_STAGE__?.intro?.displayedCascadeRef?.current?.val
+    return Number.isFinite(v) && v >= 2.999
+  },null,{timeout:180000,polling:350})
   const playingTerminal=await readTerminalState()
   const playingShot=await captureReviewFrame('intro-terminal-playing',40)
   fs.writeFileSync('dist/intro-terminal-playing.jpg',playingShot)

@@ -5,6 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 import { getIntroPageFrame } from '../../utils/introPageFrame.js'
+import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
   PAGE_WIDTH, PAGE_LENGTH, COVER_THICKNESS, TOTAL_BLOCK_THICKNESS,
@@ -49,6 +50,10 @@ const WING_TILT = 0.11
  */
 const CURVED_PAPER = typeof window === 'undefined' ||
   new URLSearchParams(window.location.search).get('paper') !== 'flat'
+// Same-build A/B for the exact dropped-render-frame hypothesis.
+// ?introMotion=classic reads raw GSAP progress and may visibly skip pages.
+const INTRO_MOTION_CLASSIC = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('introMotion') === 'classic'
 
 
 // Crown, bound stack and turning leaf derive their physical shape from one
@@ -458,7 +463,15 @@ export function GrayboxBook({
     let f = 4.0
     if (isIntro) {
       c = introAnimation.coverOpenRef?.current?.val ?? 1.0
-      f = introAnimation.flipCascadeRef?.current?.val ?? 4.0
+      const target = introAnimation.flipCascadeRef?.current?.val ?? 0
+      const previous = introAnimation.displayedCascadeRef?.current?.val ?? 0
+      // Critical: GSAP runs by wall time but our WebGL scene may present
+      // only 5-15fps during shader/model compilation. Reading the raw target
+      // would then teleport 1-2 photo sheets in a single displayed frame.
+      // Never advance the visible leaf more than ~14% per render.
+      f = INTRO_MOTION_CLASSIC ? target : advanceIntroCascade(previous, target)
+      if (introAnimation.displayedCascadeRef?.current)
+        introAnimation.displayedCascadeRef.current.val = f
     }
 
     // 1. Cover Opening Kinematics (0° closed on right -> 167° open on left)

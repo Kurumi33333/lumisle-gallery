@@ -34,6 +34,9 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   const lightFactorRef = useRef({ val: 0.4 })
   const coverOpenRef = useRef({ val: 0 })
   const flipCascadeRef = useRef({ val: 0 })
+  // The presented sheet's progress follows the target without skipping large
+  // intervals when WebGL frames stall. Only the book render loop writes it.
+  const displayedCascadeRef = useRef({ val: 0 })
 
   const timelineRef = useRef(null)
   // -1 = not armed; 0..2 = genuine Three/R3F frames after final photo.
@@ -56,6 +59,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     lightFactorRef.current.val = 1.0
     coverOpenRef.current.val = 1.0
     flipCascadeRef.current.val = 3.0
+    displayedCascadeRef.current.val = 3.0
     setActiveModel('open')
     setUiOpacity(1)
     setIntroState('completed')
@@ -91,6 +95,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     lightFactorRef.current.val = 0.4
     coverOpenRef.current.val = 0.0
     flipCascadeRef.current.val = 0.0
+    displayedCascadeRef.current.val = 0.0
     setActiveModel('open')
     setUiOpacity(0)
     setIntroState('playing')
@@ -204,6 +209,9 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   // committing the alternate React tree on the following renderer tick.
   const acknowledgeTerminalFrame = useCallback(() => {
     if (terminalRenderFramesRef.current < 0 || skipRequestedRef.current) return
+    // Never complete while a slow GPU is still drawing the second or third
+    // sheet. In that case GSAP has reached 3 but WebGL hasn't presented it.
+    if (displayedCascadeRef.current.val < 3 - 1e-5) return
     terminalRenderFramesRef.current++
     if (terminalRenderFramesRef.current >= 3) {
       terminalRenderFramesRef.current = -1
@@ -242,6 +250,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     lightFactorRef,
     coverOpenRef,
     flipCascadeRef,
+    displayedCascadeRef,
     uiOpacity,
     playIntro,
     skipIntro,
