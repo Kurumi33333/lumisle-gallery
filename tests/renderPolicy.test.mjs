@@ -2,12 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getRenderPolicy } from '../src/utils/renderPolicy.js'
 
-test('intro budget makes software render cheaper while preserving timeline time',()=>{
+test('intro keeps a stable sun-shadow pipeline while reducing DPR and frame budget',()=>{
   const intro=getRenderPolicy({introPlaying:true})
   assert.equal(intro.frameLoop,'demand')
   assert.equal(intro.fps,30)
   assert.equal(intro.dpr,1)
-  assert.equal(intro.sunShadows,false)
+  assert.equal(intro.sunShadows,true)
   assert.equal(intro.deferProps,true)
 })
 test('normal interaction returns to high-quality 60fps and full shadows',()=>{
