@@ -52,6 +52,7 @@ jobs:
             dist/photographic-stage-v1-qa.json
             dist/phase2-*.jpg
             dist/intro-riffle-*.jpg
+            dist/intro-terminal-*.jpg
             dist/album-page01-source-review.jpg
           if-no-files-found: warn
           retention-days: 7
