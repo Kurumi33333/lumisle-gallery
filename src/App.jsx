@@ -163,6 +163,8 @@ export default function App() {
 
       const report = {
         ...window.__CODEC_BENCH__,
+        renderPolicy: window.__LUMISLE_RENDER_POLICY__,
+        actualFrameStats: window.__LUMISLE_FRAME_STATS__,
         elapsedMs: Math.round(performance.now()),
         loadedProps: window.__SCENE_PROPS_METRICS__ || {},
         resourceTransferMB,
