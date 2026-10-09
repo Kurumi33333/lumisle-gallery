@@ -50,6 +50,10 @@ const WING_TILT = 0.11
  */
 const CURVED_PAPER = typeof window === 'undefined' ||
   new URLSearchParams(window.location.search).get('paper') !== 'flat'
+// Same-build A/B for the exact dropped-render-frame hypothesis.
+// ?introMotion=classic reads raw GSAP progress and may visibly skip pages.
+const INTRO_MOTION_CLASSIC = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('introMotion') === 'classic'
 
 
 // Crown, bound stack and turning leaf derive their physical shape from one
@@ -465,7 +469,7 @@ export function GrayboxBook({
       // only 5-15fps during shader/model compilation. Reading the raw target
       // would then teleport 1-2 photo sheets in a single displayed frame.
       // Never advance the visible leaf more than ~7.5% per render.
-      f = advanceIntroCascade(previous, target)
+      f = INTRO_MOTION_CLASSIC ? target : advanceIntroCascade(previous, target)
       if (introAnimation.displayedCascadeRef?.current)
         introAnimation.displayedCascadeRef.current.val = f
     }
