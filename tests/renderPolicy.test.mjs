@@ -2,12 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getRenderPolicy } from '../src/utils/renderPolicy.js'
 
-test('intro budget makes software render cheaper while preserving timeline time',()=>{
+test('intro keeps a stable sun-shadow pipeline while reducing DPR and frame budget',()=>{
   const intro=getRenderPolicy({introPlaying:true})
   assert.equal(intro.frameLoop,'demand')
   assert.equal(intro.fps,30)
-  assert.equal(intro.dpr,1)
-  assert.equal(intro.sunShadows,false)
+  assert.equal(intro.dpr,1.25)
+  assert.equal(intro.sunShadows,true)
   assert.equal(intro.deferProps,true)
 })
 test('normal interaction returns to high-quality 60fps and full shadows',()=>{
@@ -32,4 +32,9 @@ test('classic mode reproduces original continuous high-DPR rendering',()=>{
 test('explicit FPS override is bounded to supported values',()=>{
   assert.equal(getRenderPolicy({introPlaying:true,fpsOverride:45}).fps,45)
   assert.equal(getRenderPolicy({introPlaying:true,fpsOverride:500}).fps,30)
+})
+
+test('DPR never reallocates the desktop framebuffer at intro completion',()=>{
+  assert.equal(getRenderPolicy({introPlaying:true}).dpr,
+    getRenderPolicy({introPlaying:false}).dpr)
 })

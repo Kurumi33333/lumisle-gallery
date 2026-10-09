@@ -4,7 +4,7 @@ User-visible issue: severe stutter during the 4s grimoire cover and three-sheet 
 
 ## Default: balanced
 - React Three Fiber runs in `frameloop="demand"`; a single rAF invalidation scheduler targets **30 rendered FPS during the cinematic**, 60 FPS after on large viewports, and 30 on narrow screens. GSAP updates by wall-clock time, not frame count. This is a *target*, not a hard cap: scene/control invalidations can request extra frames, and slow GPU frames can still miss target.
-- Device pixel ratio: **1.0 during the intro**, then max **1.25** after (1.0 on narrow screens). The old max 1.5 corresponds to 2.25x CSS pixels per frame vs 1.0x in the intro.
+- Device pixel ratio: **1.25 for the entire desktop session** (1.0 on narrow screens), avoiding a framebuffer/pixel-ratio resize exactly at intro completion. The old max 1.5 corresponds to 2.25x CSS pixels per frame vs 1.0x in the intro.
 - Temporarily omit costly 1024² directional shadow-map renders during the cinematic. The existing desk contact-shadow surface remains; restore the full dynamic sun shadow map after the intro.
 - Defer **decorative GLB fetch/decode and material compilation** until ~250ms after the intro completes, instead of doing this over the main book's cover and page cascade. A delayed arrival of side props may be visible; check carefully.
 - Keep the same geometry, page easing, photos, cameras, original materials and intro duration.
@@ -24,3 +24,6 @@ User-visible issue: severe stutter during the 4s grimoire cover and three-sheet 
 - Do **not** infer real user GPU FPS from SwiftShader / Cloudflare's headless Browser Rendering logs.
 
 Remain draft; no merge into production until device QA and user visual approval.
+
+### 2026-10-09 flicker regression correction
+The experimental DPR jump 1.0 -> 1.25 at the intro completion frame was removed. Shadow-map enable state is now stable for the whole animation; balanced mode uses a fixed 512px shadow map. The sunlight intensity is updated from GSAP ref in useFrame. Full details in PR #14.

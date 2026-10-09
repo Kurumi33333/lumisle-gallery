@@ -88,15 +88,18 @@ export function SkinnedDynamicPage({
   // Keep textures in sync without rebuilding geometry or skeletal hierarchy
   useEffect(() => {
     if (frontTexture && frontMat.map !== frontTexture) {
+      const hadMap = !!frontMat.map
       frontMat.map = frontTexture
-      frontMat.needsUpdate = true
+      // A non-null texture -> another texture only changes the sampler uniform.
+      if (!hadMap) frontMat.needsUpdate = true
     }
   }, [frontTexture, frontMat])
 
   useEffect(() => {
     if (backTexture && backMat.map !== backTexture) {
+      const hadMap = !!backMat.map
       backMat.map = backTexture
-      backMat.needsUpdate = true
+      if (!hadMap) backMat.needsUpdate = true
     }
   }, [backTexture, backMat])
 

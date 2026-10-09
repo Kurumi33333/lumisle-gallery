@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - experiment/phase2-bound-page-geometry
+      - perf/p0-intro-frame-budget-20261009
     paths:
       - 'src/**'
       - 'scripts/**'
@@ -50,6 +51,8 @@ jobs:
             dist/photographic-stage-v1-review.jpg
             dist/photographic-stage-v1-qa.json
             dist/phase2-*.jpg
+            dist/intro-riffle-*.jpg
+            dist/intro-terminal-*.jpg
             dist/album-page01-source-review.jpg
           if-no-files-found: warn
           retention-days: 7

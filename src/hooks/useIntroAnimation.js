@@ -36,6 +36,8 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   const flipCascadeRef = useRef({ val: 0 })
 
   const timelineRef = useRef(null)
+  // -1 = not armed; 0..2 = genuine Three/R3F frames after final photo.
+  const terminalRenderFramesRef = useRef(-1)
   const skipRequestedRef = useRef(false)
   const hasStartedRef = useRef(false)
   const onTriggerRef = useRef(onTriggerOpeningPage)
@@ -43,6 +45,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
   // Skip animation immediately. Cancel deferred on-ready animation start too.
   const skipIntro = useCallback(() => {
+    terminalRenderFramesRef.current = -1
     skipRequestedRef.current = true
     hasStartedRef.current = true
     if (timelineRef.current) {
@@ -76,6 +79,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
   // Play / Replay opening cinematic animation
   const playIntro = useCallback(() => {
+    terminalRenderFramesRef.current = -1
     skipRequestedRef.current = false
     if (timelineRef.current) {
       timelineRef.current.kill()
@@ -97,11 +101,15 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
     const tl = gsap.timeline({
       onComplete: () => {
-        setIntroState('completed')
-        setUiOpacity(1)
+        // The terminal book/photos/light should be rendered while the scene
+        // is STILL in cinematic mode, before React reconciles completed mode.
+        // Previously the leaf was hidden in the same tick that it landed,
+        // revealing a stale under-sheet for a single rendered frame.
         coverOpenRef.current.val = 1.0
         flipCascadeRef.current.val = 3.0
+        lightFactorRef.current.val = 1.0
         poseRef.current = { ...TARGET_BOOK_POSE }
+        terminalRenderFramesRef.current = 0
       },
     })
     timelineRef.current = tl
@@ -190,6 +198,20 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     )
   }, [])
 
+  // Called from R3F useFrame, not window.requestAnimationFrame: with demand
+  // rendering at 30 fps two browser callbacks may not include even one WebGL
+  // render. Wait for TWO true renderer passes at the final photo/pose before
+  // committing the alternate React tree on the following renderer tick.
+  const acknowledgeTerminalFrame = useCallback(() => {
+    if (terminalRenderFramesRef.current < 0 || skipRequestedRef.current) return
+    terminalRenderFramesRef.current++
+    if (terminalRenderFramesRef.current >= 3) {
+      terminalRenderFramesRef.current = -1
+      setIntroState('completed')
+      setUiOpacity(1)
+    }
+  }, [])
+
   // Start animation only after 3D canvas and assets are fully loaded and painted
   const onSceneReady = useCallback(() => {
     if (!hasStartedRef.current) {
@@ -208,6 +230,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   // Asset readiness owns cinematic start. Never replay an unfinished intro
   // after an arbitrary timeout while photos or GLTF dependencies are loading.
   useEffect(() => () => {
+    terminalRenderFramesRef.current = -1
     timelineRef.current?.kill()
   }, [])
 
@@ -223,6 +246,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     playIntro,
     skipIntro,
     onSceneReady,
+    acknowledgeTerminalFrame,
     getLivePose: () => poseRef.current,
   }
 }

@@ -1,9 +1,10 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react'
 import * as THREE from 'three'
 import { useTexture, useGLTF } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
+import { getIntroPageFrame } from '../../utils/introPageFrame.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
   PAGE_WIDTH, PAGE_LENGTH, COVER_THICKNESS, TOTAL_BLOCK_THICKNESS,
@@ -100,9 +101,20 @@ export function GrayboxBook({
   // Independent authored JPEG textures remain available as original comparison.
   const album01 = useMemo(() => reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
   const album02 = useMemo(() => reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
+  const gl = useThree(state => state.gl)
   const [extraPages, setExtraPages] = useState({})
+  const [introLoadState, setIntroLoadState] = useState('loading')
   const introStatusCallbackRef = useRef(onIntroAssetsStatus)
   introStatusCallbackRef.current = onIntroAssetsStatus
+
+  // Signal readiness only AFTER React committed the page texture objects.
+  // Previously setExtraPages() and onSceneReady() ran back-to-back, allowing
+  // the first animated frame to use album01/02 fallbacks for pages 3..8.
+  useEffect(() => {
+    if (introLoadState !== 'loading') {
+      introStatusCallbackRef.current?.(introLoadState)
+    }
+  }, [introLoadState, extraPages])
 
   useEffect(() => {
     // The cinematic actually shows pages 3-8. Fetch them on book mount,
@@ -113,7 +125,7 @@ export function GrayboxBook({
     const signalStatus = (status) => {
       if (cancelled || completed) return
       completed = true
-      introStatusCallbackRef.current?.(status)
+      setIntroLoadState(status)
     }
     // A failed or stalled CDN image must not leave the closed cover forever.
     const guard = setTimeout(() => {
@@ -144,11 +156,25 @@ export function GrayboxBook({
       const available = Object.fromEntries(results
         .filter((result) => result.status === 'fulfilled')
         .map((result) => [result.value.number, result.value.texture]))
-      setExtraPages(available)
-      if (!complete) {
-        console.error('[album] Intro photo loading failed; bypassing page cascade instead of displaying incorrect photos.')
+      // Upload ALL intro photos before showing a single animated paper.
+      // CPU image decoding alone is insufficient: the first material swap
+      // would otherwise trigger texture upload mid-flight (a visible hitch).
+      let gpuReady = complete
+      if (complete) {
+        try {
+          for (const texture of [album01, album02, ...Object.values(available)]) {
+            gl.initTexture(texture)
+          }
+        } catch (error) {
+          console.error('[album] Unable to prewarm intro photos on GPU:', error)
+          gpuReady = false
+        }
       }
-      signalStatus(complete ? 'ready' : 'error')
+      setExtraPages(available)
+      if (!gpuReady) {
+        console.error('[album] Photo loading or GPU upload failed; bypassing page cascade.')
+      }
+      signalStatus(gpuReady ? 'ready' : 'error')
     })
 
     return () => {
@@ -156,7 +182,7 @@ export function GrayboxBook({
       clearTimeout(guard)
       for (const texture of loaded) texture.dispose()
     }
-  }, [])
+  }, [gl, album01, album02])
 
   // While later spreads are loading, preserve a valid texture object in every
   // mesh material. The correct images replace the temporary maps on arrival.
@@ -474,14 +500,15 @@ export function GrayboxBook({
     slot1ProgRef.current = p1
     slot2ProgRef.current = p2
     slot3ProgRef.current = p3
+    const introPageFrame = getIntroPageFrame(f, introCoverOpen)
     if (slot1GroupRef.current) {
-      slot1GroupRef.current.visible = isIntro && introCoverOpen && f >= 0.01 && f <= 1.005
+      slot1GroupRef.current.visible = isIntro && introPageFrame.slot === 1
     }
     if (slot2GroupRef.current) {
-      slot2GroupRef.current.visible = isIntro && introCoverOpen && f >= 1.00 && f <= 2.005
+      slot2GroupRef.current.visible = isIntro && introPageFrame.slot === 2
     }
     if (slot3GroupRef.current) {
-      slot3GroupRef.current.visible = isIntro && introCoverOpen && f >= 2.00 && f <= 3.0
+      slot3GroupRef.current.visible = isIntro && introPageFrame.slot === 3
     }
 
     const motionP = THREE.MathUtils.clamp(flipProgressRef?.current ?? flipProgress, 0, 1)
@@ -526,17 +553,17 @@ export function GrayboxBook({
 
       // Static under-pages change only when the turning leaf hides them.
       // Slot1 7/8 -> 5/6; slot2 5/6 -> 3/4; slot3 3/4 -> 1/2.
-      const introLeftTex = f < 0.01 ? album07
-        : f < 1 ? album05 : f < 2 ? album03 : album01
-      const introRightTex = f < 1 ? album08
-        : f < 2 ? album06 : f < 3 ? album04 : album02
+      const photoByNumber = [null, album01, album02, album03,
+        album04, album05, album06, album07, album08]
+      const introLeftTex = photoByNumber[introPageFrame.leftPage]
+      const introRightTex = photoByNumber[introPageFrame.rightPage]
       if (leftTopMat.map !== introLeftTex) {
         leftTopMat.map = introLeftTex
-        leftTopMat.needsUpdate = true
+        // The map is always non-null, so this does not change the shader variant.
       }
       if (rightTopMat.map !== introRightTex) {
         rightTopMat.map = introRightTex
-        rightTopMat.needsUpdate = true
+        // Texture uniform change only: no shader recompilation per photo.
       }
     } else {
       if (leftBlockMeshRef.current) {
@@ -551,11 +578,11 @@ export function GrayboxBook({
       }
       if (leftTopMat.map !== leftSurfaceTex) {
         leftTopMat.map = leftSurfaceTex
-        leftTopMat.needsUpdate = true
+        // The map is always non-null, so this does not change the shader variant.
       }
       if (rightTopMat.map !== rightSurfaceTex) {
         rightTopMat.map = rightSurfaceTex
-        rightTopMat.needsUpdate = true
+        // Texture uniform change only: no shader recompilation per photo.
       }
     }
   })
