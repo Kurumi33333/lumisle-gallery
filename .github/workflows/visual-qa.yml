@@ -40,6 +40,8 @@ jobs:
           npm install --no-save playwright@1.55.1
           npx playwright install --with-deps chromium
       - name: Capture real six-frame rendering diagnostics
+        env:
+          LUMISLE_QA_CODEC: ${{ contains(github.head_ref, 'shared-grimoire') && 'shared' || 'meshopt' }}
         run: npm run qa:screenshot
       - name: Preserve visual evidence even on QA failure
         if: always()

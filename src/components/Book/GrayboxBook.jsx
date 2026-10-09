@@ -17,11 +17,13 @@ import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 const CODEC = (() => {
   if (typeof window === 'undefined') return 'raw'
   const input = new URLSearchParams(window.location.search).get('codec')
-  return input === 'meshopt' || input === 'draco' || input === 'raw' ? input : 'meshopt'
+  return input === 'meshopt' || input === 'shared' || input === 'draco' || input === 'raw' ? input : 'meshopt'
 })()
 const grimoireAsset = (name) => CODEC === 'raw'
   ? `/models/${name}.glb`
-  : `/models/variants/${name}.${CODEC}.glb`
+  : CODEC === 'shared'
+    ? `/models/variants/${name}.shared.gltf`
+    : `/models/variants/${name}.${CODEC}.glb`
 // 1K is the default for cold visits. An explicit ?leather=2k restores the
 // exact original high-detail maps (no geometry or material parameter changes).
 const LEATHER_DETAIL = (typeof window !== 'undefined' &&
