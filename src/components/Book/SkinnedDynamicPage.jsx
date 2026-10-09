@@ -14,6 +14,10 @@ const SEG_Z = 24      // High-resolution subdivision along length for smooth cor
 // ?curl=legacy isolates the former inward curl for visual A/B regression.
 const MOTION_SIGN = typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('curl') === 'legacy' ? 1 : -1
+// ?leafShape=classic isolates the old cylindrical silhouette for a same-build A/B.
+const LEAF_SHAPE = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('leafShape') === 'classic'
+    ? 'classic' : 'swept'
 
 /**
  * SkinnedDynamicPage
@@ -360,8 +364,8 @@ export function SkinnedDynamicPage({
       const baseProfile = restingProfile ? dirSign * (1 - 2 * pRot) : 0
       const restingJoint = baseProfile *
         (restingPageSlope(u) - restingPageSlope(prevU))
-      const activeJoint = turningLeafTangent(u, p, dirSign, activeTease, MOTION_SIGN) -
-        turningLeafTangent(prevU, p, dirSign, activeTease, MOTION_SIGN)
+      const activeJoint = turningLeafTangent(u, p, dirSign, activeTease, MOTION_SIGN, LEAF_SHAPE) -
+        turningLeafTangent(prevU, p, dirSign, activeTease, MOTION_SIGN, LEAF_SHAPE)
 
       bone.rotation.z = restingJoint + activeJoint
 
