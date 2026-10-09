@@ -462,6 +462,7 @@ export function SceneStage({
       {/* ========================================================= */}
       {/* 1. Key Sun Light (Warm diagonal window sunlight beam) */}
       <directionalLight
+        name="CinematicKeySun"
         ref={keySunRef}
         position={[
           (objects.keyLight?.posX ?? -1400) / 1000,
