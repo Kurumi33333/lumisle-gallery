@@ -209,6 +209,55 @@ function FloatingMagicBookRig({
 /**
  * SceneStage: Calibrated R3F Scene supporting Multi-Object Studio Interaction & Studio Lighting
  */
+
+// Load oak materials in a separate Suspense boundary. An eager useTexture()
+// in SceneStage suspended the WHOLE scene (including the magic book) while
+// three desk JPEGs downloaded. The first usable book no longer waits on wood.
+const DESK_TEXTURES = MATTE_DESK
+  ? ['/textures/wood_desk_reference_oak_diff_2k.jpg','/textures/wood_table_nor_gl_2k.jpg']
+  : ['/textures/wood_desk_reference_oak_diff_2k.jpg','/textures/wood_table_nor_gl_2k.jpg','/textures/wood_table_rough_2k.jpg']
+
+function DeskSurface({ lighting }) {
+  // Matte mode has roughnessMap: null. Do not request or upload its unused
+  // 2K roughness texture (~0.96 MB). Classic A/B preserves all three inputs.
+  const [woodDiff, woodNor, woodRough] = useTexture(DESK_TEXTURES)
+  useMemo(() => {
+    woodDiff.colorSpace = THREE.SRGBColorSpace
+    for (const t of [woodDiff, woodNor, woodRough].filter(Boolean)) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.repeat.set(2.6, 2.6)
+      t.rotation = Math.PI * 0.02
+      t.center.set(0.5, 0.5)
+      t.anisotropy = 16
+    }
+  }, [woodDiff, woodNor, woodRough])
+  const deskMat = useMemo(() => new THREE.MeshStandardMaterial({
+    map: woodDiff,
+    normalMap: woodNor,
+    normalScale: new THREE.Vector2(MATTE_DESK ? 0.13 : 0.20, MATTE_DESK ? 0.13 : 0.20),
+    roughnessMap: MATTE_DESK ? null : woodRough,
+    color: lighting.deskColor || '#ffffff',
+    roughness: lighting.deskRoughness ?? 0.38,
+    metalness: 0.02,
+  }), [woodDiff, woodNor, woodRough, lighting.deskColor, lighting.deskRoughness])
+  useEffect(() => () => deskMat.dispose(), [deskMat])
+  return (
+    <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={deskMat}>
+      <planeGeometry args={[5, 5]} />
+    </mesh>
+  )
+}
+
+function DeskFallback({ lighting }) {
+  return (
+    <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <planeGeometry args={[5, 5]} />
+      <meshStandardMaterial color={lighting.deskColor || '#846043'}
+        roughness={lighting.deskRoughness ?? 0.38} metalness={0.02} />
+    </mesh>
+  )
+}
+
 export function SceneStage({
   flipProgress = 0,
   flipProgressRef,
@@ -283,38 +332,6 @@ export function SceneStage({
       gl.shadowMap.type = THREE.PCFSoftShadowMap
     }
   }, [gl, lighting.exposure])
-
-  // 1. Desk PBR Textures (Calibrated Fine Italian Walnut/Oak matching reference)
-  const [woodDiff, woodNor, woodRough] = useTexture([
-    '/textures/wood_desk_reference_oak_diff_2k.jpg',
-    '/textures/wood_table_nor_gl_2k.jpg',
-    '/textures/wood_table_rough_2k.jpg',
-  ])
-
-  // Setup wood textures matching warm golden honey oak grain
-  useMemo(() => {
-    woodDiff.colorSpace = THREE.SRGBColorSpace
-    for (const t of [woodDiff, woodNor, woodRough]) {
-      t.wrapS = t.wrapT = THREE.RepeatWrapping
-      t.repeat.set(2.6, 2.6)
-      t.rotation = Math.PI * 0.02 // Gentle natural diagonal wood grain angle
-      t.center.set(0.5, 0.5)
-      t.anisotropy = 16
-    }
-  }, [woodDiff, woodNor, woodRough])
-
-  // Desk material with customizable tone and roughness (satin oiled finish)
-  const deskMat = useMemo(() => {
-    return new THREE.MeshStandardMaterial({
-      map: woodDiff,
-      normalMap: woodNor,
-      normalScale: new THREE.Vector2(MATTE_DESK ? 0.13 : 0.20, MATTE_DESK ? 0.13 : 0.20),
-      roughnessMap: MATTE_DESK ? null : woodRough,
-      color: lighting.deskColor || '#ffffff',
-      roughness: lighting.deskRoughness ?? 0.38,
-      metalness: 0.02,
-    })
-  }, [woodDiff, woodNor, woodRough, lighting.deskColor, lighting.deskRoughness])
 
   // Synchronize non-book objects poses when not dragging gizmo
   useEffect(() => {
@@ -477,15 +494,10 @@ export function SceneStage({
       {/* ========================================================= */}
       {/* SCENE SURFACES & SHADOWS */}
       {/* ========================================================= */}
-      {/* Large Desk Plane (5m x 5m at Y=0) */}
-      <mesh
-        position={[0, 0, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        receiveShadow
-        material={deskMat}
-      >
-        <planeGeometry args={[5, 5]} />
-      </mesh>
+      {/* Do not block the hero book on 2K desk map decoding. */}
+      <Suspense fallback={<DeskFallback lighting={lighting} />}>
+        <DeskSurface lighting={lighting} />
+      </Suspense>
 
       {/* Soft warm contact shadows under floating book on desk */}
       <ContactShadows
