@@ -468,7 +468,7 @@ export function GrayboxBook({
       // Critical: GSAP runs by wall time but our WebGL scene may present
       // only 5-15fps during shader/model compilation. Reading the raw target
       // would then teleport 1-2 photo sheets in a single displayed frame.
-      // Never advance the visible leaf more than ~7.5% per render.
+      // Never advance the visible leaf more than ~14% per render.
       f = INTRO_MOTION_CLASSIC ? target : advanceIntroCascade(previous, target)
       if (introAnimation.displayedCascadeRef?.current)
         introAnimation.displayedCascadeRef.current.val = f
