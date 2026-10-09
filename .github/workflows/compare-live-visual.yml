@@ -1,0 +1,99 @@
+name: Compare live P1 and P2 WebGL renders
+on:
+  push:
+    branches:
+      - visual/qa-p1-p2-screenshots
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install remote screenshot browser
+        run: |
+          npm install --no-save playwright@1.55.1
+          npx playwright install --with-deps chromium
+      - name: Capture identical live P1 and P2 WebGL scenes
+        timeout-minutes: 12
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { chromium } = require('playwright');
+          const output = 'qa/visual-compare-p1-p2';
+          fs.mkdirSync(output, { recursive: true });
+          const urlBase = 'https://c05d2f50.lumisle-gallery.pages.dev/';
+          (async () => {
+            const browser = await chromium.launch({
+              headless: true,
+              args: ['--no-sandbox', '--enable-webgl', '--enable-unsafe-swiftshader',
+                '--use-gl=angle', '--use-angle=swiftshader', '--disable-dev-shm-usage']
+            });
+            const page = await browser.newPage({
+              viewport: { width: 1280, height: 800 },
+              deviceScaleFactor: 1,
+              reducedMotion: 'no-preference'
+            });
+            page.setDefaultTimeout(90000);
+            const report = {};
+            for (const look of ['atelier', 'relic']) {
+              const jsErrors = [];
+              const pageError = e => jsErrors.push(String(e).slice(0,200));
+              page.on('pageerror', pageError);
+              const url = urlBase + '?codec=meshopt&qa=1&fps=24&dpr=1&look=' + look;
+              console.log('OPEN', look, url);
+              await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+              await page.waitForFunction(() => !!window.__LUMISLE_LOAD_STATE__?.bookReady, { timeout: 120000 });
+              await page.evaluate(() => window.__TEST_STAGE__?.skipIntro?.());
+              await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.() === 'completed', { timeout: 60000 });
+              try {
+                await page.waitForFunction(() => !!window.__LUMISLE_LOAD_STATE__?.propsReady, { timeout: 105000 });
+              } catch (e) { console.log('Props not ready:', String(e)); }
+              await page.waitForTimeout(4500);
+              // A forced render only paints the current stable WebGL state; not a new animation.
+              await page.evaluate(() => {
+                const { gl, scene, camera } = window.__RENDER_QA__ || {};
+                if (gl && scene && camera) gl.render(scene, camera);
+              });
+              await page.waitForTimeout(1500);
+              const path = output + '/' + look + '.jpg';
+              const bytes = await page.screenshot({ path, type: 'jpeg', quality: 80,
+                fullPage: false, animations: 'disabled', timeout: 100000 });
+              report[look] = await page.evaluate(() => ({
+                load: window.__LUMISLE_LOAD_STATE__,
+                phase: window.__TEST_STAGE__?.getIntroState?.(),
+                renderer: window.__LUMISLE_RENDER_POLICY__,
+                reflection: window.__LUMISLE_REFLECTION_STUDIO__ || null,
+                frameStats: window.__LUMISLE_FRAME_STATS__,
+                photos: window.__INTRO_FRAME_ATOMIC__,
+                visibleCanvas: document.querySelector('canvas')?.getBoundingClientRect().toJSON(),
+                webgl: !!window.__RENDER_QA__?.gl
+              }));
+              report[look].jsErrors = jsErrors;
+              console.log('CAPTURED', path, bytes.length, JSON.stringify(report[look]));
+              page.off('pageerror', pageError);
+              if (bytes.length < 15000) throw new Error('Suspiciously empty screenshot: ' + look);
+            }
+            fs.writeFileSync(output + '/diagnostics.json', JSON.stringify(report, null, 2));
+            await browser.close();
+          })().catch(e => { console.error(e); process.exitCode = 1; });
+          NODE
+      - name: Upload original screenshots for review
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p1-p2-live-webgl-comparison
+          path: qa/visual-compare-p1-p2/
+          if-no-files-found: warn
+      - name: Commit screenshots to isolated QA branch
+        if: success()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add qa/visual-compare-p1-p2
+          git diff --cached --quiet || (git commit -m 'test(visual): capture actual P1 and P2 WebGL screenshots' && git push origin HEAD:visual/qa-p1-p2-screenshots)
