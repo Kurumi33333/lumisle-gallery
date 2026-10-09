@@ -9,7 +9,7 @@ export function getRenderPolicy({classic=false,introPlaying=false,compact=false,
     frameLoop:'demand',
     fps:target,
     dpr:introPlaying || compact ? 1 : 1.25,
-    sunShadows:!introPlaying,
+    sunShadows:true,
     deferProps:introPlaying
   }
 }
