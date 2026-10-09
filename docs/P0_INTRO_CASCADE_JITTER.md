@@ -5,7 +5,7 @@
 ## Candidate root cause: presentation skips large parts of the cascade
 GSAP advances flipCascadeRef against wall-clock time, while R3F runs demand mode with a nominal 30fps cap. A WebGL frame delayed by model decode, texture upload, or shader compilation may jump directly from f=.4 to f=1.7 or beyond, changing page textures and swapping physical sheets in one painted frame.
 
-In this experiment, the GSAP target remains unchanged, but GrayboxBook has a separate **displayedCascadeRef** that advances at no more than 0.075 units per actual Three frame. Under a stall the cinematic sheet moves slower instead of teleporting across spreads. Finalization waits for the visible third sheet at f=3 before allowing the existing terminal rendered-frame latch to complete.
+In this experiment, the GSAP target remains unchanged, but GrayboxBook has a separate **displayedCascadeRef** that advances at no more than 0.14 units per actual Three frame. Under a stall the cinematic sheet moves slower instead of teleporting across spreads. Finalization waits for the visible third sheet at f=3 before allowing the existing terminal rendered-frame latch to complete.
 
 This is a targeted **hypothesis**; it does not prove all the user's visual anomalies have the same cause.
 
