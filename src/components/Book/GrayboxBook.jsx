@@ -598,7 +598,7 @@ export function GrayboxBook({
         // Texture uniform change only: no shader recompilation per photo.
       }
     }
-  })
+  }, -2)
 
   return (
     <group name="HeroMagicGrimoireAlbum" position={[0, 0, 0]} rotation={[0, -0.044, 0]}>
