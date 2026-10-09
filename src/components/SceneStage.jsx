@@ -245,6 +245,7 @@ export function SceneStage({
   const candleRigRef = useRef()
   const plantRigRef = useRef()
   const keyLightRigRef = useRef()
+  const mainSunLightRef = useRef()
 
   // Notify introAnimation that 3D canvas and SceneStage have mounted and are ready to render
   const sceneReadySentRef = useRef(false)
@@ -371,6 +372,12 @@ export function SceneStage({
   // The previous manual 'useFrame(..., 1)' took over rendering and skipped
   // frames on 90/120/144Hz displays, creating visible input judder.
   useFrame(({ gl }) => {
+    // GSAP animates a ref (not React state). Keep GPU light intensity in sync
+    // every frame so the final cinematic frame and interactive state agree.
+    if (mainSunLightRef.current) {
+      const factor = introAnimation?.lightFactorRef?.current?.val ?? 1
+      mainSunLightRef.current.intensity = (lighting.keyLightIntensity ?? 3.5) * factor
+    }
     if (!onMetricsUpdate) return
     onMetricsUpdate({
       drawCalls: gl.info.render.calls,
@@ -414,14 +421,13 @@ export function SceneStage({
       {/* ========================================================= */}
       {/* 1. Key Sun Light (Warm diagonal window sunlight beam) */}
       <directionalLight
+        ref={mainSunLightRef}
         position={[
           (objects.keyLight?.posX ?? -1400) / 1000,
           (objects.keyLight?.posY ?? 1750) / 1000,
           (objects.keyLight?.posZ ?? 950) / 1000,
         ]}
-        intensity={
-          (lighting.keyLightIntensity ?? 3.5) * (introAnimation?.lightFactorRef?.current?.val ?? introAnimation?.keyLightFactor ?? 1.0)
-        }
+        intensity={lighting.keyLightIntensity ?? 3.5}
         color={lighting.keyLightColor ?? '#fff0db'}
         castShadow
         shadow-mapSize={[1024, 1024]}
