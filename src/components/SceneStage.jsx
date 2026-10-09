@@ -273,6 +273,7 @@ export function SceneStage({
   // Comprehensive Studio System
   studio,
   introAnimation,
+  performanceMode = 'classic',
   onBookReady,
   onPropsReady,
 }) {
@@ -316,22 +317,28 @@ export function SceneStage({
     else introAnimation?.skipIntro?.()
   }, [bookRigNode, introAssetsStatus, introAnimation?.onSceneReady, introAnimation?.skipIntro])
 
-  // Book-only Suspense resolves first. As soon as the book is mounted,
-  // start background GLTF requests on the same turn instead of adding
-  // 600ms (and then several more seconds in ScenePropsV2) of idle time.
+  // On the performance path prioritize the entire opening book timeline,
+  // before decoding five decorative GLBs or compiling their PBR textures.
+  // Classic A/B retains the previous simultaneous fetch order.
   const [loadProps, setLoadProps] = useState(false)
   useEffect(() => {
-    if (bookRigNode) setLoadProps(true)
-  }, [bookRigNode])
+    if (!bookRigNode || loadProps) return
+    if (performanceMode !== 'classic' && introAnimation?.introState === 'playing') return
+    const delay = performanceMode === 'classic' ? 0 : 250
+    const timer = setTimeout(() => setLoadProps(true), delay)
+    return () => clearTimeout(timer)
+  }, [bookRigNode, loadProps, performanceMode, introAnimation?.introState])
 
-  // Real-time Tone Mapping Exposure sync
+  // The hero's contact shadow remains during the cinematic; disabling
+  // expensive directional shadow-map passes for those four seconds saves
+  // many material redraws. Restore full shadows for interactive viewing.
   useEffect(() => {
-    if (gl) {
-      gl.toneMappingExposure = lighting.exposure ?? 1.18
-      gl.shadowMap.enabled = true
-      gl.shadowMap.type = THREE.PCFSoftShadowMap
-    }
-  }, [gl, lighting.exposure])
+    if (!gl) return
+    gl.toneMappingExposure = lighting.exposure ?? 1.18
+    gl.shadowMap.enabled = performanceMode === 'classic' || introAnimation?.introState !== 'playing'
+    gl.shadowMap.type = THREE.PCFSoftShadowMap
+    gl.shadowMap.needsUpdate = true
+  }, [gl, lighting.exposure, performanceMode, introAnimation?.introState])
 
   // Synchronize non-book objects poses when not dragging gizmo
   useEffect(() => {
