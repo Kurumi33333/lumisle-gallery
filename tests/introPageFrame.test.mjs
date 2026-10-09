@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getIntroPageFrame } from '../src/utils/introPageFrame.js'
+import { getSpreadTextures } from '../src/data/albumData.js'
 
 test('intro has exactly one visible moving leaf and no overlap at 1 or 2', () => {
   for (let i=0;i<=3000;i++) {
@@ -24,4 +25,14 @@ test('covered under-sheet photo matches the next revealed page at each boundary'
 
 test('closing cover hides all flying leaves, including f=0', () => {
   for (const f of [0,.5,1,2,3]) assert.equal(getIntroPageFrame(f,false).slot,0)
+})
+
+test('terminal intro photos match current interactive spread without one-frame swap', () => {
+  const target=getIntroPageFrame(3,true)
+  const normal=getSpreadTextures(1,1)
+  assert.equal(target.leftPage,1)
+  assert.equal(target.rightPage,2)
+  assert.equal(normal.currentLeftTex,'/textures/album/page_01.jpg')
+  assert.equal(normal.currentRightTex,'/textures/album/page_02.jpg')
+  assert.equal(target.slot,0)
 })
