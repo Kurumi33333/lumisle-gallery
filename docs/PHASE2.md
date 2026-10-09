@@ -53,3 +53,13 @@ claim of production readiness.
   both directions, with zero extra bending at 0% and 100%.
 - Must still compare browser midpoint screenshots before declaring visual QA
   passed.
+
+## Latest silhouette pass
+- Narrowed the flex envelope to the midpoint: 1.62rad smooth free-edge curl
+  peaks near 50%, then eases on both quarter-turn and late landing.
+- Reduced false hinge separation from 12mm to 3.5mm. The rest anchor and
+  stationary book geometry are unchanged.
+- Replaced accumulated per-joint X roll with adjacent differences from one
+  continuous torsion envelope. This gives the near/far fore-edge a soft twist.
+- Added local silhouette/landing bounds and roll continuity unit assertions.
+- Existing camera, photos, covers, desk lighting and props remain unchanged.

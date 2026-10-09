@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { flipRotationProgress } from '../../utils/flipKinematics.js'
 import { PAGE_WIDTH, PAGE_LENGTH, PAGE_THICKNESS, restingPageSlope } from '../../utils/boundPageMath.js'
-import { turningLeafTangent } from '../../utils/turningLeafProfile.js'
+import { turningLeafTangent, turningLeafRoll } from '../../utils/turningLeafProfile.js'
 
 const NUM_BONES = 32
 const PAGE_W = PAGE_WIDTH
@@ -332,7 +332,7 @@ export function SkinnedDynamicPage({
     const rootX = xStart + (xEnd - xStart) * pRot
 
     const rootLiftEnvelope = Math.sin(Math.pow(p, 0.92) * Math.PI)
-    const maxLift = 0.012 // 12mm binding clearance without lifting the whole sheet unnaturally
+    const maxLift = 0.0035 // 3.5mm, keeps sewn hinge close to its gutter
     const liftY = maxLift * Math.pow(Math.max(0, rootLiftEnvelope), 1.2)
 
     const rootBone = bonesRef.current[0]
@@ -361,17 +361,11 @@ export function SkinnedDynamicPage({
 
       bone.rotation.z = restingJoint + activeJoint
 
-      // --- ROTATION AROUND LOCAL X (Torsion / Roll: 3D Corner Peeling & Twisting) ---
-      // Negative rotation around local X lifts the +Z edge (bottom corner facing reader)
-      // while keeping the top corner resting naturally, creating an authentic 3D diagonal curl.
-      const rollPeel = -peelIntensity * Math.pow(u, 2.2) * 0.015
-      const rollFlight = -Math.sin(p * Math.PI) * (1.0 - p) * Math.pow(u, 1.8) * 0.005
-      const totalRoll = (rollPeel + rollFlight) * (1.0 - Math.pow(p, 3.0))
-      bone.rotation.x = dirSign * totalRoll
-
-      // --- ROTATION AROUND LOCAL Y (Yaw: Subtle Paper Fiber Diagonal Tension) ---
-      const yawTension = peelIntensity * Math.pow(u, 2.0) * 0.003
-      bone.rotation.y = dirSign * yawTension
+      // One distributed twist envelope, rather than adding a full roll
+      // at every joint and producing an unnatural kink near the lower cut.
+      bone.rotation.x = turningLeafRoll(u, p, dirSign, activeTease) -
+        turningLeafRoll(prevU, p, dirSign, activeTease)
+      bone.rotation.y = 0
     }
 
     if (meshRef.current) {
