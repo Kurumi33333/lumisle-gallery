@@ -194,7 +194,9 @@ function FloatingMagicBookRig({
         name="BookGlowLight"
         ref={glowLightRef}
         position={[0, 0.02, 0]}
-        intensity={0.12}
+        intensity={introAnimation?.introState === 'playing'
+          ? introGlowIntensity(introAnimation?.poseRef?.current?.posY ?? 18, 0)
+          : settledGlowIntensity(bookPose?.posY ?? 94)}
         color="#ffe2ba"
         distance={0.45}
         decay={2}
