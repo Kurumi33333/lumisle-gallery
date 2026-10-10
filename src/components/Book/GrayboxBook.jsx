@@ -632,6 +632,22 @@ export function GrayboxBook({
         // Texture uniform change only: no shader recompilation per photo.
       }
     }
+    if (typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('qa') === '1') {
+      // All values reflect the SAME R3F simulation frame, not sampled GSAP
+      // progress from a separate browser callback or the final React state.
+      window.__LUMISLE_COVER_FRAME__ = {
+        ease: cEase,
+        wingAngle: leftAngle,
+        visibleRightStack: rightBlockMeshRef.current?.visible ?? false,
+        visibleLeftStack: leftBlockMeshRef.current?.visible ?? false,
+        visibleFirstLeaf: slot1GroupRef.current?.visible ?? false,
+        activeLeafSlot: introPageFrame.slot,
+        frontCoverCastShadow: frontCoverShadowsActiveRef.current,
+        sourceCascade: isIntro ? f : 3,
+        intro: isIntro,
+      }
+    }
     // QA only: capture the *presented* photo/leaf state as one parent pass.
     // This catches a per-frame material/bone desync missed by checking only
     // terminal texture IDs after the entire cinematic.
