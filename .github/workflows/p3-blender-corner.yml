@@ -36,6 +36,7 @@ jobs:
           print('MODIFIED_VERTICES',x['change']['editedVertices'],'NEW_BYTES',os.path.getsize(root+'/grimoire_clean_back.glb'))
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: p3-blender-rebuilt-rear-corner-glb
           path: qa/blender-p3-corner/
