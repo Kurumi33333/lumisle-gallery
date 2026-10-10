@@ -31,7 +31,7 @@ jobs:
               '--no-sandbox','--enable-webgl','--enable-unsafe-swiftshader',
               '--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage'
             ]})
-            const host='https://9988b02e.lumisle-gallery.pages.dev'
+            const host='https://41e383ce.lumisle-gallery.pages.dev'
             const report={}
             for(const [label,fit] of [['before',''],['sculpted','&cornerFit=mesh']]){
               const page=await browser.newPage({viewport:{width:960,height:740},deviceScaleFactor:1})
