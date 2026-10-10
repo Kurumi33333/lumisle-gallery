@@ -23,10 +23,10 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import {NodeIO} from '@gltf-transform/core'
-          import {EXTMeshoptCompression, KHRMeshQuantization} from '@gltf-transform/extensions'
+          import {ALL_EXTENSIONS} from '@gltf-transform/extensions'
           import {MeshoptDecoder} from 'meshoptimizer'
           import fs from 'node:fs'
-          const io=new NodeIO().registerExtensions([EXTMeshoptCompression,KHRMeshQuantization])
+          const io=new NodeIO().registerExtensions(ALL_EXTENSIONS)
             .registerDependencies({'meshopt.decoder':MeshoptDecoder})
           const files=['public/models/grimoire_clean_back.glb','/tmp/rear-meshopt.glb']
           const result=[]
