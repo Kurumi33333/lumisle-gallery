@@ -34,8 +34,22 @@ export function sculptBackCornerGeometry(geometry, options = {}) {
   const scale = GRIMOIRE_MODEL_SCALE
   const bounds = geometry.boundingBox ?? (geometry.computeBoundingBox(), geometry.boundingBox)
   const minX = bounds.min.x
-  const minY = bounds.min.y
   const maxZ = bounds.max.z
+  // The three GLOBAL bounding-box extrema can come from different ornaments.
+  // Sampling global minY previously selected ZERO of 357397 real GLB vertices.
+  // First locate the hinge/end footprint; only then locate the outward face
+  // (local minY) of this physical corner. No material or UV is rewritten.
+  let cornerMinY = Infinity
+  let candidateXZ = 0
+  for (let i = 0; i < source.count; i++) {
+    const x = source.getX(i), z = source.getZ(i)
+    const hinge = 1 - smoothstep(((x - minX) * scale) / conf.hingeBandM)
+    const end = 1 - smoothstep(((maxZ - z) * scale) / conf.endBandM)
+    if (hinge * end <= 1e-6) continue
+    candidateXZ++
+    cornerMinY = Math.min(cornerMinY, source.getY(i))
+  }
+  if (!Number.isFinite(cornerMinY)) cornerMinY = bounds.min.y
   if (!(conf.hingeBandM > 0 && conf.endBandM > 0 &&
     conf.undersideBandM > 0 && conf.endRetractM >= 0 &&
     conf.hingeRetractM >= 0 && conf.depthLiftM >= 0)) {
@@ -59,7 +73,7 @@ export function sculptBackCornerGeometry(geometry, options = {}) {
     // never per-triangle indices (which Meshopt may reorder).
     const hinge = 1 - smoothstep(((x - minX) * scale) / conf.hingeBandM)
     const end = 1 - smoothstep(((maxZ - z) * scale) / conf.endBandM)
-    const underside = 1 - smoothstep(((y - minY) * scale) / conf.undersideBandM)
+    const underside = 1 - smoothstep(((y - cornerMinY) * scale) / conf.undersideBandM)
     const weight = hinge * end * underside
     if (weight <= 1e-6) continue
     selected++
@@ -77,7 +91,7 @@ export function sculptBackCornerGeometry(geometry, options = {}) {
   }
   if (!modified) {
     result.dispose()
-    return { geometry, modified: 0, selected, maxDisplacementMm: 0 }
+    return { geometry, modified: 0, selected, candidateXZ, maxDisplacementMm: 0, cornerMinY }
   }
   position.needsUpdate = true
   result.computeBoundingBox()
@@ -86,22 +100,25 @@ export function sculptBackCornerGeometry(geometry, options = {}) {
     geometry: result,
     modified,
     selected,
+    candidateXZ,
+    cornerMinY,
     total: source.count,
     maxDisplacementMm: Math.round(maxDisplacementM * 1e5) / 100,
     boundsLocal: {
-      minX, minY, maxZ,
+      minX, globalMinY: bounds.min.y, maxZ,
     },
   }
 }
 
 export function sculptRearScene(root) {
-  let touched = 0, total = 0, selected = 0, touchedMeshes = 0
+  let touched = 0, total = 0, selected = 0, candidateXZ = 0, touchedMeshes = 0
   let maxDisplacementMm = 0
   root.traverse(child => {
     if (!child.isMesh || !child.geometry?.getAttribute('position')) return
     const repair = sculptBackCornerGeometry(child.geometry)
     total += child.geometry.getAttribute('position').count
     selected += repair.selected
+    candidateXZ += repair.candidateXZ || 0
     if (repair.modified > 0) {
       child.geometry = repair.geometry
       touched += repair.modified
@@ -109,5 +126,5 @@ export function sculptRearScene(root) {
       maxDisplacementMm = Math.max(maxDisplacementMm, repair.maxDisplacementMm)
     }
   })
-  return { modified: touched, selected, total, touchedMeshes, maxDisplacementMm }
+  return { modified: touched, selected, candidateXZ, total, touchedMeshes, maxDisplacementMm }
 }
