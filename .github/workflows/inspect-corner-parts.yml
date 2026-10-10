@@ -80,6 +80,29 @@ jobs:
               if(buf.length<12000)throw new Error('Image empty '+part);
               data[part]=detail;
             }
+            // Now measure how much the LOWER / back cover sculpt has to nest
+            // towards the front, without moving the whole book or editing a GLB.
+            // All four images use exactly the same fully closed book pose.
+            await page.evaluate(()=>{
+              const book=window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum');
+              for(const name of ['ClosedSpine','BackCoverSculpt','FrontCoverSculpt'])
+                book?.getObjectByName(name)?.traverse(n=>{if(n.isMesh)n.visible=true});
+              const cam=window.__RENDER_QA__?.camera;
+              if(cam){cam.zoom*=1.35;cam.updateProjectionMatrix();}
+            });
+            for(const mm of [0,3,6,9]){
+              const detail=await page.evaluate(mm=>{
+                const n=window.__SCENE__?.getObjectByName('BackCoverSculpt');
+                n.position.y=mm/1000;
+                return {mm,backSculptY:n.position.y,
+                  coverEase:window.__CLOSED_SHELL_ALIGNMENT__?.coverEase};
+              },mm);
+              await page.waitForTimeout(500);
+              const img=await page.screenshot({path:out+'/nest-'+mm+'mm.jpg',
+                type:'jpeg',quality:90,timeout:95000});
+              console.log('NEST_CANDIDATE',JSON.stringify(detail),img.length);
+              data['nest-'+mm+'mm']=detail;
+            }
             fs.writeFileSync(out+'/parts.json',JSON.stringify(data,null,2));
             await browser.close();
           })().catch(e=>{console.error('ISOLATION_FAILED',e);process.exitCode=1});
