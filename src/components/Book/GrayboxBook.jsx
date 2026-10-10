@@ -633,7 +633,7 @@ export function GrayboxBook({
       }
     }
     if (typeof window !== 'undefined' &&
-        new URLSearchParams(window.location.search).get('qa') === '1') {
+        ['1', 'stages'].includes(new URLSearchParams(window.location.search).get('qa'))) {
       // All values reflect the SAME R3F simulation frame, not sampled GSAP
       // progress from a separate browser callback or the final React state.
       window.__LUMISLE_COVER_FRAME__ = {
