@@ -39,6 +39,15 @@ def all_mesh_stats(meshes):
 def edit_back(meshes):
     changed=0
     touched=[]
+    all_pos=[obj.matrix_world @ v.co for obj in meshes for v in obj.data.vertices]
+    low=[min(p[i] for p in all_pos) for i in range(3)]
+    high=[max(p[i] for p in all_pos) for i in range(3)]
+    print('BLENDER_IMPORTED_BOUNDS',low,high, 'totalVertices',len(all_pos),flush=True)
+    # glTF +Z (book length) becomes Blender -Y by the glTF importer.
+    # Define the corner in a normalized world-space box independent of
+    # scene basis and check that at least one vertex is actually selected.
+    # This proposal is only published as an artifact, never live.
+
     for obj in meshes:
         me=obj.data
         # Positions authored in GLB local scene coordinates; transforms
