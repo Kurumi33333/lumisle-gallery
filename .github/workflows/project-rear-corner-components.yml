@@ -1,0 +1,100 @@
+name: Identify back-cover triangles responsible for corner protrusion
+on:
+  push:
+    branches: [qa/p3-rear-corner-face-picking]
+  pull_request:
+    branches: [fix/p3-closed-shell-alignment]
+permissions:
+  contents: read
+jobs:
+  project:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install trimesh numpy scipy pillow
+      - name: Project rear-cover triangles into captured Hero close-up
+        run: |
+          python <<'PY'
+          import numpy as np,trimesh,json,os
+          from scipy.sparse import coo_matrix
+          from scipy.sparse.csgraph import connected_components
+          from scipy.spatial.transform import Rotation
+          from PIL import Image,ImageDraw
+          scene=trimesh.load('public/models/grimoire_clean_back.glb',force='scene')
+          m=scene.dump(concatenate=True)
+          f=m.faces
+          adj=m.face_adjacency
+          graph=coo_matrix((np.ones(len(adj)*2,dtype=np.uint8),
+             (np.r_[adj[:,0],adj[:,1]],np.r_[adj[:,1],adj[:,0]])),
+             shape=(len(f),len(f))).tocsr()
+          n,ids=connected_components(graph,directed=False)
+          # The P3 QA browser: closed 3D model frozen at target heroic pose.
+          # GLB local Y is the cover's thickness; rightWing is corrected 20mm.
+          from math import atan,tan,pi
+          W,H=960,740
+          vfov=19.805*pi/180
+          aspect=W/H;target=16/9
+          if aspect<target:vfov=2*atan(tan(vfov/2)*target/aspect)
+          zoom=1.22 if aspect>1.45 else 1.12+(1.22-1.12)*((aspect-.95)/.5)**2*(3-2*((aspect-.95)/.5))
+          zoom=max(1.12,min(1.22,zoom))
+          points=m.vertices*.3556+np.array([-.01008,.0025,0])
+          points=Rotation.from_euler('XYZ',[34,-4.5,-2.2],degrees=True).apply(points*.59)
+          points+=np.array([.0123,.094,.082])
+          eye=np.array([0,.540,.880]);tgt=np.array([0,.028,-.045])
+          forward=(tgt-eye);forward/=np.linalg.norm(forward)
+          right=np.cross(forward,[0,1,0]);right/=np.linalg.norm(right)
+          up=np.cross(right,forward)
+          rel=points-eye;depth=rel@forward
+          px=W/2+(rel@right)/(depth*tan(vfov/2)/zoom*aspect)*W/2
+          py=H/2-(rel@up)/(depth*tan(vfov/2)/zoom)*H/2
+          xy=np.c_[px,py]
+          triangles=xy[f]
+          bbmin=triangles.min(axis=1);bbmax=triangles.max(axis=1)
+          z=depth[f].mean(axis=1)
+          targets=[(449,559),(455,556),(463,558),(468,565),(472,568),
+                   (482,572),(492,575),(505,580),(521,576),(462,542),
+                   (470,537),(478,550),(486,556),(453,565)]
+          summary={}
+          for x,y in targets:
+            idx=np.where((bbmin[:,0]<=x)&(bbmax[:,0]>=x)&
+                         (bbmin[:,1]<=y)&(bbmax[:,1]>=y)&(z>0))[0]
+            t=triangles[idx]
+            if len(t):
+              v0=t[:,1,:]-t[:,0,:];v1=t[:,2,:]-t[:,0,:];v2=np.array([x,y])-t[:,0,:]
+              den=v0[:,0]*v1[:,1]-v0[:,1]*v1[:,0]
+              den[np.abs(den)<1e-9]=np.inf
+              aa=(v2[:,0]*v1[:,1]-v2[:,1]*v1[:,0])/den
+              bb=(v0[:,0]*v2[:,1]-v0[:,1]*v2[:,0])/den
+              inside=(aa>=0)&(bb>=0)&(aa+bb<=1)
+              idx=idx[inside]
+            nearest=idx[np.argsort(z[idx])[:6]]
+            row=[dict(component=int(ids[i]),face=int(i),
+                      depth=round(float(z[i]),5),
+                      xyz=np.around(points[f[i]].mean(axis=0),5).tolist())
+                for i in nearest]
+            summary[str((x,y))]=row
+            print('PIXEL_RAY',x,y,json.dumps(row))
+          picked={}
+          for row in summary.values():
+            for q in row:picked[q['component']]=picked.get(q['component'],0)+1
+          print('PICKED_COMPONENTS',json.dumps(picked))
+          os.makedirs('qa/rear-corner-picks',exist_ok=True)
+          for comp,count in sorted(picked.items(),key=lambda kv:-kv[1]):
+            fids=np.where(ids==comp)[0]
+            corners=points[np.unique(f[fids].ravel())]
+            print('PICKED_BBOX',comp,'faces',len(fids),
+                 'worldMin',np.round(corners.min(axis=0),5).tolist(),
+                 'worldMax',np.round(corners.max(axis=0),5).tolist(),
+                 'screenMin',np.round(xy[np.unique(f[fids].ravel())].min(axis=0),1).tolist(),
+                 'screenMax',np.round(xy[np.unique(f[fids].ravel())].max(axis=0),1).tolist())
+          with open('qa/rear-corner-picks/picks.json','w') as out:json.dump(
+             dict(pixels=summary,picked=picked,render={'w':W,'h':H,'zoom':zoom,
+                'frontShellDepth':0,'componentCount':n}),out,indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rear-corner-component-ray-picks
+          path: qa/rear-corner-picks/
+          if-no-files-found: warn
