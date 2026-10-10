@@ -1,0 +1,62 @@
+name: Diagnose closed grimoire GLB assembly
+on:
+  push:
+    branches: [diagnostics/p3-closed-assembly]
+  pull_request:
+    branches: [fix/p3-intro-cover-leaf-sync]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install offline geometry inspector
+        run: python -m pip install trimesh numpy
+      - name: Inspect GLB model-space and closed assembly AABBs
+        run: |
+          python <<'PY'
+          import trimesh, numpy as np, os, json
+          scale=.3556
+          root='public/models'
+          objs={}
+          out={}
+          for part in ['front','back','spine']:
+              path=f'{root}/grimoire_clean_{part}.glb'
+              print('FOUND',path,os.path.exists(path))
+              if not os.path.exists(path): continue
+              scene=trimesh.load(path,force='scene')
+              print('MODEL',part,'nodes',len(scene.graph.nodes_geometry),'bounds',scene.bounds.round(5).tolist())
+              pieces=[]
+              for node in scene.graph.nodes_geometry:
+                  tf,geom_id=scene.graph[node]
+                  mesh=scene.geometry[geom_id]
+                  b=mesh.bounds
+                  bbox=trimesh.bounds.corners(b)
+                  world=(tf@np.c_[bbox,np.ones(len(bbox))].T).T[:,:3]
+                  pieces.append({'node':str(node),'triangles':len(mesh.faces),'min':world.min(axis=0).round(5).tolist(),'max':world.max(axis=0).round(5).tolist()})
+              pieces.sort(key=lambda x:x['triangles'],reverse=True)
+              print('LARGEST',part,json.dumps(pieces[:8],ensure_ascii=False))
+              # Closed: front parent rotates -180, its sculpt rotates +180:
+              # total orientation is identity (translate is not identity).
+              # Front's pivot is (-0.010, 0.028, 0), back (+0.010,0.004,0).
+              if part=='front': translate=np.array([-0.010,.028,0])
+              elif part=='back': translate=np.array([+.010,.004,0])
+              else: translate=np.array([0,.004,0])
+              box=scene.bounds*scale+translate
+              print('CLOSED_BOX',part,'min',box[0].round(5).tolist(),'max',box[1].round(5).tolist())
+              out[part]={'raw':scene.bounds.round(5).tolist(),'closed':box.round(5).tolist(),'nodes':len(pieces),'largest':pieces[:10]}
+          if 'front' in out and 'back' in out:
+              f=np.array(out['front']['closed']);b=np.array(out['back']['closed'])
+              print('CLOSED_EDGE_DELTA front_minus_back min', (f[0]-b[0]).round(5).tolist(),'max',(f[1]-b[1]).round(5).tolist())
+              print('RIGHT_EXTRA_DISTANCE_M',(b[1,0]-f[1,0]).round(6))
+          os.makedirs('qa/assembly',exist_ok=True)
+          with open('qa/assembly/closed_bounding_boxes.json','w') as h: json.dump(out,h,indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grimoire-raw-bounds
+          path: qa/assembly/
+          if-no-files-found: warn
