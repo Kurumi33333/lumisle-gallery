@@ -1,4 +1,4 @@
-name: Compare live P2 and P3 WebGL renders (book-only fast path)
+name: Final P3.1 Hero UI and model screenshot (book-only)
 on:
   push:
     branches:
@@ -30,7 +30,7 @@ jobs:
           const { chromium } = require('playwright');
           const output = 'qa/visual-compare-p2-p3';
           fs.mkdirSync(output, { recursive: true });
-          const urlBase = 'https://162214a8.lumisle-gallery.pages.dev/';
+          const urlBase = 'https://95e3b67a.lumisle-gallery.pages.dev/';
           (async () => {
             const browser = await chromium.launch({
               headless: true,
@@ -44,7 +44,7 @@ jobs:
             });
             page.setDefaultTimeout(90000);
             const report = {};
-            for (const look of ['relic', 'hero']) {
+            for (const look of ['hero']) {
               const jsErrors = [];
               const pageError = e => jsErrors.push(String(e).slice(0,200));
               page.on('pageerror', pageError);
@@ -88,6 +88,6 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: p2-p3-live-webgl-comparison
+          name: p3-hero-final-layout
           path: qa/visual-compare-p2-p3/
           if-no-files-found: warn
