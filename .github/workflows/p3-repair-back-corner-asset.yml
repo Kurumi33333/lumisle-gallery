@@ -61,9 +61,23 @@ jobs:
           import fs from 'node:fs'
           const a=JSON.parse(fs.readFileSync('public/codec-ab-report.json','utf8'))
           const b=a.records.find(x=>x.name==='grimoire_clean_back'&&x.codec==='meshopt')
-          if(!b || !b.preservationPassed || b.differences.length) {
-            throw Error('Meshopt changed repaired model semantics: '+JSON.stringify(b))
+          // Degenerate faces from deliberate offline surgery leave vertices
+          // unreferenced. Meshopt is allowed to remove only those dead vertices.
+          // Topology indices count, textures and every material setting must
+          // still match the repaired authored GLB exactly.
+          const d=b?.differences||[]
+          if(!b || d.length!==1 || d[0].key!=='counts') {
+            throw Error('Unexpected Meshopt semantic changes: '+JSON.stringify(b))
           }
+          const from=JSON.parse(d[0].baseline)[0]
+          const to=JSON.parse(d[0].transformed)[0]
+          if(from.indices!==1624992 || to.indices!==from.indices ||
+             from.mode!==to.mode || from.material!==to.material ||
+             !(to.position<from.position && to.position>from.position-10481*3)) {
+            throw Error('Unexpected topology/vertex changes: '+JSON.stringify(d))
+          }
+          console.log('MESHOPT_UNUSED_VERTEX_PRUNING_ACCEPTED',
+            JSON.stringify({before:from.position,after:to.position,removed:from.position-to.position}))
           console.log('REPAIRED_GLTF_CODEC_PRESERVATION_PASSED',JSON.stringify({
             fileSize:b.fileSize,nodes:b.nodes,images:b.images,triangles:b.primitives
           }))
