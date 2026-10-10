@@ -12,13 +12,15 @@ test('upright front cover cannot expose world-spine free paper', () => {
   }
   const upright=introCoverVisibility(.5)
   assert.equal(upright.rightStack,true)
-  assert.equal(upright.leftStack,false)
+  assert.equal(upright.leftStack,true)
   assert.equal(upright.frontCoverShadow,false)
 })
 
-test('reveal fixed photo stacks only when their parent cover clears upright position', () => {
+test('show photo stacks on their physical parent covers, but not the world-spine leaf', () => {
   assert.equal(introCoverVisibility(INTRO_LEFT_REVEAL-.001).leftStack,false)
   assert.equal(introCoverVisibility(INTRO_LEFT_REVEAL).leftStack,true)
+  assert.equal(introCoverVisibility(.50).leftStack,true)
+  assert.equal(introCoverVisibility(.85).leftStack,true)
   assert.equal(introCoverVisibility(.91).movingLeaf,false)
   assert.equal(introCoverVisibility(INTRO_LEAF_RELEASE).movingLeaf,true)
   assert.equal(introCoverVisibility(.99).frontCoverShadow,true)
