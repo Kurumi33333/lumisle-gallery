@@ -108,6 +108,13 @@ jobs:
               print('GLB_PRIMITIVE',im,ip,'meshName',mesh.get('name'),
                     'indices',acc['count'],'component',acc['componentType'],
                     'geometryMesh',primitive.get('attributes',{}).get('POSITION'))
+          for comp in [379,768,352,350,354]:
+            fids=np.where(ids==comp)[0]
+            cut=np.where(np.diff(fids)>1)[0]
+            start=np.r_[0,cut+1];end=np.r_[cut,len(fids)-1]
+            runs=[[int(fids[a]),int(fids[b]+1)] for a,b in zip(start,end)]
+            print('SINGLE_COMPONENT_RUNS',comp,'faces',len(fids),
+                  'runs',len(runs),'segments',json.dumps(runs)[:2800])
           # Distinct overlays establish actual image footprint before surgery.
           colors={379:(255,25,35,180),768:(0,210,255,180),352:(85,255,40,180),
                   350:(255,200,30,180),354:(255,70,220,180)}
