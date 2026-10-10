@@ -84,6 +84,36 @@ jobs:
                     'pct_below_0.5mm',round(float(np.mean(distances<.0005)),3),
                     'pct_below_1mm',round(float(np.mean(distances<.001)),3))
           PY
+      - name: Identify disconnected ornamental geometry in back-cover GLB
+        run: |
+          python <<'PY'
+          import trimesh,numpy as np
+          from scipy.sparse import coo_matrix
+          from scipy.sparse.csgraph import connected_components
+          s=trimesh.load('public/models/grimoire_clean_back.glb',force='scene')
+          m=s.dump(concatenate=True)
+          faces=m.faces; adj=m.face_adjacency; n=len(faces)
+          row=np.r_[adj[:,0],adj[:,1]];col=np.r_[adj[:,1],adj[:,0]]
+          g=coo_matrix((np.ones(len(row),np.uint8),(row,col)),shape=(n,n)).tocsr()
+          count,labels=connected_components(g,directed=False)
+          xyz=m.vertices*.3556+np.array([-.01008,.004,0])
+          cen=xyz[faces].mean(axis=1)
+          critical=(cen[:,0] < .045)&(cen[:,0]>-.042)&(cen[:,2]<-.115)&(cen[:,1]<.002)
+          hits=np.bincount(labels[critical],minlength=count)
+          sizes=np.bincount(labels,minlength=count)
+          print('COMPONENT_COUNT',count,'TRIANGLES',n,'CORNER_HIT_TRIANGLES',critical.sum())
+          order=np.argsort(hits)[::-1]
+          for rank,id in enumerate(order[:30]):
+            if not hits[id]:break
+            ids=np.where(labels==id)[0]
+            v=xyz[np.unique(faces[ids].ravel())]
+            print('CORNER_COMPONENT',rank,'id',id,'faces',len(ids),
+              'faces_near_lower_left',int(hits[id]),
+              'world_box_min',v.min(axis=0).round(5).tolist(),
+              'world_box_max',v.max(axis=0).round(5).tolist())
+          upper=(cen[:,0] < .045)&(cen[:,0]>-.042)&(cen[:,2]>.115)&(cen[:,1]<.002)
+          print('UPPER_CORNER_TRIANGLES',upper.sum(),'TOP_COMPONENTS',sorted(np.bincount(labels[upper],minlength=count),reverse=True)[:12])
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
