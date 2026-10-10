@@ -19,10 +19,10 @@ os.makedirs(OUTPUT,exist_ok=True)
 
 # Source local-space estimates from exact raw GLB triangle projections.
 # back corner is near x=0, positive Z end; the rest of the GLB stays pristine.
-CORNER_LOCAL_Z_MIN=0.402
-CORNER_LOCAL_X_MAX=0.050
+CORNER_LOCAL_Y_MIN=-0.405
+CORNER_LOCAL_X_MAX=0.062
 CORNER_LOCAL_X_MIN=-0.065
-SOFT_SHRINK_END_Z=0.420  # push the secondary projecting gold toward book body
+SOFT_SHRINK_END_Y=-0.405  # Blender imports glTF length axis as negative Y
 MAX_GOLD_RETRACT=0.012    # authored units ~4.3 mm world at scale .3556
 MAX_EDGE_SOFTEN=0.004
 
@@ -57,17 +57,18 @@ def edit_back(meshes):
         inv=matrix.inverted_safe()
         for v in me.vertices:
             p=matrix @ v.co
-            if p.z<CORNER_LOCAL_Z_MIN or p.x<CORNER_LOCAL_X_MIN or p.x>CORNER_LOCAL_X_MAX:
+            if p.y>CORNER_LOCAL_Y_MIN or p.x<CORNER_LOCAL_X_MIN or p.x>CORNER_LOCAL_X_MAX or p.z>0.003:
                 continue
             # Taper both axes so there are no discontinuities where metal
             # fittings merge into the leather board.
-            zband=max(0.0,min(1.0,(p.z-CORNER_LOCAL_Z_MIN)/.045))
+            zband=max(0.0,min(1.0,(CORNER_LOCAL_Y_MIN-p.y)/.055))
             xband=max(0.0,min(1.0,(CORNER_LOCAL_X_MAX-p.x)/.060))
-            smooth=zband*zband*(3-2*zband)*xband*xband*(3-2*xband)
+            height=max(0.0,min(1.0,(0.003-p.z)/.035))
+            smooth=zband*zband*(3-2*zband)*xband*xband*(3-2*xband)*height
             # Pull the protruding SECONDARY golden edge inward toward the
             # rectangular leather board, not through its surface.
-            dz=-MAX_GOLD_RETRACT*smooth
-            dy=-MAX_EDGE_SOFTEN*smooth
+            dy=MAX_GOLD_RETRACT*smooth
+            dz=MAX_EDGE_SOFTEN*smooth
             transformed=Vector((p.x,p.y+dy,p.z+dz))
             v.co=inv @ transformed
             changed+=1
