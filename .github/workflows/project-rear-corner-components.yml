@@ -88,6 +88,26 @@ jobs:
                  'worldMax',np.round(corners.max(axis=0),5).tolist(),
                  'screenMin',np.round(xy[np.unique(f[fids].ravel())].min(axis=0),1).tolist(),
                  'screenMax',np.round(xy[np.unique(f[fids].ravel())].max(axis=0),1).tolist())
+          import struct
+          raw=open('public/models/grimoire_clean_back.glb','rb').read()
+          length=struct.unpack_from('<I',raw,12)[0]
+          gltf=json.loads(raw[20:20+length])
+          print('GLB_MESH_COUNTS',len(gltf.get('meshes',[])),
+                'NODES',len(gltf.get('nodes',[])),
+                'SCENE_TRIMESH_GEOM',len(scene.graph.nodes_geometry))
+          start=0
+          for node in scene.graph.nodes_geometry:
+            tr,geo=scene.graph[node]
+            gm=scene.geometry[geo]
+            print('TRIMESH_FACE_SEGMENT',node,'geom',geo,'start',start,
+                  'end',start+len(gm.faces),'count',len(gm.faces))
+            start+=len(gm.faces)
+          for im, mesh in enumerate(gltf.get('meshes',[])):
+            for ip, primitive in enumerate(mesh['primitives']):
+              acc=gltf['accessors'][primitive['indices']]
+              print('GLB_PRIMITIVE',im,ip,'meshName',mesh.get('name'),
+                    'indices',acc['count'],'component',acc['componentType'],
+                    'geometryMesh',primitive.get('attributes',{}).get('POSITION'))
           # Distinct overlays establish actual image footprint before surgery.
           colors={379:(255,25,35,180),768:(0,210,255,180),352:(85,255,40,180),
                   350:(255,200,30,180),354:(255,70,220,180)}
