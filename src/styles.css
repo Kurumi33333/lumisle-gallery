@@ -208,6 +208,21 @@ body,
   }
 }
 
+/* P3.1: preserve breathing room around the larger main grimoire.
+   The long original subtitle collided with the now-prominent front corner.
+   Wrap it inside the quiet left margin; lower pager without covering pages. */
+.app-hero .heroCopy p {
+  max-width: 158px;
+  margin-top: 17px;
+  line-height: 1.85;
+  letter-spacing: 0.23em;
+  overflow-wrap: normal;
+}
+
+.app-hero .pager {
+  bottom: 1.5vh;
+}
+
 @media (max-width: 800px) {
   .meta {
     display: none;
