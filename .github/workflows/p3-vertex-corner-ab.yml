@@ -1,0 +1,82 @@
+name: P3 vertex-scult closed gold A/B screenshots
+on:
+  push:
+    branches: [qa/p3-corner-vertex-sculpt-ab]
+  pull_request:
+    branches: [visual/p3-corner-vertex-sculpt-preview]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save playwright@1.55.1
+          npx playwright install --with-deps chromium
+      - name: Photograph exact same closed pose with and without corner vertex sculpt
+        timeout-minutes: 14
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs')
+          const {chromium}=require('playwright')
+          const out='qa/p3-vertex-corner'
+          fs.mkdirSync(out,{recursive:true})
+          ;(async()=>{
+            const browser=await chromium.launch({headless:true,args:[
+              '--no-sandbox','--enable-webgl','--enable-unsafe-swiftshader',
+              '--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage'
+            ]})
+            const host='https://9988b02e.lumisle-gallery.pages.dev'
+            const report={}
+            for(const [label,fit] of [['before',''],['sculpted','&cornerFit=mesh']]){
+              const page=await browser.newPage({viewport:{width:960,height:740},deviceScaleFactor:1})
+              const errors=[]
+              page.on('pageerror',e=>errors.push(String(e)))
+              await page.goto(host+'/?codec=meshopt&qa=1&props=off&look=hero&fps=24&dpr=1'+fit,
+                {waitUntil:'domcontentloaded',timeout:90000})
+              await page.waitForFunction(()=>window.__LUMISLE_LOAD_STATE__?.bookReady &&
+                window.__TEST_STAGE__?.getIntroState?.()==='completed',
+                null,{timeout:180000,polling:700})
+              await page.evaluate(()=>{
+                const ctl=window.__TEST_STAGE__
+                ctl.playIntro()
+                window.__DEBUG_INTRO_TL__.pause(0)
+                Object.assign(ctl.intro.poseRef.current,{
+                  posX:12.3,posY:94,posZ:82,rotX:34,rotY:-4.5,rotZ:-2.2,scale:.59
+                })
+                ctl.intro.coverOpenRef.current.val=0
+                ctl.intro.flipCascadeRef.current.val=0
+                ctl.intro.displayedCascadeRef.current.val=0
+              })
+              await page.waitForFunction(()=>window.__CLOSED_SHELL_ALIGNMENT__?.coverEase===0 &&
+                window.__TEST_STAGE__?.getIntroState?.()==='playing',
+                null,{timeout:95000,polling:700})
+              await page.waitForTimeout(750)
+              const data=await page.evaluate(()=>({
+                sculpt:window.__P3_CORNER_SCULPT__||null,
+                shell:window.__CLOSED_SHELL_ALIGNMENT__,
+                cover:window.__LUMISLE_COVER_FRAME__,
+              }))
+              console.log('CORNER',label,JSON.stringify(data))
+              if(fit&&!(data.sculpt?.modified>0))throw Error('No real vertices sculpted')
+              const buf=await page.screenshot({path:out+'/'+label+'.jpg',
+                type:'jpeg',quality:89,timeout:100000})
+              if(buf.length<15000||errors.length)throw Error('Bad frame '+label+' '+JSON.stringify(errors))
+              report[label]={...data,imageBytes:buf.length,errors}
+              await page.close()
+            }
+            fs.writeFileSync(out+'/result.json',JSON.stringify(report,null,2))
+            await browser.close()
+          })().catch(e=>{console.error(e);process.exitCode=1})
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p3-vertex-sculpt-webgl-ab
+          path: qa/p3-vertex-corner
+          if-no-files-found: warn
