@@ -88,6 +88,18 @@ jobs:
                  'worldMax',np.round(corners.max(axis=0),5).tolist(),
                  'screenMin',np.round(xy[np.unique(f[fids].ravel())].min(axis=0),1).tolist(),
                  'screenMax',np.round(xy[np.unique(f[fids].ravel())].max(axis=0),1).tolist())
+          # Distinct overlays establish actual image footprint before surgery.
+          colors={379:(255,25,35,180),768:(0,210,255,180),352:(85,255,40,180),
+                  350:(255,200,30,180),354:(255,70,220,180)}
+          combined=Image.new('RGBA',(W,H),(0,0,0,0))
+          for comp,color in colors.items():
+            im=Image.new('RGBA',(W,H),(0,0,0,0))
+            draw=ImageDraw.Draw(im,'RGBA')
+            for tri in triangles[ids==comp]:
+              draw.polygon([(float(v[0]),float(v[1])) for v in tri],fill=color)
+            im.save(f'qa/rear-corner-picks/component-{comp}.png')
+            combined.alpha_composite(im)
+          combined.save('qa/rear-corner-picks/combined-masks.png')
           with open('qa/rear-corner-picks/picks.json','w') as out:json.dump(
              dict(pixels=summary,picked=picked,render={'w':W,'h':H,'zoom':zoom,
                 'frontShellDepth':0,'componentCount':n}),out,indent=2)
