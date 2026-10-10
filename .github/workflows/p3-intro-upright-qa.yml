@@ -1,0 +1,79 @@
+name: P3 cinematic upright-cover WebGL regression
+on:
+  push:
+    branches: [qa/p3-intro-upright-frame]
+  pull_request:
+    branches: [fix/p3-intro-cover-leaf-sync]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Chromium for authentic WebGL capture
+        run: |
+          npm install --no-save playwright@1.55.1
+          npx playwright install --with-deps chromium
+      - name: Freeze and capture two exact 3D cinematic poses
+        timeout-minutes: 13
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { chromium } = require('playwright');
+          const directory = 'qa/p3-cover-pose';
+          fs.mkdirSync(directory,{recursive:true});
+          (async()=>{
+            const browser = await chromium.launch({headless:true,args:[
+              '--no-sandbox','--enable-webgl','--enable-unsafe-swiftshader',
+              '--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage'
+            ]});
+            const page=await browser.newPage({viewport:{width:960,height:600},deviceScaleFactor:1});
+            page.on('pageerror',e=>console.log('JS ERROR:',String(e)));
+            const url='https://fff358f6.lumisle-gallery.pages.dev/?codec=meshopt&props=off&fps=24&dpr=1&look=hero&qa=stages';
+            await page.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
+            await page.waitForFunction(()=>!!window.__DEBUG_INTRO_TL__ && !!window.__LUMISLE_COVER_FRAME__,{timeout:120000});
+            const out={};
+            for(const item of [
+              {name:'upright-cover',time:1.70,minEase:0.45,maxEase:0.55,leaf:false,left:false,right:true},
+              {name:'nearly-open',time:2.02,minEase:0.98,maxEase:1.001,leaf:true,left:true,right:true}
+            ]) {
+              await page.evaluate(t=>window.__DEBUG_INTRO_TL__.pause(t),item.time);
+              await page.waitForFunction(({lo,hi})=>{
+                const v=window.__LUMISLE_COVER_FRAME__;
+                return !!v && v.intro && v.ease >= lo && v.ease <= hi;
+              },{lo:item.minEase,hi:item.maxEase},{timeout:110000,polling:350});
+              await page.waitForTimeout(1250);
+              const detail=await page.evaluate(()=>({
+                intro:window.__LUMISLE_COVER_FRAME__,
+                photos:window.__INTRO_FRAME_ATOMIC__,
+                book:window.__LUMISLE_LOAD_STATE__,
+                reflection:window.__LUMISLE_REFLECTION_STUDIO__,
+              }));
+              console.log('STAGE',item.name,JSON.stringify(detail));
+              const stage=detail.intro||{};
+              if(stage.visibleFirstLeaf!==item.leaf ||
+                 stage.visibleLeftStack!==item.left ||
+                 stage.visibleRightStack!==item.right)
+                throw Error('Cover stage mismatched expectations: '+item.name);
+              const file=directory+'/'+item.name+'.jpg';
+              const image=await page.screenshot({path:file,type:'jpeg',quality:82,timeout:100000});
+              if(image.length<12000)throw Error('Blank screenshot: '+file);
+              out[item.name]=detail;
+              console.log('CAPTURE',file,image.length);
+            }
+            fs.writeFileSync(directory+'/diagnostics.json',JSON.stringify(out,null,2));
+            await browser.close();
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - name: Upload cinematic WebGL frames and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p3-intro-upright-cover-proof
+          path: qa/p3-cover-pose/
+          if-no-files-found: warn
