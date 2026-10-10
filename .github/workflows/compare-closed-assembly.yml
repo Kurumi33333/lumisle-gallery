@@ -59,12 +59,11 @@ jobs:
                 for(const name of names){
                   const n=album.getObjectByName(name);
                   if(!n){boxes[name]={missing:true};continue;}
-                  const B=n.children?.[0]?.geometry?.boundingBox || null;
-                  const box=new (window.__RENDER_QA__?.THREE?.Box3 || Object.getPrototypeOf(n).constructor)();
-                  // Use scene graph transforms directly; don't require hidden Three globals.
-                  const pos=[];n.getWorldPosition({set:(x,y,z)=>pos.push(x,y,z)});
+                  // Matrix world translation is exact; no unexposed THREE global
+                  // or non-Three duck-typed Vector3 required here.
                   boxes[name]={visible:n.visible,position:n.position.toArray(),
-                    rotation:n.rotation.toArray().slice(0,3),worldPos:pos};
+                    rotation:n.rotation.toArray().slice(0,3),
+                    worldPos:n.matrixWorld.elements.slice(12,15)};
                 }
                 return {shell:window.__CLOSED_SHELL_ALIGNMENT__ || null,
                   cover:window.__LUMISLE_COVER_FRAME__ || null,
