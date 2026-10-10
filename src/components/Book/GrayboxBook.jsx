@@ -7,6 +7,7 @@ import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 import { getIntroPageFrame } from '../../utils/introPageFrame.js'
 import { introCoverVisibility } from '../../utils/introCoverVisibility.js'
 import { rightWingPivotXForCoverEase } from '../../utils/closedShellAlignment.js'
+import { backSculptNestOffset } from '../../utils/closedBackNesting.js'
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
@@ -474,6 +475,11 @@ export function GrayboxBook({
   const openGutterRef = useRef()
   const leftLinerRef = useRef()
   const rightWingRef = useRef()
+  const backSculptRef = useRef()
+  // Diagnostic control is strictly opt-in until the exact millimetre offset
+  // is approved from the same-pose comparison shots.
+  const cornerNestMm = typeof window === 'undefined'
+    ? 0 : Number(new URLSearchParams(window.location.search).get('cornerFit') || 0)
   const rightLinerRef = useRef()
 
   // Real-time animation loop for cover swing and continuous page cascade
@@ -522,6 +528,11 @@ export function GrayboxBook({
       // flexes shut, then restore the exact original open pivot before its
       // photo crown first becomes visible. Skinned-page binding is untouched.
       rightWingRef.current.position.x = rightWingPivotXForCoverEase(cEase)
+    }
+    if (backSculptRef.current) {
+      // Only the ornamental rear GLB gets this correction, never the page
+      // wing, photo block, front cover, spine or skinned leaf hinge.
+      backSculptRef.current.position.y = backSculptNestOffset(cEase, cornerNestMm)
     }
     if (typeof window !== 'undefined' &&
         ['1', 'stages'].includes(new URLSearchParams(window.location.search).get('qa'))) {
@@ -790,6 +801,7 @@ export function GrayboxBook({
       >
         {/* Authentic Back Cover Sculpt from User's Grimoire */}
         <group
+          ref={backSculptRef}
           name="BackCoverSculpt"
           position={[0, 0, 0]}
           scale={[GRIMOIRE_SCALE, GRIMOIRE_SCALE, GRIMOIRE_SCALE]}
