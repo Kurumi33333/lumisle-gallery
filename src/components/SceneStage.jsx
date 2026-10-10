@@ -6,6 +6,7 @@ import { GrayboxBook } from './Book/GrayboxBook'
 import { RelicStudioReflections } from './RelicStudioReflections'
 import { ScenePropsV2 } from './ScenePropsV2'
 import { introGlowIntensity, settledGlowIntensity } from '../utils/introLighting.js'
+import { heroFraming } from '../utils/heroComposition.js'
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
@@ -18,7 +19,8 @@ const BASE_VFOV = 19.805 // Degrees, 58mm lens on 36x20.25mm 16:9 gate
  * Supports interactive camera optical zoom.
  */
 const MATTE_DESK = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('desk') !== 'classic'
-const RELIC_LOOK = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('look') === 'relic'
+const HERO_LOOK = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('look') === 'hero'
+const RELIC_LOOK = typeof window !== 'undefined' && ['relic', 'hero'].includes(new URLSearchParams(window.location.search).get('look'))
 
 export function ResponsiveMasterCamera({ orbitEnabled = false, cameraZoom = 1.0 }) {
   const { camera, size } = useThree()
@@ -37,10 +39,19 @@ export function ResponsiveMasterCamera({ orbitEnabled = false, cameraZoom = 1.0 
       camera.fov = BASE_VFOV
     }
 
-    camera.zoom = cameraZoom
+    // P3.1: one fixed camera treatment for *both* the cinematic and
+    // interaction. Never switch camera framing at the intro handoff.
+    const hero = HERO_LOOK ? heroFraming(aspect, cameraZoom) : null
+    camera.zoom = hero ? hero.zoom : cameraZoom
     camera.position.set(CAM_POS[0], CAM_POS[1], CAM_POS[2])
-    camera.lookAt(CAM_TARGET[0], CAM_TARGET[1], CAM_TARGET[2])
+    camera.lookAt(CAM_TARGET[0], hero ? hero.targetY : CAM_TARGET[1], CAM_TARGET[2])
     camera.updateProjectionMatrix()
+    if (typeof window !== 'undefined') {
+      window.__LUMISLE_HERO_FRAMING__ = {
+        active: !!hero, zoom: camera.zoom, aspect,
+        targetY: hero ? hero.targetY : CAM_TARGET[1],
+      }
+    }
   }, [camera, size.width, size.height, orbitEnabled, cameraZoom])
 
   return null
@@ -244,7 +255,7 @@ function DeskSurface({ lighting }) {
   const deskMat = useMemo(() => new THREE.MeshStandardMaterial({
     map: woodDiff,
     normalMap: woodNor,
-    normalScale: new THREE.Vector2(MATTE_DESK ? 0.13 : 0.20, MATTE_DESK ? 0.13 : 0.20),
+    normalScale: new THREE.Vector2(HERO_LOOK ? 0.085 : MATTE_DESK ? 0.13 : 0.20, HERO_LOOK ? 0.085 : MATTE_DESK ? 0.13 : 0.20),
     roughnessMap: MATTE_DESK ? null : woodRough,
     color: lighting.deskColor || '#ffffff',
     roughness: lighting.deskRoughness ?? 0.38,
