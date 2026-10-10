@@ -51,7 +51,7 @@ jobs:
             const record={}
             for(const stage of [
               {name:'half-open',t:1.70,lo:.44,hi:.56},
-              {name:'late-open',t:1.86,lo:.78,hi:.95},
+              {name:'late-open',t:1.86,lo:.90,hi:.97},
             ]){
               await page.evaluate(t=>window.__DEBUG_INTRO_TL__.pause(t),stage.t)
               await page.waitForFunction(({lo,hi})=>{
