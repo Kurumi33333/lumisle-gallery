@@ -52,3 +52,42 @@ jobs:
                   'min',np.round(low,5).tolist(),'max',np.round(high,5).tolist(),
                   'centroid',np.round(center,5).tolist())
           PY
+      - name: Find gold-decorated connected parts at the bottom spine corner
+        run: |
+          python <<'PY'
+          import trimesh,numpy as np
+          from scipy.sparse import coo_matrix
+          from scipy.sparse.csgraph import connected_components
+          obj=trimesh.load('public/models/grimoire_clean_back.glb',force='scene')
+          m=obj.dump(concatenate=True)
+          f=m.faces
+          graph=m.face_adjacency
+          mat=coo_matrix((np.ones(len(graph)*2,np.uint8),
+            (np.r_[graph[:,0],graph[:,1]],np.r_[graph[:,1],graph[:,0]])),
+            shape=(len(f),len(f))).tocsr()
+          n,lab=connected_components(mat,directed=False)
+          xyz=m.vertices*.3556+np.array([-.01008,.004,0])
+          image=np.asarray(m.visual.material.baseColorTexture.convert('RGB'))
+          uv=m.visual.uv
+          entries=[]
+          for cid in range(n):
+            faceIds=np.where(lab==cid)[0]
+            if len(faceIds)<30:continue
+            v=xyz[np.unique(f[faceIds].ravel())]
+            low=v.min(axis=0);high=v.max(axis=0)
+            # inspect only isolated ornaments along the lower-left edge
+            if low[0]>.018 or high[0]<-.035 or low[2]>.170 or high[2]<.120:continue
+            if high[0]-low[0]>.10 or high[2]-low[2]>.08:continue
+            samples=faceIds[::max(1,len(faceIds)//70)]
+            xyuv=np.mean(uv[f[samples]],axis=1)
+            px=np.mod(np.rint(xyuv[:,0]*(image.shape[1]-1)).astype(int),image.shape[1])
+            py=np.mod(np.rint((1-xyuv[:,1])*(image.shape[0]-1)).astype(int),image.shape[0])
+            cols=image[py,px].astype(float)
+            brass=(cols[:,0]>75)&(cols[:,0]>cols[:,2]*1.3)&(cols[:,0]>cols[:,1]*1.07)&(cols[:,1]>45)
+            entries.append((cid,len(faceIds),brass.mean(),cols.mean(axis=0),low,high))
+          print('CORNER_GOLD_CANDIDATES',len(entries))
+          for cid,num,frac,rgb,lo,hi in sorted(entries,key=lambda x:-x[1])[:95]:
+            print('GOLD_CANDIDATE',cid,'faces',num,'brassFraction',round(frac,3),
+                 'color',rgb.astype(int).tolist(),'min',np.round(lo,4).tolist(),
+                 'max',np.round(hi,4).tolist())
+          PY
