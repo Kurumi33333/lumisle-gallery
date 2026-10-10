@@ -111,6 +111,55 @@ export function GrayboxBook({
   const album01 = useMemo(() => reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
   const album02 = useMemo(() => reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
   const gl = useThree(state => state.gl)
+  const qaCamera = useThree(state => state.camera)
+  const qaScene = useThree(state => state.scene)
+
+  // QA-only GPU-accurate geometry attribution. Unlike offline projections,
+  // THREE.Raycaster reads the actual runtime camera, transforms and mesh faces.
+  // Only exposed with ?ray=1. Never used by production scene animation.
+  useEffect(() => {
+    if (typeof window === 'undefined' ||
+        new URLSearchParams(window.location.search).get('ray') !== '1') return undefined
+    const pick = (pixels) => {
+      qaScene.updateMatrixWorld(true)
+      qaCamera.updateMatrixWorld(true)
+      const canvas = gl.domElement.getBoundingClientRect()
+      const book = qaScene.getObjectByName('HeroMagicGrimoireAlbum')
+      const raycaster = new THREE.Raycaster()
+      return pixels.map(([px,py]) => {
+        const nx = (px - canvas.left) / canvas.width * 2 - 1
+        const ny = 1 - (py - canvas.top) / canvas.height * 2
+        raycaster.setFromCamera(new THREE.Vector2(nx,ny),qaCamera)
+        const hits = book ? raycaster.intersectObject(book,true) : []
+        const relevant = hits.filter(hit => {
+          for(let o=hit.object;o;o=o.parent) if(!o.visible)return false
+          return true
+        })
+        return {
+          pixel: [px,py], totalHits:hits.length,
+          hits: relevant.slice(0,8).map(h => {
+            let o=h.object, part='other'
+            while(o) {
+              if(['FrontCoverSculpt','BackCoverSculpt','ClosedSpine'].includes(o.name)) {
+                part=o.name
+                break
+              }
+              o=o.parent
+            }
+            return {
+              part, mesh:h.object.name, faceIndex:h.faceIndex,
+              distance:+h.distance.toFixed(5),
+              point:h.point.toArray().map(x=>+x.toFixed(5)),
+              triangleCount:h.object.geometry?.index?.count/3,
+            }
+          }),
+        }
+      })
+    }
+    window.__GRIMOIRE_RAY_QA__ = pick
+    return () => { if(window.__GRIMOIRE_RAY_QA__===pick) delete window.__GRIMOIRE_RAY_QA__ }
+  }, [qaCamera,qaScene,gl])
+
   const [extraPages, setExtraPages] = useState({})
   const [introLoadState, setIntroLoadState] = useState('loading')
   const introStatusCallbackRef = useRef(onIntroAssetsStatus)
