@@ -34,7 +34,7 @@ jobs:
             const report={};
             for(const [label,host] of [
               ['old','https://a36ea28a.lumisle-gallery.pages.dev'],
-              ['aligned','https://440361ae.lumisle-gallery.pages.dev']
+              ['aligned','https://970bf260.lumisle-gallery.pages.dev']
             ]){
               const page=await browser.newPage({viewport:{width:960,height:600},deviceScaleFactor:1});
               const errors=[];page.on('pageerror',e=>errors.push(String(e)));
