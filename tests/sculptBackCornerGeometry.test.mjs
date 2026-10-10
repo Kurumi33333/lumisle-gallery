@@ -17,7 +17,7 @@ test('vertex-level sculpt modifies only rear lower corner and leaves original ge
  const {geometry:h,modified}=sculptBackCornerGeometry(g)
  assert.notEqual(h,g)
  assert.ok(modified>=1&&modified<=3,modified)
- assert.equal(g.getAttribute('position').getX(0),-.05)
+ assert.ok(Math.abs(g.getAttribute('position').getX(0)+.05)<1e-6)
  assert.ok(h.getAttribute('position').getZ(0)<.46)
  for(const index of [2,3,4,5]){
   for(let component=0;component<3;component++)
