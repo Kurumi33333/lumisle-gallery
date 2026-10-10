@@ -54,6 +54,36 @@ jobs:
           os.makedirs('qa/assembly',exist_ok=True)
           with open('qa/assembly/closed_bounding_boxes.json','w') as h: json.dump(out,h,indent=2)
           PY
+      - name: Measure lower-left ornament and spine proximity
+        run: |
+          python -m pip install scipy
+          python <<'PY'
+          import trimesh, numpy as np
+          from scipy.spatial import cKDTree
+          meshes={}
+          for kind in ['front','back','spine']:
+              scene=trimesh.load('public/models/grimoire_clean_'+kind+'.glb',force='scene')
+              v=scene.dump(concatenate=True).vertices*.3556
+              offset={'front':[-.010,.028,0],'back':[-.01008,.004,0],'spine':[0,.004,0]}[kind]
+              meshes[kind]=v+np.array(offset)
+          for corner,zmin,zmax in [('lower',-.166,-.110),('upper',.110,.166)]:
+              print('CORNER',corner)
+              sections={}
+              for name,v in meshes.items():
+                  mask=(v[:,0] >= -.042)&(v[:,0] <= .020)&(v[:,2] >= zmin)&(v[:,2] <= zmax)
+                  cut=v[mask]
+                  if len(cut)>30000: cut=cut[::max(1,len(cut)//30000)]
+                  sections[name]=cut
+                  print('SHELL_SECTION',name,'n',len(cut),'xyzmin',cut.min(axis=0).round(5).tolist() if len(cut) else None,'xyzmax',cut.max(axis=0).round(5).tolist() if len(cut) else None)
+              for a,b in [('front','spine'),('back','spine'),('front','back')]:
+                  if not len(sections[a]) or not len(sections[b]): continue
+                  distances=cKDTree(sections[b]).query(sections[a],workers=-1)[0]
+                  print('PART_NEAREST',corner,a,b,'n',len(distances),
+                    'min',round(float(distances.min()),6),
+                    'p05',round(float(np.percentile(distances,5)),6),
+                    'pct_below_0.5mm',round(float(np.mean(distances<.0005)),3),
+                    'pct_below_1mm',round(float(np.mean(distances<.001)),3))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
