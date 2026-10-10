@@ -1,0 +1,90 @@
+name: P3 lower-left shell corner component isolation
+on:
+  push:
+    branches: [qa/p3-lower-corner-part-isolation]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install WebGL Chromium
+        run: |
+          npm install --no-save playwright@1.55.1
+          npx playwright install --with-deps chromium
+      - name: Capture full shell vs isolated GLB parts in identical frozen closed pose
+        timeout-minutes: 12
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const {chromium}=require('playwright');
+          const out='qa/p3-corner-isolation';
+          fs.mkdirSync(out,{recursive:true});
+          (async()=>{
+            const browser=await chromium.launch({headless:true,args:[
+              '--no-sandbox','--enable-webgl','--enable-unsafe-swiftshader',
+              '--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage'
+            ]});
+            const page=await browser.newPage({viewport:{width:960,height:740},deviceScaleFactor:1});
+            page.on('pageerror',err=>console.log('PAGE_ERROR',String(err)));
+            await page.goto('https://970bf260.lumisle-gallery.pages.dev/?codec=meshopt&look=hero&props=off&qa=1&fps=24&dpr=1',
+              {waitUntil:'domcontentloaded',timeout:90000});
+            await page.waitForFunction(()=>window.__LUMISLE_LOAD_STATE__?.bookReady &&
+               !!window.__TEST_STAGE__?.playIntro && window.__SCENE__?.getObjectByName('ClosedSpine'),
+               null,{timeout:180000,polling:750});
+            await page.evaluate(()=>{
+              const ctl=window.__TEST_STAGE__;
+              ctl.playIntro();
+              window.__DEBUG_INTRO_TL__?.pause(0);
+              const pose=ctl.intro.poseRef.current;
+              Object.assign(pose,{posX:12.3,posY:94,posZ:82,rotX:34,rotY:-4.5,rotZ:-2.2,scale:.59});
+              ctl.intro.coverOpenRef.current.val=0;
+              ctl.intro.flipCascadeRef.current.val=0;
+              ctl.intro.displayedCascadeRef.current.val=0;
+            });
+            await page.waitForFunction(()=>window.__TEST_STAGE__?.getIntroState?.()==='playing'
+               && window.__CLOSED_SHELL_ALIGNMENT__?.coverEase===0,
+               null,{timeout:90000,polling:500});
+            await page.waitForTimeout(650);
+            const groups=['ClosedSpine','BackCoverSculpt','FrontCoverSculpt'];
+            const data={};
+            for(const part of ['all','hide-spine','hide-back','hide-front']){
+              const detail=await page.evaluate(({groups,part})=>{
+                const book=window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum');
+                for(const name of groups){
+                  const group=book?.getObjectByName(name);
+                  group?.traverse(n=>{ if(n.isMesh) n.visible=(part!=='hide-spine'||name!=='ClosedSpine')
+                   &&(part!=='hide-back'||name!=='BackCoverSculpt')
+                   &&(part!=='hide-front'||name!=='FrontCoverSculpt') });
+                }
+                const world={};
+                book?.updateWorldMatrix(true,true);
+                for(const name of groups){
+                  const n=book?.getObjectByName(name);
+                  world[name]={exists:!!n,visible:n?.visible,children:n?.children?.length,
+                    meshCount:(()=>{let k=0;n?.traverse(o=>{if(o.isMesh)k++});return k})()};
+                }
+                return {world,alignment:window.__CLOSED_SHELL_ALIGNMENT__,
+                   frame:window.__LUMISLE_COVER_FRAME__,ready:window.__LUMISLE_LOAD_STATE__};
+              },{groups,part});
+              await page.waitForTimeout(550);
+              const buf=await page.screenshot({path:out+'/'+part+'.jpg',type:'jpeg',quality:86,timeout:95000});
+              console.log('SHOT',part,buf.length,JSON.stringify(detail));
+              if(buf.length<12000)throw new Error('Image empty '+part);
+              data[part]=detail;
+            }
+            fs.writeFileSync(out+'/parts.json',JSON.stringify(data,null,2));
+            await browser.close();
+          })().catch(e=>{console.error('ISOLATION_FAILED',e);process.exitCode=1});
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p3-corner-part-isolation
+          path: qa/p3-corner-isolation
+          if-no-files-found: warn
