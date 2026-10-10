@@ -85,3 +85,16 @@ test('invalid dimensions fail closed instead of corrupting geometry',()=>{
   const g=smallGeometry()
   assert.throws(()=>sculptBackCornerGeometry(g,{endBandM:0}),/Invalid/)
 })
+
+test('distant low relief cannot steal the local rear-corner underside',()=>{
+  const g=smallGeometry()
+  // A celestial ornament elsewhere on the board has the global lowest Y.
+  // The old global-minY selection would therefore alter 0 real vertices.
+  g.getAttribute('position').setY(5,-1.2)
+  g.computeBoundingBox()
+  const {geometry,modified,candidateXZ,cornerMinY}=sculptBackCornerGeometry(g)
+  assert.ok(candidateXZ>0, 'the hinge/end footprint must exist')
+  assert.ok(modified>0, 'local minY must be derived from that footprint')
+  assert.ok(cornerMinY>-.1, 'remote -1.2 authored-unit relief is not the corner')
+  assert.ok(geometry.getAttribute('position').getZ(0)<.46)
+})
