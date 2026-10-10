@@ -5,12 +5,14 @@ on:
     paths:
       - 'scripts/repair-rear-corner-glb.py'
       - '.github/workflows/p3-repair-back-corner-asset.yml'
+  pull_request:
+    branches: [fix/p3-closed-shell-alignment]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   surgery:
-    if: github.ref == 'refs/heads/fix/p3-model-corner-surgery'
+    if: github.ref == 'refs/heads/fix/p3-model-corner-surgery' || github.head_ref == 'fix/p3-model-corner-surgery'
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:
@@ -18,6 +20,7 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 1
+          ref: fix/p3-model-corner-surgery
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
