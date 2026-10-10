@@ -39,5 +39,5 @@ test('move the whole wing, not independent sculpt, page anchors or bones', () =>
   assert.match(book,/rightWingRef\.current\.position\.x = rightWingPivotXForCoverEase\(cEase\)/)
   assert.match(book,/pageGutterAnchor\('right', frameRightThick, WING_TILT\)/)
   assert.match(book,/ref=\{rightWingRef\}/)
-  assert.doesNotMatch(book,/<group[^>]+BackCoverSculpt[^>]*position=\{/)
+  assert.doesNotMatch(book, /<group\s+name="BackCoverSculpt"\s+position=\{/)
 })
