@@ -7,6 +7,7 @@ import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 import { getIntroPageFrame } from '../../utils/introPageFrame.js'
 import { introCoverVisibility } from '../../utils/introCoverVisibility.js'
 import { rightWingPivotXForCoverEase } from '../../utils/closedShellAlignment.js'
+import { makeClosedBackIndices, showUntrimmedBackCover } from '../../utils/closedCornerSculpt.js'
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
@@ -272,6 +273,31 @@ export function GrayboxBook({
     }
   }, [frontCoverGltf.scene, backCoverGltf.scene, spineGltf.scene])
 
+  // Closed rear-cover ornament cleanup without touching the authored GLB.
+  // All vertex streams, normals, UVs and textures remain shared with the
+  // pristine back sculpture; only one GPU index buffer is duplicated.
+  const closedBackCoverMesh = useMemo(() => {
+    const clone = backCoverMesh.clone(true)
+    let changed = false
+    clone.traverse(child => {
+      if (!child.isMesh || !child.geometry?.index) return
+      const source = child.geometry
+      const masked = makeClosedBackIndices(source.index.array)
+      if (!masked) return
+      const geometry = new THREE.BufferGeometry()
+      Object.entries(source.attributes).forEach(([name, attribute]) => geometry.setAttribute(name, attribute))
+      geometry.setIndex(new THREE.BufferAttribute(masked, 1))
+      geometry.boundingBox = source.boundingBox?.clone() || null
+      geometry.boundingSphere = source.boundingSphere?.clone() || null
+      child.geometry = geometry
+      changed = true
+    })
+    if (!changed) {
+      console.warn('[grimoire] Rear-cover index layout changed; skipping optional closed trim.')
+    }
+    return changed ? clone : null
+  }, [backCoverMesh])
+
   // Map path string from albumData to loaded texture
   const resolveTexture = useMemo(() => {
     return (path) => {
@@ -533,6 +559,13 @@ export function GrayboxBook({
       }
     }
 
+    if (closedBackCoverMesh) {
+      // Switch while the back corner is still behind the front board. Both
+      // variants share the same world pose; open geometry is always pristine.
+      const original = showUntrimmedBackCover(isIntro, cEase)
+      backCoverMesh.visible = original
+      closedBackCoverMesh.visible = !original
+    }
     if (closedSpineRef.current) {
       closedSpineRef.current.visible = cEase < 0.15
     }
@@ -795,6 +828,7 @@ export function GrayboxBook({
           scale={[GRIMOIRE_SCALE, GRIMOIRE_SCALE, GRIMOIRE_SCALE]}
         >
           <primitive object={backCoverMesh} />
+          {closedBackCoverMesh && <primitive object={closedBackCoverMesh} />}
         </group>
 
         {/* Clean Italian Leather Inside Liner Pad for Page Block */}
