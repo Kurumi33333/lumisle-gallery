@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "npm run test:logic && node scripts/fetch-polyhaven-vase.mjs && node scripts/prepare-codec-ab.mjs && vite build",
+    "build": "npm run test:logic && node scripts/fetch-polyhaven-vase.mjs && node scripts/prepare-codec-ab.mjs && vite build && npx playwright install chromium && node scripts/cloudflare-corner-screenshot.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "qa:screenshot": "node scripts/capture-preview.mjs",
     "test:logic": "node --test tests/*.test.mjs",
@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.4.1",
-    "vite": "^5.4.14"
+    "vite": "^5.4.14",
+    "playwright": "1.55.1"
   }
 }
