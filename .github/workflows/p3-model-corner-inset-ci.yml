@@ -1,0 +1,70 @@
+name: Build and validate physical lower rear corner inset GLB
+on:
+  push:
+    branches: [fix/p3-corner-geometry-inset]
+    paths:
+      - 'scripts/inset-rear-grimoire-corner.py'
+      - '.github/workflows/p3-model-corner-inset-ci.yml'
+  pull_request:
+    branches: [fix/p3-closed-shell-alignment]
+permissions:
+  contents: write
+jobs:
+  asset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/p3-corner-geometry-inset
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install geometry tool
+        run: python -m pip install numpy
+      - name: Repair GLB in source with smooth rear corner fairing
+        run: python scripts/inset-rear-grimoire-corner.py
+      - name: Validate byte-exact UV/normal/texture/index preservation
+        run: |
+          python <<'PY'
+          import json, pathlib
+          meta=json.load(open('qa/corner-model-inset/report.json'))
+          a=pathlib.Path('/tmp/grimoire_back.before_model_inset.glb').read_bytes()
+          b=pathlib.Path('public/models/grimoire_clean_back.glb').read_bytes()
+          start,end=meta['position_byte_range']
+          assert a[:start]==b[:start] and a[end:]==b[end:]
+          assert a[start:end]!=b[start:end]
+          assert len(a)==len(b) and meta['changed_vertices']>1000
+          assert meta['actual_max_vertex_displacement_mm']<=23.001
+          print('BYTE_IDENTICAL_ARTIST_MATERIAL_AND_FACES_PASSED',meta)
+          PY
+      - name: Compile project and regenerate Meshopt from real fixed GLB
+        run: |
+          npm ci
+          npm run build
+      - name: Require exact topology and PBR semantics after Meshopt
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          const records=JSON.parse(fs.readFileSync('public/codec-ab-report.json','utf8')).records
+          const x=records.find(r=>r.name==='grimoire_clean_back'&&r.codec==='meshopt')
+          if(!x||!x.preservationPassed||x.differences?.length) {
+            throw Error('Corrected source GLB codec changed semantic data: '+JSON.stringify(x))
+          }
+          console.log('REPAIRED_GLTF_PBR_AND_TOPOLOGY_VERIFIED',x.fileSize)
+          NODE
+      - name: Commit physically repaired authored GLB on isolated test branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/models/grimoire_clean_back.glb
+          git diff --cached --quiet && { echo 'No geometry edited'; exit 1; }
+          git commit -m 'fix(model): smoothly tuck rear bottom hinge protector inside front ferrule'
+          git push origin HEAD:fix/p3-corner-geometry-inset
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-corner-geometry-inset-manifest
+          path: qa/corner-model-inset/report.json
+          if-no-files-found: warn
