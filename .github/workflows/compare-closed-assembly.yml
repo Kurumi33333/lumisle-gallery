@@ -45,7 +45,13 @@ jobs:
                 null,{timeout:180000,polling:800});
               await page.evaluate(()=>{
                 window.__TEST_STAGE__.playIntro();
-                window.__DEBUG_INTRO_TL__.pause(0);
+                // Finish the levitation pose FIRST, then freeze the book
+                // physically closed. Otherwise the cover is cropped out
+                // against the bottom of the desk (unusable initial QA).
+                window.__DEBUG_INTRO_TL__.pause(1.7);
+                window.__TEST_STAGE__.intro.coverOpenRef.current.val = 0;
+                window.__TEST_STAGE__.intro.flipCascadeRef.current.val = 0;
+                window.__TEST_STAGE__.intro.displayedCascadeRef.current.val = 0;
               });
               await page.waitForFunction(()=>window.__TEST_STAGE__?.getIntroState?.()==='playing',
                 null,{timeout:90000,polling:500});
