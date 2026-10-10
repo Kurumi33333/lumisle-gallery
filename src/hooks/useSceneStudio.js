@@ -6,8 +6,10 @@ const CINEMATIC_LIGHT = typeof window === 'undefined' || new URLSearchParams(win
 // ?look=atelier changes only light/material scalar and color parameters.
 const ATELIER_LOOK = typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('look') === 'atelier'
+const HERO_LOOK = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('look') === 'hero'
 const RELIC_LOOK = typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('look') === 'relic'
+  ['relic', 'hero'].includes(new URLSearchParams(window.location.search).get('look'))
 
 export const INITIAL_STUDIO_CONFIG = {
   // Currently active selected target for 3D Gizmo and pose adjustments:
@@ -89,10 +91,10 @@ export const INITIAL_STUDIO_CONFIG = {
     rimLightIntensity: RELIC_LOOK ? 0.72 : ATELIER_LOOK ? 0.55 : (CINEMATIC_LIGHT ? 0.42 : 0.75), // Golden edge backlight
     rimLightColor: RELIC_LOOK ? '#e2edff' : ATELIER_LOOK ? '#e5eefe' : '#fff2e0',
     rimLightPos: [-0.3, 1.5, -1.2],
-    deskColor: RELIC_LOOK ? '#eee6dc' : ATELIER_LOOK ? '#e8e2db' : '#ffffff',    // Neutral tint letting calibrated golden oak wood shine naturally without reddish cast
-    deskRoughness: RELIC_LOOK ? 0.78 : ATELIER_LOOK ? 0.80 : (CINEMATIC_LIGHT ? 0.82 : 0.56),     // Oiled satin finish (subtle creamy specular sheen matching reference table)
-    shadowOpacity: RELIC_LOOK ? 0.46 : ATELIER_LOOK ? 0.42 : 0.55,     // Deep grounding contact shadows
-    shadowBlur: RELIC_LOOK ? 2.15 : ATELIER_LOOK ? 2.3 : 1.8,
+    deskColor: HERO_LOOK ? '#a99a8a' : RELIC_LOOK ? '#eee6dc' : ATELIER_LOOK ? '#e8e2db' : '#ffffff',    // Neutral tint letting calibrated golden oak wood shine naturally without reddish cast
+    deskRoughness: HERO_LOOK ? 0.96 : RELIC_LOOK ? 0.78 : ATELIER_LOOK ? 0.80 : (CINEMATIC_LIGHT ? 0.82 : 0.56),     // Oiled satin finish (subtle creamy specular sheen matching reference table)
+    shadowOpacity: HERO_LOOK ? 0.52 : RELIC_LOOK ? 0.46 : ATELIER_LOOK ? 0.42 : 0.55,     // Deep grounding contact shadows
+    shadowBlur: HERO_LOOK ? 2.0 : RELIC_LOOK ? 2.15 : ATELIER_LOOK ? 2.3 : 1.8,
   },
 
   // Viewport Settings
