@@ -6,6 +6,7 @@ import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 import { getIntroPageFrame } from '../../utils/introPageFrame.js'
 import { introCoverVisibility } from '../../utils/introCoverVisibility.js'
+import { rightWingPivotXForCoverEase } from '../../utils/closedShellAlignment.js'
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
@@ -515,6 +516,21 @@ export function GrayboxBook({
     }
     if (rightWingRef.current) {
       rightWingRef.current.rotation.z = rightAngle
+      // Measured raw front/back GLB widths agree within 0.7 mm. Their 20 mm
+      // closed misalignment is entirely from the opposite wing pivot offsets.
+      // Move the entire rigid right casing (not only its sculpt) as the spine
+      // flexes shut, then restore the exact original open pivot before its
+      // photo crown first becomes visible. Skinned-page binding is untouched.
+      rightWingRef.current.position.x = rightWingPivotXForCoverEase(cEase)
+    }
+    if (typeof window !== 'undefined' &&
+        ['1', 'stages'].includes(new URLSearchParams(window.location.search).get('qa'))) {
+      window.__CLOSED_SHELL_ALIGNMENT__ = {
+        coverEase: cEase,
+        rightWingX: rightWingRef.current?.position.x,
+        leftWingX: leftWingRef.current?.position.x,
+        intro: isIntro,
+      }
     }
 
     if (closedSpineRef.current) {
