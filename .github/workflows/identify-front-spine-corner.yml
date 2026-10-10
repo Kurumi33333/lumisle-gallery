@@ -1,0 +1,93 @@
+name: Identify front-and-spine contributor to protruding grimoire corner
+on:
+  push:
+    branches: [qa/p3-rear-corner-face-picking]
+  pull_request:
+    branches: [fix/p3-closed-shell-alignment]
+permissions:
+  contents: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install numpy scipy trimesh pillow
+      - name: Ray-pick front and spine triangles under lower-left corner
+        run: |
+          python <<'PY'
+          import numpy as np,trimesh,json,os
+          from scipy.spatial.transform import Rotation
+          from scipy.sparse import coo_matrix
+          from scipy.sparse.csgraph import connected_components
+          from PIL import Image,ImageDraw
+          from math import atan,tan,pi
+          W,H=960,740
+          vfov=19.805*pi/180; aspect=W/H
+          if aspect<16/9:vfov=2*atan(tan(vfov/2)*(16/9)/aspect)
+          u=np.clip((aspect-.95)/.5,0,1)
+          zoom=1.12+.10*u*u*(3-2*u)
+          eye=np.array([0,.54,.88]);target=np.array([0,.028,-.045])
+          forward=target-eye;forward/=np.linalg.norm(forward)
+          right=np.cross(forward,[0,1,0]);right/=np.linalg.norm(right)
+          up=np.cross(right,forward)
+          Ry=Rotation.from_euler('Y',-.044).as_matrix()
+          Rpose=Rotation.from_euler('XYZ',[34,-4.5,-2.2],degrees=True).as_matrix()
+          pixels=[(447,560),(451,563),(455,566),(460,567),(465,570),(470,571),
+                  (475,573),(480,575),(485,577),(490,579),(455,580),(453,586),
+                  (445,565),(465,560),(465,553),(475,560),(485,559)]
+          os.makedirs('qa/front-spine-ray',exist_ok=True)
+          for kind,offset in [('front',[-.010,.028,0]),('spine',[0,.004,0])]:
+            scene=trimesh.load('public/models/grimoire_clean_'+kind+'.glb',force='scene')
+            m=scene.dump(concatenate=True)
+            verts=m.vertices*.3556+np.array(offset)
+            verts=(Rpose@(Ry@verts.T)).T*.59+np.array([.0123,.094,.082])
+            delta=verts-eye;depth=delta@forward
+            px=W/2+(delta@right)/(depth*tan(vfov/2)/zoom*aspect)*W/2
+            py=H/2-(delta@up)/(depth*tan(vfov/2)/zoom)*H/2
+            xy=np.c_[px,py]
+            f=m.faces;t=xy[f]
+            lower=t.min(axis=1);upper=t.max(axis=1);z=depth[f].mean(axis=1)
+            a=m.face_adjacency
+            G=coo_matrix((np.ones(len(a)*2,dtype=np.uint8),
+                 (np.r_[a[:,0],a[:,1]],np.r_[a[:,1],a[:,0]])),
+                 shape=(len(f),len(f))).tocsr()
+            n,labels=connected_components(G,directed=False)
+            print('MODEL',kind,'triangles',len(f),'components',n,'vertices',len(verts))
+            counts={}
+            for x,y in pixels:
+              idx=np.where((lower[:,0]<=x)&(upper[:,0]>=x)&
+                           (lower[:,1]<=y)&(upper[:,1]>=y)&(z>0))[0]
+              q=t[idx];v0=q[:,1,:]-q[:,0,:];v1=q[:,2,:]-q[:,0,:];v2=np.array([x,y])-q[:,0,:]
+              det=v0[:,0]*v1[:,1]-v0[:,1]*v1[:,0]
+              det[np.abs(det)<1e-10]=np.inf
+              aa=(v2[:,0]*v1[:,1]-v2[:,1]*v1[:,0])/det
+              bb=(v0[:,0]*v2[:,1]-v0[:,1]*v2[:,0])/det
+              idx=idx[(aa>=0)&(bb>=0)&(aa+bb<=1)]
+              nearest=idx[np.argsort(z[idx])[:5]]
+              results=[{'cid':int(labels[i]),'face':int(i),'depth':round(float(z[i]),5)} for i in nearest]
+              if results:
+                print('HIT',kind,x,y,json.dumps(results))
+                for q in results:counts[q['cid']]=counts.get(q['cid'],0)+1
+            print('SELECTED',kind,json.dumps(counts))
+            colors=[(255,50,50,160),(25,220,255,160),(80,255,40,160),(255,225,30,160),(230,45,255,160)]
+            mask=Image.new('RGBA',(W,H),(0,0,0,0))
+            for i,(cid,k) in enumerate(sorted(counts.items(),key=lambda x:-x[1])[:5]):
+              img=Image.new('RGBA',(W,H),(0,0,0,0))
+              d=ImageDraw.Draw(img,'RGBA')
+              for tri in t[labels==cid]:
+                d.polygon([tuple(map(float,p)) for p in tri],fill=colors[i])
+              mask.alpha_composite(img)
+              faceids=np.where(labels==cid)[0]
+              ranges=np.split(faceids,np.where(np.diff(faceids)>1)[0]+1)
+              segments=[[int(v[0]),int(v[-1]+1)] for v in ranges]
+              print('SELECTED_COMPONENT',kind,cid,'faceCount',len(faceids),
+                    'segments',json.dumps(segments[:30]))
+            mask.save('qa/front-spine-ray/'+kind+'-mask.png')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: front-spine-corner-pixel-rays
+          path: qa/front-spine-ray/
+          if-no-files-found: warn
