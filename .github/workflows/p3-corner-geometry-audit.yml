@@ -1,0 +1,52 @@
+name: Audit raw rear GLB corner geometry for Blender-style surgery
+on:
+  push:
+    branches: [fix/p3-model-corner-surgery]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install trimesh numpy scipy pillow
+      - name: Locate rear hardware connected components and material maps
+        run: |
+          python <<'PY'
+          import trimesh,numpy as np,json
+          from scipy.sparse import coo_matrix
+          from scipy.sparse.csgraph import connected_components
+          obj=trimesh.load('public/models/grimoire_clean_back.glb',force='scene')
+          m=obj.dump(concatenate=True)
+          print('MESH_INFO',len(m.vertices),len(m.faces),'uv?',m.visual.uv is not None,'visual',type(m.visual).__name__)
+          mat=m.visual.material
+          print('MATERIAL_TYPE',type(mat).__name__,'ATTRS',sorted(k for k in dir(mat) if 'Texture' in k or 'Color' in k or 'metal' in k or 'rough' in k))
+          for a in ['baseColorTexture','metallicRoughnessTexture','normalTexture']:
+            t=getattr(mat,a,None);print('MATERIAL_MAP',a, None if t is None else (getattr(t,'size',None),getattr(t,'mode',None)))
+          f=m.faces;faces=m.face_adjacency
+          g=coo_matrix((np.ones(len(faces)*2,np.uint8),
+            (np.r_[faces[:,0],faces[:,1]],np.r_[faces[:,1],faces[:,0]])),
+            shape=(len(f),len(f))).tocsr()
+          n,labels=connected_components(g,directed=False)
+          print('CONNECTED_COUNT',n)
+          xyz=m.vertices*.3556+np.array([-.01008,.004,0.])
+          rows=[]
+          for cid in range(n):
+            indices=np.where(labels==cid)[0]
+            if len(indices)<25:continue
+            v=xyz[np.unique(f[indices].ravel())]
+            low=v.min(axis=0);high=v.max(axis=0)
+            ctr=(low+high)*.5
+            center=xyz[f[indices]].mean(axis=(0,1))
+            # Component near hinge x<0.06 and lower z>0.105.
+            # Include rear components crossing into the region.
+            if low[0]>.065 or high[0]<-.035 or low[2]>.18 or high[2]<.105:continue
+            rows.append((cid,len(indices),low,high,center))
+          rows=sorted(rows,key=lambda x:-x[1])
+          print('INTERSECT_COMPONENT_COUNT',len(rows))
+          for id,count,low,high,center in rows[:85]:
+            print('CORNER_CANDIDATE',id,'faces',count,
+                  'min',np.round(low,5).tolist(),'max',np.round(high,5).tolist(),
+                  'centroid',np.round(center,5).tolist())
+          PY
