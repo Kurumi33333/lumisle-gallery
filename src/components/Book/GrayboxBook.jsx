@@ -168,7 +168,7 @@ export function GrayboxBook({
     }
     window.__P3_CONTACT_QA__={
       pick,bounds,
-      setVisible:(part,enabled)=>{const x=lookup(part);if(x)x.visible=enabled},
+      setVisible:(part,enabled)=>{const x=lookup(part);if(x)x.traverse(o=>{if(o.isMesh)o.visible=enabled})},
       getVisible:()=>Object.fromEntries(parts.map(p=>[p,lookup(p)?.visible]))
     }
     return ()=>{delete window.__P3_CONTACT_QA__}
