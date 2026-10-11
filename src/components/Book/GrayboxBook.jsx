@@ -112,6 +112,68 @@ export function GrayboxBook({
   const album01 = useMemo(() => reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
   const album02 = useMemo(() => reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
   const gl = useThree(state => state.gl)
+  // Diagnostic-only: attribute an actual projected corner pixel to its
+  // front/back/spine GLB triangles. NEVER influences a production render.
+  const p3Cam = useThree(state => state.camera)
+  const p3Scene = useThree(state => state.scene)
+  const p3Renderer = useThree(state => state.gl)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('qa') !== '1') return
+    const parts=['FrontCoverSculpt','BackCoverSculpt','ClosedSpine']
+    const lookup=part=>p3Scene.getObjectByName(part)
+    const resolve=h=>{
+      for(let o=h.object;o;o=o.parent){
+        if(parts.includes(o.name))return o.name
+      }
+      return 'other'
+    }
+    const pick=(x,y)=>{
+      p3Scene.updateMatrixWorld(true)
+      p3Cam.updateMatrixWorld(true)
+      const b=p3Renderer.domElement.getBoundingClientRect()
+      const ray=new THREE.Raycaster()
+      ray.setFromCamera(new THREE.Vector2(((x-b.left)/b.width)*2-1,
+        1-((y-b.top)/b.height)*2),p3Cam)
+      const hero=p3Scene.getObjectByName('HeroMagicGrimoireAlbum')
+      const hits=hero?ray.intersectObject(hero,true):[]
+      return hits.filter(h=>{
+        for(let o=h.object;o;o=o.parent)if(!o.visible)return false
+        return true
+      }).slice(0,8).map(h=>({
+        part:resolve(h),face:h.faceIndex,
+        pos:h.point.toArray().map(v=>+v.toFixed(5)),
+        distance:+h.distance.toFixed(5)
+      }))
+    }
+    const bounds=()=>{
+      p3Scene.updateMatrixWorld(true);p3Cam.updateMatrixWorld(true)
+      const b=p3Renderer.domElement.getBoundingClientRect()
+      return Object.fromEntries(parts.map(part=>{
+        const obj=lookup(part)
+        if(!obj)return [part,null]
+        const box=new THREE.Box3().setFromObject(obj)
+        const pts=[]
+        for(const x of [box.min.x,box.max.x])
+          for(const y of [box.min.y,box.max.y])
+            for(const z of [box.min.z,box.max.z]){
+              const v=new THREE.Vector3(x,y,z).project(p3Cam)
+              pts.push([+((v.x+1)*b.width/2+b.left).toFixed(1),
+                +((1-v.y)*b.height/2+b.top).toFixed(1)])
+            }
+        return [part,{
+          min:[Math.min(...pts.map(p=>p[0])),Math.min(...pts.map(p=>p[1]))],
+          max:[Math.max(...pts.map(p=>p[0])),Math.max(...pts.map(p=>p[1]))]
+        }]
+      }))
+    }
+    window.__P3_CONTACT_QA__={
+      pick,bounds,
+      setVisible:(part,enabled)=>{const x=lookup(part);if(x)x.visible=enabled},
+      getVisible:()=>Object.fromEntries(parts.map(p=>[p,lookup(p)?.visible]))
+    }
+    return ()=>{delete window.__P3_CONTACT_QA__}
+  },[p3Cam,p3Scene,p3Renderer])
+
   const [extraPages, setExtraPages] = useState({})
   const [introLoadState, setIntroLoadState] = useState('loading')
   const introStatusCallbackRef = useRef(onIntroAssetsStatus)
