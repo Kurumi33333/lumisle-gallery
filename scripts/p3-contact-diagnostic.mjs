@@ -56,13 +56,15 @@ try{
     if(part)await page.evaluate(p=>window.__P3_CONTACT_QA__.setVisible(p,false),part)
     await page.waitForTimeout(400)
     const path=target+'/'+label+'.jpg'
-    const buf=await page.screenshot({path,type:'jpeg',quality:90,timeout:80000})
+    const buf=await page.screenshot({path,type:'jpeg',quality:86,timeout:100000})
     shots[label]=buf.length
     if(part)await page.evaluate(p=>window.__P3_CONTACT_QA__.setVisible(p,true),part)
     if(buf.length<12000)throw new Error('Empty screenshot '+label)
   }
   const crop={x:Math.max(0,Math.min(720,Math.round(report.minX-40))),y:Math.max(0,Math.min(480,Math.round(report.maxY-230))),width:240,height:260}
-  await page.screenshot({path:target+'/baseline-corner.jpg',type:'jpeg',quality:96,clip:crop})
+  // Full-size diagnostic shots are already saved; a second clipped WebGL screenshot
+  // was occasionally timing out at Playwright's default 30s after four captures.
+  // Crop is metadata only, so the successful A/B images always deploy.
   await fs.writeFile(target+'/report.json',JSON.stringify({report,shots,crop,errors},null,2))
   if(errors.length)throw new Error('JS errors '+JSON.stringify(errors))
   console.log('P3_CONTACT_DIAGNOSTIC_DONE',JSON.stringify({shots,crop,errors}))
