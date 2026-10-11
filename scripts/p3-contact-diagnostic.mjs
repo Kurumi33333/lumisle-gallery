@@ -66,6 +66,43 @@ try{
   // was occasionally timing out at Playwright's default 30s after four captures.
   // Crop is metadata only, so the successful A/B images always deploy.
   await fs.writeFile(target+'/report.json',JSON.stringify({report,shots,crop,errors},null,2))
+  // Candidate QA: same 960x740 lens, same stopped cover pose, but BOTH
+  // actual back and spine metal are locally rebuilt at ray-measured corners.
+  // This is only a preview; compare the same pixels before approval.
+  try{
+    await page.goto(base+'/?codec=meshopt&qa=1&props=off&look=hero&fps=24&dpr=1&cornerFit=contact',
+      {waitUntil:'domcontentloaded',timeout:90000})
+    await page.waitForFunction(()=>window.__LUMISLE_LOAD_STATE__?.bookReady &&
+      window.__TEST_STAGE__?.getIntroState?.()==='completed',null,
+      {timeout:180000,polling:850})
+    await page.evaluate(()=>{
+      const s=window.__TEST_STAGE__
+      s.playIntro()
+      window.__DEBUG_INTRO_TL__.pause(0)
+      Object.assign(s.intro.poseRef.current,{
+        posX:12.3,posY:94,posZ:82,rotX:34,rotY:-4.5,rotZ:-2.2,scale:.59
+      })
+      s.intro.coverOpenRef.current.val=0
+      s.intro.flipCascadeRef.current.val=0
+      s.intro.displayedCascadeRef.current.val=0
+    })
+    await page.waitForFunction(()=>window.__CLOSED_SHELL_ALIGNMENT__?.coverEase===0 &&
+      window.__TEST_STAGE__?.getIntroState?.()==='playing',
+      null,{timeout:90000,polling:800})
+    await page.waitForTimeout(500)
+    const candidateStats=await page.evaluate(()=>window.__P3_CONTACT_CORRECTION__)
+    if(!(candidateStats?.back?.modified>100&&candidateStats?.spine?.modified>100))
+      throw Error('Contact fairing did not edit both real GLBs: '+JSON.stringify(candidateStats))
+    const candidate=await page.screenshot({path:target+'/contact.jpg',type:'jpeg',
+      quality:88,timeout:100000})
+    shots.contact=candidate.length
+    await fs.writeFile(target+'/contact-report.json',JSON.stringify({candidateStats,
+      screenshotBytes:candidate.length},null,2))
+    console.log('P3_CONTACT_CANDIDATE',JSON.stringify({candidateStats,bytes:candidate.length}))
+  }catch(err){
+    await fs.writeFile(target+'/candidate-failure.txt',String(err))
+    console.warn('P3_CONTACT_CANDIDATE_PENDING_QA',String(err))
+  }
   if(errors.length)throw new Error('JS errors '+JSON.stringify(errors))
   console.log('P3_CONTACT_DIAGNOSTIC_DONE',JSON.stringify({shots,crop,errors}))
 } catch(e){
