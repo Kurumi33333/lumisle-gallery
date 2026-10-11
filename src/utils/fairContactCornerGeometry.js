@@ -13,16 +13,22 @@ const smooth = t=>{
   const v=Math.max(0,Math.min(1,t))
   return v*v*(3-2*v)
 }
+// GLTF child mesh coordinates have an additional imported node transform.
+// Do not substitute the authored cover's local/world coordinates here.
 const CONFIG=Object.freeze({
   back: Object.freeze({
-    xCenter:0.0, yCenter:0.0, xRadius:0.19,yRadius:0.14,
-    zStart:0.245,zEnd:0.465,
-    moveX:0.008,moveY:0.009,moveZ:-0.090,
+    // Actual decoded GLB MESH-LOCAL rays: (-.71668,.03516,.99351)
+    // and (-.58518,.03905,.99758), NOT world/raw-cover coordinates.
+    xCenter:-0.65,yCenter:0.012,xRadius:0.29,yRadius:0.18,
+    zStart:0.690,zEnd:1.012,
+    moveX:0.018,moveY:0.015,moveZ:-0.100,
   }),
   spine: Object.freeze({
-    xCenter:-0.067,yCenter:-0.030,xRadius:0.17,yRadius:0.15,
-    zStart:0.245,zEnd:0.465,
-    moveX:0.011,moveY:0.012,moveZ:-0.076,
+    // Actual decoded GLB MESH-LOCAL rays: (-.05436,-.07027,.9991)
+    // and (.0695,-.25653,.91511). These are the dangling parts.
+    xCenter:-0.01,yCenter:-0.14,xRadius:0.24,yRadius:0.27,
+    zStart:0.690,zEnd:1.012,
+    moveX:0.019,moveY:0.018,moveZ:-0.103,
   }),
 })
 export const P3_CONTACT_CONFIG=CONFIG
