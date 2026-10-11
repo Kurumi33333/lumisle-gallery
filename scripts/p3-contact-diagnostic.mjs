@@ -42,7 +42,12 @@ try{
         if(hits.length)samples.push({pixel:[x,y],hits:hits.slice(0,5)})
       }
     }
-    return {bounds,minX,maxY,samples,visible:api.getVisible(),shell:window.__CLOSED_SHELL_ALIGNMENT__}
+    // Known protruding pixels from earlier exact-pose frame studies.
+    const landmarks=[[444,559],[450,569],[455,576],[461,579],[468,572],
+      [475,574],[488,570],[492,583],[502,580],[506,577],
+      [480,566],[495,562],[455,555],[470,560],[482,559]]
+    const fixedHits=landmarks.map(([x,y])=>({pixel:[x,y],hits:api.pick(x,y)}))
+    return {bounds,minX,maxY,samples,fixedHits,visible:api.getVisible(),shell:window.__CLOSED_SHELL_ALIGNMENT__}
   })
   console.log('P3_CONTACT_MESH_HITS',JSON.stringify(report))
   const shots={}
