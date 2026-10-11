@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 /**
  * Closed-book P3 corner contact experiment. The offending pixels raycast to
  * the BACK cover's actual gold face (local z≈0.46, y≈0) and the SPINE's gold
@@ -39,6 +40,18 @@ export function fairPhysicalContactCorner(geometry,part) {
   if(!p)return {geometry,modified:0,maxShiftMm:0}
   const cfg=CONFIG[part]
   const clone=geometry.clone()
+  // Critical: Meshopt-loaded GLBs use NORMALIZED Int16 positions. Three's
+  // BufferAttribute.setXYZ writes directly to that integer array; passing a
+  // decoded float silently truncates it to zero and shreds the brass relief.
+  // Dequantize the cloned POSITION stream before ANY floating-point sculpt.
+  // UVs, index topology, original geometry and materials are not touched.
+  const floatPositions=new Float32Array(p.count*3)
+  for(let i=0;i<p.count;i++){
+    floatPositions[i*3]=p.getX(i)
+    floatPositions[i*3+1]=p.getY(i)
+    floatPositions[i*3+2]=p.getZ(i)
+  }
+  clone.setAttribute('position',new THREE.Float32BufferAttribute(floatPositions,3))
   const dst=clone.getAttribute('position')
   let modified=0,maxShift=0,tipCount=0
   for(let i=0;i<p.count;i++){
