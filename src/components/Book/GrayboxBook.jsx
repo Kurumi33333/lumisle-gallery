@@ -142,6 +142,7 @@ export function GrayboxBook({
       }).slice(0,8).map(h=>({
         part:resolve(h),face:h.faceIndex,
         pos:h.point.toArray().map(v=>+v.toFixed(5)),
+        local:h.object.worldToLocal(h.point.clone()).toArray().map(v=>+v.toFixed(5)),
         distance:+h.distance.toFixed(5)
       }))
     }
