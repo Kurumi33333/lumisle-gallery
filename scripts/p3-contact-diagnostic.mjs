@@ -70,7 +70,7 @@ try{
   // actual back and spine metal are locally rebuilt at ray-measured corners.
   // This is only a preview; compare the same pixels before approval.
   try{
-    await page.goto(base+'/?codec=meshopt&qa=1&props=off&look=hero&fps=24&dpr=1&cornerFit=contact',
+    await page.goto(base+'/?codec=meshopt&qa=1&props=off&look=hero&fps=24&dpr=1&cornerFit=spineSurgery',
       {waitUntil:'domcontentloaded',timeout:90000})
     await page.waitForFunction(()=>window.__LUMISLE_LOAD_STATE__?.bookReady &&
       window.__TEST_STAGE__?.getIntroState?.()==='completed',null,
@@ -90,18 +90,18 @@ try{
       window.__TEST_STAGE__?.getIntroState?.()==='playing',
       null,{timeout:90000,polling:800})
     await page.waitForTimeout(500)
-    const candidateStats=await page.evaluate(()=>window.__P3_CONTACT_CORRECTION__)
-    if(!(candidateStats?.back?.modified>100&&candidateStats?.spine?.modified>100))
-      throw Error('Contact fairing did not edit both real GLBs: '+JSON.stringify(candidateStats))
+    const candidateStats=await page.evaluate(()=>window.__P3_SPINE_ISLAND_REPORT__)
+    if(!(candidateStats?.cutFaces>1000&&candidateStats?.cutFaces<3501))
+      throw Error('Spine connected-component surgery scope invalid: '+JSON.stringify(candidateStats))
     const candidate=await page.screenshot({path:target+'/contact.jpg',type:'jpeg',
       quality:88,timeout:100000})
     shots.contact=candidate.length
     await fs.writeFile(target+'/contact-report.json',JSON.stringify({candidateStats,
       screenshotBytes:candidate.length},null,2))
-    console.log('P3_CONTACT_CANDIDATE',JSON.stringify({candidateStats,bytes:candidate.length}))
+    console.log('P3_SPINE_ISLAND_CANDIDATE',JSON.stringify({candidateStats,bytes:candidate.length}))
   }catch(err){
     await fs.writeFile(target+'/candidate-failure.txt',String(err))
-    console.warn('P3_CONTACT_CANDIDATE_PENDING_QA',String(err))
+    console.warn('P3_SPINE_ISLAND_CANDIDATE_PENDING_QA',String(err))
   }
   if(errors.length)throw new Error('JS errors '+JSON.stringify(errors))
   console.log('P3_CONTACT_DIAGNOSTIC_DONE',JSON.stringify({shots,crop,errors}))
