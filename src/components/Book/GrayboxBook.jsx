@@ -8,6 +8,7 @@ import { getIntroPageFrame } from '../../utils/introPageFrame.js'
 import { introCoverVisibility } from '../../utils/introCoverVisibility.js'
 import { rightWingPivotXForCoverEase } from '../../utils/closedShellAlignment.js'
 import { sculptRearScene } from '../../utils/sculptBackCornerGeometry.js'
+import { fairContactScene } from '../../utils/fairContactCornerGeometry.js'
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
@@ -338,9 +339,22 @@ export function GrayboxBook({
           const result = sculptRearScene(sculpt)
           window.__P3_CORNER_SCULPT__ = result
         }
+        if(typeof window!=='undefined' &&
+          new URLSearchParams(window.location.search).get('cornerFit')==='contact'){
+          const backStats=fairContactScene(sculpt,'back')
+          window.__P3_CONTACT_CORRECTION__={...window.__P3_CONTACT_CORRECTION__,back:backStats}
+        }
         return sculpt
       })(),
-      spineMesh: tunePart(spineGltf.scene),
+      spineMesh: (() => {
+        const spine=tunePart(spineGltf.scene)
+        if(typeof window!=='undefined' &&
+          new URLSearchParams(window.location.search).get('cornerFit')==='contact'){
+          const spineStats=fairContactScene(spine,'spine')
+          window.__P3_CONTACT_CORRECTION__={...window.__P3_CONTACT_CORRECTION__,spine:spineStats}
+        }
+        return spine
+      })(),
     }
   }, [frontCoverGltf.scene, backCoverGltf.scene, spineGltf.scene])
 
