@@ -20,6 +20,9 @@ export const EXTERIOR_CUT_PROFILE=Object.freeze({
 
 export function carveAuthoredCoverGeometry(geometry,options={}) {
   const conf={...EXTERIOR_CUT_PROFILE,...options}
+  // P10 clears the formerly broken long-edge metal only when the replacement
+  // side filigree is also mounted. Preserve the central relief and top/bottom.
+  if(conf.clearSideBands)conf.maxAffectedFraction=0.78
   const positions=geometry?.getAttribute?.('position')
   const srcIndex=geometry?.index
   if(!positions||!srcIndex||srcIndex.count%3!==0)
@@ -53,7 +56,7 @@ export function carveAuthoredCoverGeometry(geometry,options={}) {
       // side filigree while freeing space for the new physical brass guards.
       const atSide=x<xmin||x>xmax
       const atEnd=z<zmin||z>zmax
-      if(atSide&&atEnd){
+      if(atSide && (conf.clearSideBands || atEnd)){
         preserve=false
         break
       }
@@ -80,11 +83,11 @@ export function carveAuthoredCoverGeometry(geometry,options={}) {
   }
 }
 
-export function carveAuthoredCoverScene(root,label) {
+export function carveAuthoredCoverScene(root,label,options={}) {
   const report={label,meshes:0,removed:0,faces:0}
   root.traverse(node=>{
     if(!node.isMesh||!node.geometry?.index)return
-    const r=carveAuthoredCoverGeometry(node.geometry)
+    const r=carveAuthoredCoverGeometry(node.geometry,options)
     node.geometry=r.geometry
     report.meshes++
     report.removed+=r.removed
