@@ -9,7 +9,7 @@ import { introGlowIntensity, settledGlowIntensity } from '../utils/introLighting
 import { heroFraming } from '../utils/heroComposition.js'
 import { isObliqueCamera, obliqueFraming, OBLIQUE_CAMERA } from '../utils/obliqueFraming.js'
 import { isFrontCamera, frontFraming, FRONT_CAMERA } from '../utils/frontFraming.js'
-import { HEIRLOOM_PASS } from '../utils/heirloomPage.js'
+import { HEIRLOOM_PASS, heirloomCameraScale } from '../utils/heirloomPage.js'
 
 const OBLIQUE_CAMERA_ACTIVE = typeof window !== 'undefined' && isObliqueCamera(window.location.search)
 const FRONT_CAMERA_ACTIVE = typeof window !== 'undefined' && isFrontCamera(window.location.search)
@@ -55,7 +55,7 @@ export function ResponsiveMasterCamera({ orbitEnabled = false, cameraZoom = 1.0 
     const front = FRONT_CAMERA_ACTIVE ? frontFraming(aspect, cameraZoom) : null
     const view = front || oblique
     camera.zoom = view ? view.zoom : hero ? hero.zoom : cameraZoom
-    if (HEIRLOOM_PASS) camera.zoom *= 1.13 // heavier presence, same straight-on camera
+    if (HEIRLOOM_PASS) camera.zoom *= heirloomCameraScale(aspect) // no header/pager collision
     const pos = front ? FRONT_CAMERA.position : oblique ? OBLIQUE_CAMERA.position : CAM_POS
     camera.position.set(pos[0],pos[1],pos[2])
     camera.lookAt(
