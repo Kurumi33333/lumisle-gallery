@@ -10,6 +10,7 @@ import { rightWingPivotXForCoverEase } from '../../utils/closedShellAlignment.js
 import { sculptRearScene } from '../../utils/sculptBackCornerGeometry.js'
 import { fairContactScene } from '../../utils/fairContactCornerGeometry.js'
 import { cutIsolatedSpineCornerScene } from '../../utils/cutSpineCornerIslands.js'
+import { trimSpineTerminalScene } from '../../utils/trimSpineTerminalGeometry.js'
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
@@ -349,6 +350,10 @@ export function GrayboxBook({
       })(),
       spineMesh: (() => {
         const spine=tunePart(spineGltf.scene)
+        if(typeof window!=='undefined' &&
+          new URLSearchParams(window.location.search).get('cornerFit')==='spineTrim'){
+          window.__P3_SPINE_TRIM_REPORT__=trimSpineTerminalScene(spine)
+        }
         if(typeof window!=='undefined' &&
           new URLSearchParams(window.location.search).get('cornerFit')==='spineSurgery'){
           window.__P3_SPINE_ISLAND_REPORT__=cutIsolatedSpineCornerScene(spine)
