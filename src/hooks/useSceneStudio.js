@@ -1,3 +1,4 @@
+import { selectedBookRotation } from '../utils/bookStraightening.js'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { lightingPassEnabled, P1_KEY_POSITION_MM, P1_LIGHTING_PRESET } from '../utils/p1Lighting.js'
 
@@ -27,9 +28,7 @@ export const INITIAL_STUDIO_CONFIG = {
       posX: 12.3,
       posY: 94.0,
       posZ: 82.0,
-      rotX: 34.0,
-      rotY: -4.5,
-      rotZ: -2.2,
+      ...selectedBookRotation(typeof window === 'undefined' ? '' : window.location.search),
       scale: 0.59,
       breathingEnabled: false,
       breathAmp: 0.0,
