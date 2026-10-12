@@ -19,7 +19,7 @@ import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 import { CASE_PASS, CASE_PROFILE, makeCaseAssembly } from '../../utils/physicalCaseGeometry.js'
 import { EXTERIOR_PASS, EXTERIOR_CASE, makeExteriorCaseGeometry, RIVET_SEATS, guardRivetPosition } from '../../utils/exteriorCaseGeometry.js'
 import { carveAuthoredCoverScene } from '../../utils/carveAuthoredCover.js'
-import { makeRebuiltSpine, REBUILT_SPINE } from '../../utils/rebuiltSpineGeometry.js'
+import { makeRebuiltSpine, REBUILT_SPINE, REBUILD_SPINE_PASS } from '../../utils/rebuiltSpineGeometry.js'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -292,7 +292,7 @@ export function GrayboxBook({
         const spine = tunePart(spineGltf.scene)
         // Historical PR35 clean-up: only the redundant closed-spine metal tip.
         // The 3D artwork and authored cover UVs remain untouched.
-        if(HEIRLOOM_PASS && !EXTERIOR_PASS && typeof window!=='undefined') {
+        if(HEIRLOOM_PASS && !REBUILD_SPINE_PASS && typeof window!=='undefined') {
           window.__P6_SPINE_TRIM__=trimSpineTerminalScene(spine)
         }
         return spine
@@ -443,7 +443,7 @@ export function GrayboxBook({
   // sculptures and all dynamic-page/intro anchors are left untouched.
   const physicalCase = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? makeCaseAssembly() : null, [])
   const exteriorCase = useMemo(() => EXTERIOR_PASS ? makeExteriorCaseGeometry() : null, [])
-  const rebuiltSpine = useMemo(() => EXTERIOR_PASS ? makeRebuiltSpine() : null, [])
+  const rebuiltSpine = useMemo(() => REBUILD_SPINE_PASS ? makeRebuiltSpine() : null, [])
   const exteriorLeather = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
     map:leatherDiff,normalMap:leatherNor,roughnessMap:leatherRough,
     color:'#9d7455',roughness:.69,metalness:0.025,envMapIntensity:.85,
@@ -762,7 +762,7 @@ export function GrayboxBook({
       {/* =================================================================== */}
       {/* A. When closed (cEase < 0.15): Authentic 3D Grimoire Spine on the left edge */}
       <group ref={closedSpineRef} name="ClosedSpine" position={[0, COVER_THICK / 2, 0]}>
-        {!EXTERIOR_PASS && (
+        {!REBUILD_SPINE_PASS && (
           <group scale={[GRIMOIRE_SCALE, GRIMOIRE_SCALE, GRIMOIRE_SCALE]}>
             <primitive object={spineMesh} />
           </group>
