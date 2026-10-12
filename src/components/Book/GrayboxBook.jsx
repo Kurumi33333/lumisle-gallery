@@ -16,6 +16,7 @@ import {
   MIN_BLOCK_THICKNESS, pageGutterAnchor, blockThicknessPair,
 } from '../../utils/boundPageMath.js'
 import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
+import { CASE_PASS, CASE_PROFILE, makeCaseAssembly } from '../../utils/physicalCaseGeometry.js'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -423,6 +424,15 @@ export function GrayboxBook({
   const leftPaperGeometry = useMemo(() => makeBoundPhotoCrown('left'), [])
   const rightPaperGeometry = useMemo(() => makeBoundPhotoCrown('right'), [])
   const layeredBlockGeometry = useMemo(() => makeLayeredPageBlock(), [])
+  // Real solid bevelled leather casing is strictly opt-in. The source GLB
+  // sculptures and all dynamic-page/intro anchors are left untouched.
+  const physicalCase = useMemo(() => CASE_PASS ? makeCaseAssembly() : null, [])
+  const caseEdgeMaterial = useMemo(() => CASE_PASS ? new THREE.MeshStandardMaterial({
+    color:'#28170f',roughness:0.82,metalness:0.02,envMapIntensity:0.42,
+  }) : null, [])
+  const caseWeltMaterial = useMemo(() => CASE_PASS ? new THREE.MeshStandardMaterial({
+    color:'#806744',roughness:0.59,metalness:0.60,envMapIntensity:0.68,
+  }) : null, [])
   const leftPaperRef = useRef()
   const rightPaperRef = useRef()
   const pageAnchorsRef = useRef({
@@ -433,7 +443,13 @@ export function GrayboxBook({
     leftPaperGeometry.dispose()
     rightPaperGeometry.dispose()
     layeredBlockGeometry.dispose()
-  }, [leftPaperGeometry, rightPaperGeometry, layeredBlockGeometry])
+    if(physicalCase) {
+      Object.values(physicalCase).forEach(geometry => geometry.dispose())
+    }
+    caseEdgeMaterial?.dispose()
+    caseWeltMaterial?.dispose()
+  }, [leftPaperGeometry, rightPaperGeometry, layeredBlockGeometry,
+      physicalCase, caseEdgeMaterial, caseWeltMaterial])
 
   const rightBlockMaterials = useMemo(() => {
     return [
@@ -732,6 +748,16 @@ export function GrayboxBook({
         position={[-0.010, COVER_THICK / 2, 0]}
         rotation={[0, 0, -WING_TILT]}
       >
+        {physicalCase && (
+          <group name="PhysicalFrontCase">
+            <mesh name="FrontCaseBoardSolid" geometry={physicalCase.board}
+              position={[-CASE_PROFILE.width/2,0,0]}
+              material={[coverMaterial,caseEdgeMaterial]} receiveShadow />
+            <mesh name="FrontCaseInsetWelt" geometry={physicalCase.welt}
+              position={[-CASE_PROFILE.width/2,0,0]}
+              material={caseWeltMaterial} />
+          </group>
+        )}
         {/* Authentic Front Cover Sculpt from User's Grimoire */}
         <group
           name="FrontCoverSculpt"
@@ -750,7 +776,8 @@ export function GrayboxBook({
           castShadow
           receiveShadow
         >
-          <boxGeometry args={[BLOCK_W + 0.012, 0.002, BLOCK_L + 0.012]} />
+          {physicalCase ? <primitive object={physicalCase.liner} attach="geometry" /> :
+            <boxGeometry args={[BLOCK_W + 0.012, 0.002, BLOCK_L + 0.012]} />}
         </mesh>
 
         {/* Left Page Block (Verso Stack) */}
@@ -800,6 +827,16 @@ export function GrayboxBook({
         position={[0.010, COVER_THICK / 2, 0]}
         rotation={[0, 0, WING_TILT]}
       >
+        {physicalCase && (
+          <group name="PhysicalBackCase">
+            <mesh name="BackCaseBoardSolid" geometry={physicalCase.board}
+              position={[CASE_PROFILE.width/2,0,0]}
+              material={[coverMaterial,caseEdgeMaterial]} receiveShadow />
+            <mesh name="BackCaseInsetWelt" geometry={physicalCase.welt}
+              position={[CASE_PROFILE.width/2,0,0]}
+              material={caseWeltMaterial} />
+          </group>
+        )}
         {/* Authentic Back Cover Sculpt from User's Grimoire */}
         <group
           name="BackCoverSculpt"
@@ -817,7 +854,8 @@ export function GrayboxBook({
           castShadow
           receiveShadow
         >
-          <boxGeometry args={[BLOCK_W + 0.012, 0.002, BLOCK_L + 0.012]} />
+          {physicalCase ? <primitive object={physicalCase.liner} attach="geometry" /> :
+            <boxGeometry args={[BLOCK_W + 0.012, 0.002, BLOCK_L + 0.012]} />}
         </mesh>
 
         {/* Right Page Block (Recto Stack) */}
