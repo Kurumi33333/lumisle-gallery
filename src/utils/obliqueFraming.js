@@ -6,9 +6,9 @@ export const isObliqueCamera = (search='') =>
 
 export const OBLIQUE_CAMERA = Object.freeze({
   position: Object.freeze([0.235, 0.395, 0.790]),
-  target: Object.freeze([0.010, 0.064, 0.052]),
-  desktopZoom: 1.42,
-  portraitZoom: 1.10,
+  target: Object.freeze([0.010, 0.095, 0.052]),
+  desktopZoom: 1.31,
+  portraitZoom: 1.08,
 })
 
 export function obliqueFraming(aspect,userZoom=1){
