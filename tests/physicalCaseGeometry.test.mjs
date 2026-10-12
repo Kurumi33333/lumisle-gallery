@@ -53,7 +53,7 @@ test('3D stitched welt is recessed, follows both rounded corners and remains ins
 test('no source GLB, opening pivots, skinned page parameters or animation math are changed',()=>{
   const src=readFileSync(new URL('../src/components/Book/GrayboxBook.jsx',import.meta.url),'utf8')
   const profile=readFileSync(new URL('../src/utils/boundPageMath.js',import.meta.url),'utf8')
-  assert.match(src,/CASE_PASS \? makeCaseAssembly\(\) : null/)
+  assert.match(src,/\(CASE_PASS \|\| EXTERIOR_PASS\) \? makeCaseAssembly\(\) : null/)
   assert.match(src,/FrontCaseBoardSolid/)
   assert.match(src,/BackCaseBoardSolid/)
   assert.match(src,/position=\{\[-CASE_PROFILE\.width\/2,0,0\]\}/)
