@@ -444,13 +444,13 @@ export function GrayboxBook({
   const exteriorCase = useMemo(() => EXTERIOR_PASS ? makeExteriorCaseGeometry() : null, [])
   const exteriorLeather = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
     map:leatherDiff,normalMap:leatherNor,roughnessMap:leatherRough,
-    color:'#4b3021',roughness:.74,metalness:0.025,envMapIntensity:.7,
+    color:'#9d7455',roughness:.69,metalness:0.025,envMapIntensity:.85,
   }) : null,[leatherDiff,leatherNor,leatherRough])
   const exteriorBronze = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
-    color:'#98713e',metalness:.87,roughness:.35,envMapIntensity:1.3,
+    color:'#c6a168',metalness:.76,roughness:.31,envMapIntensity:1.45,
   }) : null,[])
   const exteriorHighlight = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
-    color:'#cfac69',metalness:.91,roughness:.28,envMapIntensity:1.6,
+    color:'#e5c58e',metalness:.82,roughness:.27,envMapIntensity:1.6,
   }) : null,[])
   const caseEdgeMaterial = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? new THREE.MeshStandardMaterial({
     color:'#28170f',roughness:0.82,metalness:0.02,envMapIntensity:0.42,
