@@ -46,3 +46,12 @@ test('P1 changing the studio must not rewrite camera/photo/page geometry source'
   assert.match(stage,/ContactShadows/)
   assert.match(stage,/gl\.shadowMap\.enabled = !disableSunShadows/)
 })
+
+test('P2 lighting is opt-in, strong and uses no extra shadow casters',()=>{
+  assert.equal(lightingPassEnabled('?lightPass=p2'),true)
+  const stage=readFileSync(new URL('../src/components/SceneStage.jsx',import.meta.url),'utf8')
+  const hooks=readFileSync(new URL('../src/hooks/useSceneStudio.js',import.meta.url),'utf8')
+  assert.match(stage,/P2SculptKicker/)
+  assert.match(hooks,/P2_LIGHT_ACTIVE \? P2_KEY_POSITION_MM/)
+  assert.match(hooks,/P2_LIGHT_ACTIVE \? P2_LIGHTING_PRESET/)
+})

@@ -7,9 +7,10 @@ import { RelicStudioReflections } from './RelicStudioReflections'
 import { ScenePropsV2 } from './ScenePropsV2'
 import { introGlowIntensity, settledGlowIntensity } from '../utils/introLighting.js'
 import { heroFraming } from '../utils/heroComposition.js'
-import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE } from '../utils/p1Lighting.js'
+import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE, P2_BOUNCE, P2_KICKER } from '../utils/p1Lighting.js'
 
 const P1_LIGHT_ACTIVE = typeof window !== 'undefined' && lightingPassEnabled(window.location.search)
+const P2_LIGHT_ACTIVE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lightPass') === 'p2'
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
@@ -550,13 +551,16 @@ export function SceneStage({
       {/* P1: one inexpensive unshadowed wood/gold bounce, no extra shadow pass. */}
       {P1_LIGHT_ACTIVE && <pointLight
         name="P1WarmTableBounce"
-        position={P1_BOUNCE.position}
-        intensity={P1_BOUNCE.intensity}
-        color={P1_BOUNCE.color}
-        distance={P1_BOUNCE.distance}
-        decay={P1_BOUNCE.decay}
+        position={P2_LIGHT_ACTIVE ? P2_BOUNCE.position : P1_BOUNCE.position}
+        intensity={P2_LIGHT_ACTIVE ? P2_BOUNCE.intensity : P1_BOUNCE.intensity}
+        color={P2_LIGHT_ACTIVE ? P2_BOUNCE.color : P1_BOUNCE.color}
+        distance={P2_LIGHT_ACTIVE ? P2_BOUNCE.distance : P1_BOUNCE.distance}
+        decay={P2_LIGHT_ACTIVE ? P2_BOUNCE.decay : P1_BOUNCE.decay}
       />}
 
+      {P2_LIGHT_ACTIVE && <pointLight name="P2SculptKicker" position={P2_KICKER.position}
+        intensity={P2_KICKER.intensity} color={P2_KICKER.color}
+        distance={P2_KICKER.distance} decay={P2_KICKER.decay} />}
       {/* ========================================================= */}
       {/* SCENE SURFACES & SHADOWS */}
       {/* ========================================================= */}
