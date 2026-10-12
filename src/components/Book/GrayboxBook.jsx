@@ -20,6 +20,7 @@ import { CASE_PASS, CASE_PROFILE, makeCaseAssembly } from '../../utils/physicalC
 import { EXTERIOR_PASS, EXTERIOR_CASE, makeExteriorCaseGeometry, RIVET_SEATS, guardRivetPosition } from '../../utils/exteriorCaseGeometry.js'
 import { carveAuthoredCoverScene } from '../../utils/carveAuthoredCover.js'
 import { makeRebuiltSpine, REBUILT_SPINE, REBUILD_SPINE_PASS } from '../../utils/rebuiltSpineGeometry.js'
+import { FILIGREE_PASS, makeMatchedSideFiligree } from '../../utils/sideFiligreeGeometry.js'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -277,14 +278,14 @@ export function GrayboxBook({
       frontCoverMesh: (() => {
         const scene=tunePart(frontCoverGltf.scene)
         if(EXTERIOR_PASS && typeof window!=='undefined') {
-          window.__P8_FRONT_CARVE__=carveAuthoredCoverScene(scene,'front')
+          window.__P8_FRONT_CARVE__=carveAuthoredCoverScene(scene,'front',{clearSideBands:FILIGREE_PASS})
         }
         return scene
       })(),
       backCoverMesh: (() => {
         const scene=tunePart(backCoverGltf.scene)
         if(EXTERIOR_PASS && typeof window!=='undefined') {
-          window.__P8_BACK_CARVE__=carveAuthoredCoverScene(scene,'back')
+          window.__P8_BACK_CARVE__=carveAuthoredCoverScene(scene,'back',{clearSideBands:FILIGREE_PASS})
         }
         return scene
       })(),
@@ -444,6 +445,7 @@ export function GrayboxBook({
   const physicalCase = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? makeCaseAssembly() : null, [])
   const exteriorCase = useMemo(() => EXTERIOR_PASS ? makeExteriorCaseGeometry() : null, [])
   const rebuiltSpine = useMemo(() => REBUILD_SPINE_PASS ? makeRebuiltSpine() : null, [])
+  const sideFiligree = useMemo(() => FILIGREE_PASS ? makeMatchedSideFiligree() : null, [])
   const exteriorLeather = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
     map:leatherDiff,normalMap:leatherNor,roughnessMap:leatherRough,
     color:'#9d7455',roughness:.69,metalness:0.025,envMapIntensity:.85,
@@ -473,6 +475,9 @@ export function GrayboxBook({
     if(physicalCase) {
       Object.values(physicalCase).forEach(geometry => geometry.dispose())
     }
+    if(sideFiligree){
+      for(const meshes of Object.values(sideFiligree))meshes.forEach(geometry=>geometry.dispose())
+    }
     if(rebuiltSpine){
       rebuiltSpine.body.dispose()
       rebuiltSpine.band.forEach(geometry=>geometry.dispose())
@@ -494,7 +499,7 @@ export function GrayboxBook({
     caseEdgeMaterial?.dispose()
     caseWeltMaterial?.dispose()
   }, [leftPaperGeometry, rightPaperGeometry, layeredBlockGeometry,
-      physicalCase, exteriorCase, rebuiltSpine, exteriorLeather, exteriorBronze, exteriorHighlight,
+      physicalCase, exteriorCase, rebuiltSpine, sideFiligree, exteriorLeather, exteriorBronze, exteriorHighlight,
       caseEdgeMaterial, caseWeltMaterial])
 
   const rightBlockMaterials = useMemo(() => {
@@ -830,6 +835,26 @@ export function GrayboxBook({
             <mesh name="P8FrontLeatherShell"
               geometry={exteriorCase.shell} position={[0,-0.0011,0]}
               material={[exteriorLeather,caseEdgeMaterial]} receiveShadow castShadow />
+            {sideFiligree && (
+              <group name="P10FrontCoherentGoldFiligree">
+                {sideFiligree.rails.map((geometry,i)=>(
+                  <mesh key={i} name="P10ContinuousSideRail"
+                    geometry={geometry} material={exteriorBronze} />
+                ))}
+                {sideFiligree.twigs.map((geometry,i)=>(
+                  <mesh key={i} name="P10RaisedGoldBranch"
+                    geometry={geometry} material={exteriorHighlight} />
+                ))}
+                {sideFiligree.rosettes.map((geometry,i)=>(
+                  <mesh key={i} name="P10ReliefRosette"
+                    geometry={geometry} material={exteriorBronze} />
+                ))}
+                {sideFiligree.leaves.map((geometry,i)=>(
+                  <mesh key={i} name="P10CastMetalLeaf"
+                    geometry={geometry} material={exteriorHighlight} />
+                ))}
+              </group>
+            )}
             <mesh name="P8FrontRaisedBrassRail"
               geometry={exteriorCase.outer} material={exteriorBronze} castShadow />
             <mesh name="P8FrontFineInnerBorder"
@@ -943,6 +968,26 @@ export function GrayboxBook({
             <mesh name="P8BackLeatherShell"
               geometry={exteriorCase.shell} position={[0,-0.0011,0]}
               material={[exteriorLeather,caseEdgeMaterial]} receiveShadow castShadow />
+            {sideFiligree && (
+              <group name="P10BackCoherentGoldFiligree">
+                {sideFiligree.rails.map((geometry,i)=>(
+                  <mesh key={i} name="P10ContinuousSideRail"
+                    geometry={geometry} material={exteriorBronze} />
+                ))}
+                {sideFiligree.twigs.map((geometry,i)=>(
+                  <mesh key={i} name="P10RaisedGoldBranch"
+                    geometry={geometry} material={exteriorHighlight} />
+                ))}
+                {sideFiligree.rosettes.map((geometry,i)=>(
+                  <mesh key={i} name="P10ReliefRosette"
+                    geometry={geometry} material={exteriorBronze} />
+                ))}
+                {sideFiligree.leaves.map((geometry,i)=>(
+                  <mesh key={i} name="P10CastMetalLeaf"
+                    geometry={geometry} material={exteriorHighlight} />
+                ))}
+              </group>
+            )}
             <mesh name="P8BackRaisedBrassRail"
               geometry={exteriorCase.outer} material={exteriorBronze} castShadow />
             <mesh name="P8BackFineInnerBorder"
