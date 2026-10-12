@@ -85,6 +85,44 @@ try {
    report[name]={settings,meshes:res,bytes:im.length}
    console.log('P3_ENDCAP_CASE',name,JSON.stringify(res))
  }
+ // Verify that the *application* URL flag reproduces the same frame as
+ // spine-low-mid. This catches wiring/clone/decoder differences missed by
+ // editing the scene directly inside Playwright.
+ await page.goto('http://127.0.0.1:4173/?codec=meshopt&qa=1&props=off&look=hero&fps=24&dpr=1&cornerFit=spineTrim',
+   {waitUntil:'domcontentloaded',timeout:90000})
+ await page.waitForFunction(()=>window.__LUMISLE_LOAD_STATE__?.bookReady &&
+   window.__TEST_STAGE__?.getIntroState?.()==='completed',
+   null,{timeout:180000,polling:750})
+ const wired=await page.evaluate(()=>{
+   const s=window.__TEST_STAGE__
+   s.playIntro();window.__DEBUG_INTRO_TL__.pause(0)
+   Object.assign(s.intro.poseRef.current,{posX:12.3,posY:94,posZ:82,rotX:34,rotY:-4.5,rotZ:-2.2,scale:.59})
+   s.intro.coverOpenRef.current.val=0
+   s.intro.flipCascadeRef.current.val=0
+   s.intro.displayedCascadeRef.current.val=0
+   return window.__P3_SPINE_TRIM_REPORT__
+ })
+ if(wired?.removed!==report['spine-low-mid'].meshes.spine.reduce((n,x)=>n+x.removed,0))
+   throw new Error('P3 deployed trim mismatch '+JSON.stringify(wired))
+ await page.waitForFunction(()=>window.__CLOSED_SHELL_ALIGNMENT__?.coverEase===0 &&
+   window.__TEST_STAGE__?.getIntroState?.()==='playing',
+   null,{timeout:90000,polling:750})
+ await page.waitForTimeout(700)
+ const wiredImage=await page.screenshot({path:target+'/spine-trim-wired.jpg',type:'jpeg',quality:88,timeout:100000})
+ if(wiredImage.length<12000)throw new Error('P3 wired repair screenshot empty')
+ report['spine-trim-wired']={wired,bytes:wiredImage.length}
+ // Open-cover regression: the closed spine must go away at the transition;
+ // the photo/page rig is untouched.
+ await page.evaluate(()=>{window.__TEST_STAGE__.intro.coverOpenRef.current.val=.65})
+ await page.waitForFunction(()=>window.__CLOSED_SHELL_ALIGNMENT__?.coverEase>.6,
+   null,{timeout:30000,polling:500})
+ const opened=await page.evaluate(()=>({
+   ease:window.__CLOSED_SHELL_ALIGNMENT__?.coverEase,
+   closedSpineVisible:window.__SCENE__?.getObjectByName('ClosedSpine')?.visible,
+   alignment:window.__CLOSED_SHELL_ALIGNMENT__,
+ }))
+ if(opened.closedSpineVisible!==false)throw new Error('P3 closed spine remained visible after open')
+ report['open-transition']={opened}
  await fs.writeFile(target+'/report.json',JSON.stringify({report,errors},null,2))
  if(errors.length)throw new Error('JS errors: '+errors.join('; '))
  console.log('P3_ENDCAP_SWEEP_SUCCESS',Object.keys(report).length)
