@@ -3,7 +3,7 @@
  *
  * P7 proved a board UNDER the intact authored front/back GLB is visually
  * invisible. P8 retains the valuable central gold celestial relief but clears
- * its authored peripheral hardware so an ACTUAL replacement frame and four
+ * only its FOUR corner protectors so an ACTUAL replacement frame and four
  * individually modeled metal guards can be seen.
  *
  * A clone of each decoded, indexed GLB BufferGeometry is used. Its normalized
@@ -15,7 +15,7 @@ export const EXTERIOR_CUT_PROFILE=Object.freeze({
   sideFraction:0.17,
   endFraction:0.16,
   minAffectedFaces:5000,
-  maxAffectedFraction:0.87,
+  maxAffectedFraction:0.40,
 })
 
 export function carveAuthoredCoverGeometry(geometry,options={}) {
@@ -47,7 +47,13 @@ export function carveAuthoredCoverGeometry(geometry,options={}) {
       const id=srcIndex.getX(i+j)
       vertexIndex[j]=id
       const x=positions.getX(id),z=positions.getZ(id)
-      if(x<xmin||x>xmax||z<zmin||z>zmax){
+      // Four CORNERS, not the union of entire outer side and end strips.
+      // The original 55% perimeter trim erased nearly all authored tooling.
+      // This intersection retains the continuous patinated leather and
+      // side filigree while freeing space for the new physical brass guards.
+      const atSide=x<xmin||x>xmax
+      const atEnd=z<zmin||z>zmax
+      if(atSide&&atEnd){
         preserve=false
         break
       }
