@@ -1,0 +1,93 @@
+/**
+ * Non-destructive replacement of the old full-width sculpt's corner/edge band.
+ *
+ * P7 proved a board UNDER the intact authored front/back GLB is visually
+ * invisible. P8 retains the valuable central gold celestial relief but clears
+ * its authored peripheral hardware so an ACTUAL replacement frame and four
+ * individually modeled metal guards can be seen.
+ *
+ * A clone of each decoded, indexed GLB BufferGeometry is used. Its normalized
+ * Int16 attributes (Meshopt/KHR_mesh_quantization) are read with getX/getZ,
+ * NEVER directly from their raw int16 array. All other attributes, images,
+ * authored GLBs, animations and external loaders are left untouched.
+ */
+export const EXTERIOR_CUT_PROFILE=Object.freeze({
+  sideFraction:0.17,
+  endFraction:0.16,
+  minAffectedFaces:5000,
+  maxAffectedFraction:0.87,
+})
+
+export function carveAuthoredCoverGeometry(geometry,options={}) {
+  const conf={...EXTERIOR_CUT_PROFILE,...options}
+  const positions=geometry?.getAttribute?.('position')
+  const srcIndex=geometry?.index
+  if(!positions||!srcIndex||srcIndex.count%3!==0)
+    throw new Error('P8 expects a decoded indexed sculpt with position')
+  if(!(conf.sideFraction>0&&conf.sideFraction<.35&&
+    conf.endFraction>0&&conf.endFraction<.35&&
+    conf.minAffectedFaces>=0&&conf.maxAffectedFraction>0&&conf.maxAffectedFraction<1))
+    throw new Error('P8 invalid original-sculpt clearance zone')
+  const bounds=geometry.boundingBox || (geometry.computeBoundingBox(),geometry.boundingBox)
+  const rx=bounds.max.x-bounds.min.x
+  const rz=bounds.max.z-bounds.min.z
+  const xmin=bounds.min.x+conf.sideFraction*rx
+  const xmax=bounds.max.x-conf.sideFraction*rx
+  const zmin=bounds.min.z+conf.endFraction*rz
+  const zmax=bounds.max.z-conf.endFraction*rz
+  // Safety: coarse GLB extents must not have been normalized away by a loader.
+  if(!(rx>.01&&rz>.01))throw Error('P8 sculpt has unexpected degenerate bounds')
+  const clone=geometry.clone()
+  const dst=clone.index
+  const vertexIndex=new Uint32Array(3)
+  let affected=0
+  for(let i=0;i<srcIndex.count;i+=3){
+    let preserve=true
+    for(let j=0;j<3;j++){
+      const id=srcIndex.getX(i+j)
+      vertexIndex[j]=id
+      const x=positions.getX(id),z=positions.getZ(id)
+      if(x<xmin||x>xmax||z<zmin||z>zmax){
+        preserve=false
+        break
+      }
+    }
+    if(preserve)continue
+    const pivot=vertexIndex[0]
+    dst.setX(i,pivot);dst.setX(i+1,pivot);dst.setX(i+2,pivot)
+    affected++
+  }
+  const faces=srcIndex.count/3
+  if(affected<conf.minAffectedFaces||affected/faces>conf.maxAffectedFraction){
+    clone.dispose()
+    throw new Error('P8 perimeter trimming fails safety limits: '+affected+'/'+faces)
+  }
+  dst.needsUpdate=true
+  return {
+    geometry:clone,removed:affected,faces,
+    fraction:affected/faces,
+    preservedFaces:faces-affected,
+    decodedBounds:{
+      x:[bounds.min.x,bounds.max.x],
+      z:[bounds.min.z,bounds.max.z],
+    }
+  }
+}
+
+export function carveAuthoredCoverScene(root,label) {
+  const report={label,meshes:0,removed:0,faces:0}
+  root.traverse(node=>{
+    if(!node.isMesh||!node.geometry?.index)return
+    const r=carveAuthoredCoverGeometry(node.geometry)
+    node.geometry=r.geometry
+    report.meshes++
+    report.removed+=r.removed
+    report.faces+=r.faces
+    report.decodedBounds=r.decodedBounds
+  })
+  if(report.meshes!==1||report.removed<5000)
+    throw new Error('P8 original cover GLB topology changed: '+label)
+  report.preserved=report.faces-report.removed
+  report.fraction=report.removed/report.faces
+  return report
+}
