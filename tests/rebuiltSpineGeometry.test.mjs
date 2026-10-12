@@ -40,7 +40,7 @@ test('original GLB is not mutated: closed-spine replacement is opt-in and open b
   assert.match(src,/!REBUILD_SPINE_PASS && \(/)
   assert.match(src,/name="P9ClosedSpinePhysicalReplacement"/)
   assert.match(src,/name="P9LeatherSpineBody"/)
-  assert.match(src,/name="P9BronzeSpineFerrule/)
+  assert.match(src,/P9BronzeSpineFerrule_/)
   assert.match(src,/name="OpenGutter"/)
   assert.match(src,/closedSpineRef.current.visible = cEase < 0\.15/)
   assert.match(src,/rightWingPivotXForCoverEase\(cEase\)/)
