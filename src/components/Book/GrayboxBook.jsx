@@ -19,6 +19,7 @@ import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 import { CASE_PASS, CASE_PROFILE, makeCaseAssembly } from '../../utils/physicalCaseGeometry.js'
 import { EXTERIOR_PASS, EXTERIOR_CASE, makeExteriorCaseGeometry, RIVET_SEATS, guardRivetPosition } from '../../utils/exteriorCaseGeometry.js'
 import { carveAuthoredCoverScene } from '../../utils/carveAuthoredCover.js'
+import { makeRebuiltSpine, REBUILT_SPINE } from '../../utils/rebuiltSpineGeometry.js'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -291,7 +292,7 @@ export function GrayboxBook({
         const spine = tunePart(spineGltf.scene)
         // Historical PR35 clean-up: only the redundant closed-spine metal tip.
         // The 3D artwork and authored cover UVs remain untouched.
-        if(HEIRLOOM_PASS && typeof window!=='undefined') {
+        if(HEIRLOOM_PASS && !EXTERIOR_PASS && typeof window!=='undefined') {
           window.__P6_SPINE_TRIM__=trimSpineTerminalScene(spine)
         }
         return spine
@@ -442,6 +443,7 @@ export function GrayboxBook({
   // sculptures and all dynamic-page/intro anchors are left untouched.
   const physicalCase = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? makeCaseAssembly() : null, [])
   const exteriorCase = useMemo(() => EXTERIOR_PASS ? makeExteriorCaseGeometry() : null, [])
+  const rebuiltSpine = useMemo(() => EXTERIOR_PASS ? makeRebuiltSpine() : null, [])
   const exteriorLeather = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
     map:leatherDiff,normalMap:leatherNor,roughnessMap:leatherRough,
     color:'#9d7455',roughness:.69,metalness:0.025,envMapIntensity:.85,
@@ -471,6 +473,12 @@ export function GrayboxBook({
     if(physicalCase) {
       Object.values(physicalCase).forEach(geometry => geometry.dispose())
     }
+    if(rebuiltSpine){
+      rebuiltSpine.body.dispose()
+      rebuiltSpine.band.forEach(geometry=>geometry.dispose())
+      rebuiltSpine.cap.dispose()
+      rebuiltSpine.ridge.dispose()
+    }
     if(exteriorCase){
       exteriorCase.shell.dispose()
       exteriorCase.outer.dispose()
@@ -484,7 +492,7 @@ export function GrayboxBook({
     caseEdgeMaterial?.dispose()
     caseWeltMaterial?.dispose()
   }, [leftPaperGeometry, rightPaperGeometry, layeredBlockGeometry,
-      physicalCase, exteriorCase, exteriorLeather, exteriorBronze, exteriorHighlight,
+      physicalCase, exteriorCase, rebuiltSpine, exteriorLeather, exteriorBronze, exteriorHighlight,
       caseEdgeMaterial, caseWeltMaterial])
 
   const rightBlockMaterials = useMemo(() => {
@@ -754,9 +762,29 @@ export function GrayboxBook({
       {/* =================================================================== */}
       {/* A. When closed (cEase < 0.15): Authentic 3D Grimoire Spine on the left edge */}
       <group ref={closedSpineRef} name="ClosedSpine" position={[0, COVER_THICK / 2, 0]}>
-        <group scale={[GRIMOIRE_SCALE, GRIMOIRE_SCALE, GRIMOIRE_SCALE]}>
-          <primitive object={spineMesh} />
-        </group>
+        {!EXTERIOR_PASS && (
+          <group scale={[GRIMOIRE_SCALE, GRIMOIRE_SCALE, GRIMOIRE_SCALE]}>
+            <primitive object={spineMesh} />
+          </group>
+        )}
+        {rebuiltSpine && (
+          <group name="P9ClosedSpinePhysicalReplacement">
+            <mesh name="P9LeatherSpineBody" geometry={rebuiltSpine.body}
+              material={exteriorLeather} castShadow receiveShadow />
+            {rebuiltSpine.band.map((geometry,i)=>(
+              <mesh key={i} name={`P9BronzeSpineFerrule_${i}`}
+                geometry={geometry} material={exteriorBronze} castShadow />
+            ))}
+            {[-1,1].map(sign=>(
+              <mesh key={sign} name="P9SolidSpineEndCap"
+                geometry={rebuiltSpine.cap} material={exteriorBronze}
+                position={[REBUILT_SPINE.centreX,REBUILT_SPINE.centreY,
+                  sign*REBUILT_SPINE.length/2]} castShadow />
+            ))}
+            <mesh name="P9AntiqueSpineRidge" geometry={rebuiltSpine.ridge}
+              material={exteriorHighlight} castShadow />
+          </group>
+        )}
       </group>
 
       {/* B. When open (cEase >= 0.15): Seamless Antique Leather Gutter Hinge Plate */}
