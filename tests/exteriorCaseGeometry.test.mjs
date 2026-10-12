@@ -21,11 +21,16 @@ test('P8 exterior is visibly larger than the old P7 concealed inner board',()=>{
   near(v.z,.348,.0001)
   assert.ok(assembly.shell.groups.some(g=>g.materialIndex===1))
   assert.equal(assembly.guards.length,4)
+  assert.equal(assembly.engravings.length,8)
+  assert.equal(assembly.endgrain.length,2)
+  assert.ok(assembly.engravings.every(g=>g.attributes.position.count>150))
+  assert.ok(assembly.endgrain.every(g=>bounds(g).x>0.24))
   assert.ok(bounds(assembly.outer).x>.25 && bounds(assembly.outer).z>.32)
   assert.ok(bounds(assembly.inner).x<bounds(assembly.outer).x)
   assert.ok(assembly.guards.every(g=>g.attributes.position.count>10))
   for(const g of [assembly.shell,assembly.outer,assembly.inner,
-    ...assembly.guards,assembly.rivet])g.dispose()
+    ...assembly.guards,...assembly.engravings,...assembly.endgrain,
+    assembly.rivet])g.dispose()
 })
 
 test('bronze guards occupy all four physical corners, rivets stay on their own guards',()=>{
