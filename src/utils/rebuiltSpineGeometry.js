@@ -14,6 +14,10 @@ import * as THREE from 'three'
  * This spine is 346mm long, centered left of both cover envelopes,
  * spanning the genuine stacked 32mm closed thickness.
  */
+export const REBUILD_SPINE_PASS = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('casePass') === 'exterior' &&
+  new URLSearchParams(window.location.search).get('spinePass') !== 'legacy'
+
 export const REBUILT_SPINE=Object.freeze({
   centreX:-0.039,
   centreY:0.0125,
