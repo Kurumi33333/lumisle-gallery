@@ -7,6 +7,9 @@ import { RelicStudioReflections } from './RelicStudioReflections'
 import { ScenePropsV2 } from './ScenePropsV2'
 import { introGlowIntensity, settledGlowIntensity } from '../utils/introLighting.js'
 import { heroFraming } from '../utils/heroComposition.js'
+import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE } from '../utils/p1Lighting.js'
+
+const P1_LIGHT_ACTIVE = typeof window !== 'undefined' && lightingPassEnabled(window.location.search)
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
@@ -508,12 +511,13 @@ export function SceneStage({
         shadow-mapSize={performanceMode === 'classic' ? [1024, 1024] : [512, 512]}
         shadow-camera-near={0.5}
         shadow-camera-far={4.5}
-        shadow-camera-left={-0.75}
-        shadow-camera-right={0.75}
-        shadow-camera-top={0.75}
-        shadow-camera-bottom={-0.75}
-        shadow-bias={-0.00012}
-        shadow-radius={2.0}
+        shadow-camera-left={P1_LIGHT_ACTIVE ? -P1_SHADOW.cameraHalfExtent : -0.75}
+        shadow-camera-right={P1_LIGHT_ACTIVE ? P1_SHADOW.cameraHalfExtent : 0.75}
+        shadow-camera-top={P1_LIGHT_ACTIVE ? P1_SHADOW.cameraHalfExtent : 0.75}
+        shadow-camera-bottom={P1_LIGHT_ACTIVE ? -P1_SHADOW.cameraHalfExtent : -0.75}
+        shadow-bias={P1_LIGHT_ACTIVE ? P1_SHADOW.bias : -0.00012}
+        shadow-normalBias={P1_LIGHT_ACTIVE ? P1_SHADOW.normalBias : 0}
+        shadow-radius={P1_LIGHT_ACTIVE ? P1_SHADOW.radius : 2.0}
       />
 
       {/* 2. Side Warm Fill Light */}
@@ -542,6 +546,16 @@ export function SceneStage({
         color={lighting.keyLightColor || '#ffe2ba'}
         intensity={(lighting.ambientIntensity ?? 0.62) * 0.28}
       />
+
+      {/* P1: one inexpensive unshadowed wood/gold bounce, no extra shadow pass. */}
+      {P1_LIGHT_ACTIVE && <pointLight
+        name="P1WarmTableBounce"
+        position={P1_BOUNCE.position}
+        intensity={P1_BOUNCE.intensity}
+        color={P1_BOUNCE.color}
+        distance={P1_BOUNCE.distance}
+        decay={P1_BOUNCE.decay}
+      />}
 
       {/* ========================================================= */}
       {/* SCENE SURFACES & SHADOWS */}

@@ -1,4 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
+import { lightingPassEnabled, P1_KEY_POSITION_MM, P1_LIGHTING_PRESET } from '../utils/p1Lighting.js'
+
+const P1_LIGHT_ACTIVE = typeof window !== 'undefined' && lightingPassEnabled(window.location.search)
 
 const CINEMATIC_LIGHT = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('lighting') !== 'classic'
 // Strictly opt-in light study. The unflagged URL is byte-for-byte the frozen
@@ -67,9 +70,9 @@ export const INITIAL_STUDIO_CONFIG = {
     // 7. Key Sun Light Position (Upper-left window diagonal beam matching reference)
     keyLight: {
       name: '☀️ 暖阳主光',
-      posX: -1400.0,
-      posY: 1750.0,
-      posZ: 950.0,
+      posX: P1_LIGHT_ACTIVE ? P1_KEY_POSITION_MM.posX : -1400.0,
+      posY: P1_LIGHT_ACTIVE ? P1_KEY_POSITION_MM.posY : 1750.0,
+      posZ: P1_LIGHT_ACTIVE ? P1_KEY_POSITION_MM.posZ : 950.0,
       rotX: 0.0,
       rotY: 0.0,
       rotZ: 0.0,
@@ -95,6 +98,7 @@ export const INITIAL_STUDIO_CONFIG = {
     deskRoughness: HERO_LOOK ? 0.96 : RELIC_LOOK ? 0.78 : ATELIER_LOOK ? 0.80 : (CINEMATIC_LIGHT ? 0.82 : 0.56),     // Oiled satin finish (subtle creamy specular sheen matching reference table)
     shadowOpacity: HERO_LOOK ? 0.52 : RELIC_LOOK ? 0.46 : ATELIER_LOOK ? 0.42 : 0.55,     // Deep grounding contact shadows
     shadowBlur: HERO_LOOK ? 2.0 : RELIC_LOOK ? 2.15 : ATELIER_LOOK ? 2.3 : 1.8,
+    ...(P1_LIGHT_ACTIVE ? P1_LIGHTING_PRESET : {}),
   },
 
   // Viewport Settings
