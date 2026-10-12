@@ -452,7 +452,7 @@ export function GrayboxBook({
   const exteriorHighlight = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
     color:'#cfac69',metalness:.91,roughness:.28,envMapIntensity:1.6,
   }) : null,[])
-  const caseEdgeMaterial = useMemo(() => CASE_PASS ? new THREE.MeshStandardMaterial({
+  const caseEdgeMaterial = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? new THREE.MeshStandardMaterial({
     color:'#28170f',roughness:0.82,metalness:0.02,envMapIntensity:0.42,
   }) : null, [])
   const caseWeltMaterial = useMemo(() => CASE_PASS ? new THREE.MeshStandardMaterial({
