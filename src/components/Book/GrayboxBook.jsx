@@ -17,6 +17,8 @@ import {
 } from '../../utils/boundPageMath.js'
 import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 import { CASE_PASS, CASE_PROFILE, makeCaseAssembly } from '../../utils/physicalCaseGeometry.js'
+import { EXTERIOR_PASS, EXTERIOR_CASE, makeExteriorCaseGeometry, RIVET_SEATS, guardRivetPosition } from '../../utils/exteriorCaseGeometry.js'
+import { carveAuthoredCoverScene } from '../../utils/carveAuthoredCover.js'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -271,8 +273,20 @@ export function GrayboxBook({
     }
 
     return {
-      frontCoverMesh: tunePart(frontCoverGltf.scene),
-      backCoverMesh: tunePart(backCoverGltf.scene),
+      frontCoverMesh: (() => {
+        const scene=tunePart(frontCoverGltf.scene)
+        if(EXTERIOR_PASS && typeof window!=='undefined') {
+          window.__P8_FRONT_CARVE__=carveAuthoredCoverScene(scene,'front')
+        }
+        return scene
+      })(),
+      backCoverMesh: (() => {
+        const scene=tunePart(backCoverGltf.scene)
+        if(EXTERIOR_PASS && typeof window!=='undefined') {
+          window.__P8_BACK_CARVE__=carveAuthoredCoverScene(scene,'back')
+        }
+        return scene
+      })(),
       spineMesh: (() => {
         const spine = tunePart(spineGltf.scene)
         // Historical PR35 clean-up: only the redundant closed-spine metal tip.
@@ -426,7 +440,18 @@ export function GrayboxBook({
   const layeredBlockGeometry = useMemo(() => makeLayeredPageBlock(), [])
   // Real solid bevelled leather casing is strictly opt-in. The source GLB
   // sculptures and all dynamic-page/intro anchors are left untouched.
-  const physicalCase = useMemo(() => CASE_PASS ? makeCaseAssembly() : null, [])
+  const physicalCase = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? makeCaseAssembly() : null, [])
+  const exteriorCase = useMemo(() => EXTERIOR_PASS ? makeExteriorCaseGeometry() : null, [])
+  const exteriorLeather = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
+    map:leatherDiff,normalMap:leatherNor,roughnessMap:leatherRough,
+    color:'#4b3021',roughness:.74,metalness:0.025,envMapIntensity:.7,
+  }) : null,[leatherDiff,leatherNor,leatherRough])
+  const exteriorBronze = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
+    color:'#98713e',metalness:.87,roughness:.35,envMapIntensity:1.3,
+  }) : null,[])
+  const exteriorHighlight = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
+    color:'#cfac69',metalness:.91,roughness:.28,envMapIntensity:1.6,
+  }) : null,[])
   const caseEdgeMaterial = useMemo(() => CASE_PASS ? new THREE.MeshStandardMaterial({
     color:'#28170f',roughness:0.82,metalness:0.02,envMapIntensity:0.42,
   }) : null, [])
@@ -446,10 +471,21 @@ export function GrayboxBook({
     if(physicalCase) {
       Object.values(physicalCase).forEach(geometry => geometry.dispose())
     }
+    if(exteriorCase){
+      exteriorCase.shell.dispose()
+      exteriorCase.outer.dispose()
+      exteriorCase.inner.dispose()
+      exteriorCase.guards.forEach(geometry=>geometry.dispose())
+      exteriorCase.rivet.dispose()
+    }
+    exteriorLeather?.dispose()
+    exteriorBronze?.dispose()
+    exteriorHighlight?.dispose()
     caseEdgeMaterial?.dispose()
     caseWeltMaterial?.dispose()
   }, [leftPaperGeometry, rightPaperGeometry, layeredBlockGeometry,
-      physicalCase, caseEdgeMaterial, caseWeltMaterial])
+      physicalCase, exteriorCase, exteriorLeather, exteriorBronze, exteriorHighlight,
+      caseEdgeMaterial, caseWeltMaterial])
 
   const rightBlockMaterials = useMemo(() => {
     return [
@@ -748,7 +784,7 @@ export function GrayboxBook({
         position={[-0.010, COVER_THICK / 2, 0]}
         rotation={[0, 0, -WING_TILT]}
       >
-        {physicalCase && (
+        {CASE_PASS && physicalCase && (
           <group name="PhysicalFrontCase">
             <mesh name="FrontCaseBoardSolid" geometry={physicalCase.board}
               position={[-CASE_PROFILE.width/2,0,0]}
@@ -756,6 +792,32 @@ export function GrayboxBook({
             <mesh name="FrontCaseInsetWelt" geometry={physicalCase.welt}
               position={[-CASE_PROFILE.width/2,0,0]}
               material={caseWeltMaterial} />
+          </group>
+        )}
+        {exteriorCase && (
+          <group name="P8FrontVisibleRebuiltExterior"
+            position={[-1 * EXTERIOR_CASE.centerFromHinge,0,0]}>
+            <mesh name="P8FrontLeatherShell"
+              geometry={exteriorCase.shell} position={[0,-0.0011,0]}
+              material={[exteriorLeather,caseEdgeMaterial]} receiveShadow castShadow />
+            <mesh name="P8FrontRaisedBrassRail"
+              geometry={exteriorCase.outer} material={exteriorBronze} castShadow />
+            <mesh name="P8FrontFineInnerBorder"
+              geometry={exteriorCase.inner} material={exteriorHighlight} />
+            {exteriorCase.guards.map((geometry,i)=>(
+              <mesh key={i} name={`P8FrontBronzeGuard_${i}`}
+                geometry={geometry} material={exteriorBronze}
+                castShadow receiveShadow />
+            ))}
+            {[-1,1].flatMap(x=>[-1,1].flatMap(z=>
+              RIVET_SEATS.map(([u,v],k)=>(
+                <mesh key={`${x}_${z}_${k}`}
+                  name="P8BronzeRivet" geometry={exteriorCase.rivet}
+                  material={exteriorHighlight}
+                  position={guardRivetPosition(x,z,u,v)}
+                  castShadow />
+              ))
+            ))}
           </group>
         )}
         {/* Authentic Front Cover Sculpt from User's Grimoire */}
@@ -827,7 +889,7 @@ export function GrayboxBook({
         position={[0.010, COVER_THICK / 2, 0]}
         rotation={[0, 0, WING_TILT]}
       >
-        {physicalCase && (
+        {CASE_PASS && physicalCase && (
           <group name="PhysicalBackCase">
             <mesh name="BackCaseBoardSolid" geometry={physicalCase.board}
               position={[CASE_PROFILE.width/2,0,0]}
@@ -835,6 +897,32 @@ export function GrayboxBook({
             <mesh name="BackCaseInsetWelt" geometry={physicalCase.welt}
               position={[CASE_PROFILE.width/2,0,0]}
               material={caseWeltMaterial} />
+          </group>
+        )}
+        {exteriorCase && (
+          <group name="P8BackVisibleRebuiltExterior"
+            position={[1 * EXTERIOR_CASE.centerFromHinge,0,0]}>
+            <mesh name="P8BackLeatherShell"
+              geometry={exteriorCase.shell} position={[0,-0.0011,0]}
+              material={[exteriorLeather,caseEdgeMaterial]} receiveShadow castShadow />
+            <mesh name="P8BackRaisedBrassRail"
+              geometry={exteriorCase.outer} material={exteriorBronze} castShadow />
+            <mesh name="P8BackFineInnerBorder"
+              geometry={exteriorCase.inner} material={exteriorHighlight} />
+            {exteriorCase.guards.map((geometry,i)=>(
+              <mesh key={i} name={`P8BackBronzeGuard_${i}`}
+                geometry={geometry} material={exteriorBronze}
+                castShadow receiveShadow />
+            ))}
+            {[-1,1].flatMap(x=>[-1,1].flatMap(z=>
+              RIVET_SEATS.map(([u,v],k)=>(
+                <mesh key={`${x}_${z}_${k}`}
+                  name="P8BronzeRivet" geometry={exteriorCase.rivet}
+                  material={exteriorHighlight}
+                  position={guardRivetPosition(x,z,u,v)}
+                  castShadow />
+              ))
+            ))}
           </group>
         )}
         {/* Authentic Back Cover Sculpt from User's Grimoire */}
