@@ -23,7 +23,10 @@ const diag=() => {
       visible:m.visible,
     }
   }
+  const count=(name)=>{let n=0;scene?.traverse(o=>{if(o.name===name)n++});return n}
   return {
+    physicalEngravings:count('P9RaisedGoldCornerEngraving'),
+    gildedEndgrain:count('P9RealGildedEndgrainLine'),
     newSpine:mesh('P9LeatherSpineBody'),
     newSpineFerrules:[0,1,2,3].map(i=>mesh('P9BronzeSpineFerrule_'+i)),
     realClosedSpine:!!scene?.getObjectByName('ClosedSpine'),
@@ -67,6 +70,8 @@ try {
     const open=await page.evaluate(diag)
     if(!open.centralFront||!open.centralBack||!open.pageRig||!open.realClosedSpine)
       throw Error('Missing unchanged source cover or page rig: '+JSON.stringify(open))
+    if(open.physicalEngravings!==16||open.gildedEndgrain!==4)
+      throw Error('P9.1 metal engravings or gold fore-edge are not rendered: '+JSON.stringify(open))
     if(!open.shell||!open.backShell||!open.outer||
       open.frontGuards.some(x=>!x)||open.backGuards.some(x=>!x))
       throw Error('P8 exterior hardware lost during P9: '+JSON.stringify(open))
