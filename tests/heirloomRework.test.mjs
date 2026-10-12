@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {HEIRLOOM_PAGE,createHeirloomPage} from '../src/utils/heirloomPage.js'
+import {HEIRLOOM_PAGE,createHeirloomPage,heirloomCameraScale} from '../src/utils/heirloomPage.js'
 
 test('heirloom is a real visual redesign, not a lighting-value-only pass',()=>{
   assert.deepEqual(HEIRLOOM_PAGE.sourcePhoto,[.118,.116,.766,.441])
@@ -17,7 +17,7 @@ test('source JPEGs and source 3D asset paths are preserved',()=>{
   assert.match(src,/createHeirloomPage\(texture,number\)/)
   assert.match(src,/HEIRLOOM_PASS \? 0 : -0\.044/)
   assert.match(src,/window\.__P6_SPINE_TRIM__=trimSpineTerminalScene\(spine\)/)
-  assert.match(scene,/if \(HEIRLOOM_PASS\) camera\.zoom \*= 1\.13/)
+  assert.match(scene,/if \(HEIRLOOM_PASS\) camera\.zoom \*= heirloomCameraScale\(aspect\)/)
   assert.match(src,/grimoireAsset\('grimoire_clean_spine'\)/)
   assert.match(src,/introAnimation.*?/) // intro animation remains wired
 })
@@ -25,4 +25,11 @@ test('source JPEGs and source 3D asset paths are preserved',()=>{
 test('the source page texture is never mutated by the renderer utility in Node',()=>{
   const input={image:null,name:'untouched'}
   assert.equal(createHeirloomPage(input,1),input)
+})
+
+test('P6 camera keeps book below headings on 4:3 and expands only on widescreen',()=>{
+  assert.ok(heirloomCameraScale(470/350)<.88)
+  assert.ok(heirloomCameraScale(1100/790)<.91)
+  assert.ok(heirloomCameraScale(16/9)>1.05)
+  assert.ok(heirloomCameraScale(9/16)<=.83)
 })
