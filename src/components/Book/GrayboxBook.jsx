@@ -455,7 +455,7 @@ export function GrayboxBook({
     color:'#e5c58e',metalness:.82,roughness:.27,envMapIntensity:1.6,
   }) : null,[])
   const caseEdgeMaterial = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? new THREE.MeshStandardMaterial({
-    color:'#28170f',roughness:0.82,metalness:0.02,envMapIntensity:0.42,
+    color:EXTERIOR_PASS?'#6b4a35':'#28170f',roughness:EXTERIOR_PASS?0.69:0.82,metalness:0.035,envMapIntensity:0.55,
   }) : null, [])
   const caseWeltMaterial = useMemo(() => CASE_PASS ? new THREE.MeshStandardMaterial({
     color:'#806744',roughness:0.59,metalness:0.60,envMapIntensity:0.68,
@@ -484,6 +484,8 @@ export function GrayboxBook({
       exteriorCase.outer.dispose()
       exteriorCase.inner.dispose()
       exteriorCase.guards.forEach(geometry=>geometry.dispose())
+      exteriorCase.engravings.forEach(geometry=>geometry.dispose())
+      exteriorCase.endgrain.forEach(geometry=>geometry.dispose())
       exteriorCase.rivet.dispose()
     }
     exteriorLeather?.dispose()
@@ -837,6 +839,14 @@ export function GrayboxBook({
                 geometry={geometry} material={exteriorBronze}
                 castShadow receiveShadow />
             ))}
+            {exteriorCase.engravings.map((geometry,i)=>(
+              <mesh key={i} name="P9RaisedGoldCornerEngraving"
+                geometry={geometry} material={exteriorHighlight} castShadow />
+            ))}
+            {exteriorCase.endgrain.map((geometry,i)=>(
+              <mesh key={i} name="P9RealGildedEndgrainLine"
+                geometry={geometry} material={exteriorBronze} />
+            ))}
             {[-1,1].flatMap(x=>[-1,1].flatMap(z=>
               RIVET_SEATS.map(([u,v],k)=>(
                 <mesh key={`${x}_${z}_${k}`}
@@ -941,6 +951,14 @@ export function GrayboxBook({
               <mesh key={i} name={`P8BackBronzeGuard_${i}`}
                 geometry={geometry} material={exteriorBronze}
                 castShadow receiveShadow />
+            ))}
+            {exteriorCase.engravings.map((geometry,i)=>(
+              <mesh key={i} name="P9RaisedGoldCornerEngraving"
+                geometry={geometry} material={exteriorHighlight} castShadow />
+            ))}
+            {exteriorCase.endgrain.map((geometry,i)=>(
+              <mesh key={i} name="P9RealGildedEndgrainLine"
+                geometry={geometry} material={exteriorBronze} />
             ))}
             {[-1,1].flatMap(x=>[-1,1].flatMap(z=>
               RIVET_SEATS.map(([u,v],k)=>(
