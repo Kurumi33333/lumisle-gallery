@@ -14,6 +14,15 @@ export const HEIRLOOM_PAGE = Object.freeze({
   color:'#e7d6b9',ink:'#433025',gold:'#91754d'
 })
 
+// Keep the physical album below the heading and above the bottom pager on
+// 4:3 / portrait, while giving a bolder hero silhouette to widescreen desktop.
+export function heirloomCameraScale(aspect=16/9){
+  const a=Number.isFinite(aspect)&&aspect>0?aspect:16/9
+  const t=Math.max(0,Math.min(1,(a-1.30)/.45))
+  const smooth=t*t*(3-2*t)
+  return .82+.28*smooth
+}
+
 const textureCache=new WeakMap()
 const pad=(value)=>String(value).padStart(2,'0')
 
