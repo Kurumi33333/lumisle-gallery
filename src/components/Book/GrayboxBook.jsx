@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState, useEffect } from 'react'
 import * as THREE from 'three'
 import { useTexture, useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
+import { patinaEnabled, PATINA_MATERIALS, createPatinaMaterial } from '../../utils/heroPatina.js'
 import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 import { getIntroPageFrame } from '../../utils/introPageFrame.js'
@@ -32,6 +33,7 @@ const LEATHER_DETAIL = (typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('leather') === '2k') ? '2k' : '1k'
 const RELIC_LOOK = typeof window !== 'undefined' &&
   ['relic', 'hero'].includes(new URLSearchParams(window.location.search).get('look'))
+const PATINA_ACTIVE = typeof window !== 'undefined' && patinaEnabled(window.location.search)
 if (CODEC === 'draco') useGLTF.setDecoderPath('/draco/')
 if (typeof window !== 'undefined') {
   window.__CODEC_BENCH__ = { codec: CODEC, navigationStart: performance.timeOrigin }
@@ -252,13 +254,16 @@ export function GrayboxBook({
           child.castShadow = true
           child.receiveShadow = true
           if (child.material) {
-            child.material = child.material.clone()
-            child.material.roughness = THREE.MathUtils.clamp(child.material.roughness ?? 0.45, 0.25, 0.70)
-            child.material.metalness = THREE.MathUtils.clamp(child.material.metalness ?? 0.40, 0.15, 0.95)
-            // Embossed brass and gilding share the original authored PBR
-            // metalness/roughness textures. Add reflection contrast; DO NOT
-            // replace those maps, add geometry, or rebuild the sculpt.
-            child.material.envMapIntensity = RELIC_LOOK ? 1.95 : 1.35
+            if (PATINA_ACTIVE) {
+              // Keep glTF-authored masks, UVs and tangents. No global metal floor.
+              child.material = createPatinaMaterial(child.material)
+            } else {
+              // A/B baseline unchanged.
+              child.material = child.material.clone()
+              child.material.roughness = THREE.MathUtils.clamp(child.material.roughness ?? 0.45, 0.25, 0.70)
+              child.material.metalness = THREE.MathUtils.clamp(child.material.metalness ?? 0.40, 0.15, 0.95)
+              child.material.envMapIntensity = RELIC_LOOK ? 1.95 : 1.35
+            }
           }
         }
       })
@@ -332,22 +337,22 @@ export function GrayboxBook({
     return new THREE.MeshStandardMaterial({
       map: leatherDiff,
       normalMap: leatherNor,
-      normalScale: new THREE.Vector2(RELIC_LOOK ? 0.98 : 0.78, RELIC_LOOK ? 0.98 : 0.78),
+      normalScale: new THREE.Vector2(PATINA_ACTIVE ? PATINA_MATERIALS.leather.normalStrength : RELIC_LOOK ? 0.98 : 0.78, PATINA_ACTIVE ? PATINA_MATERIALS.leather.normalStrength : RELIC_LOOK ? 0.98 : 0.78),
       roughnessMap: leatherRough,
-      color: RELIC_LOOK ? '#352016' : '#261309', // preserve warm worn leather rather than pure black
-      roughness: RELIC_LOOK ? 0.60 : 0.46,
-      metalness: 0.08,
-      envMapIntensity: RELIC_LOOK ? 0.64 : 1.15,
+      color: PATINA_ACTIVE ? PATINA_MATERIALS.leather.color : RELIC_LOOK ? '#352016' : '#261309',
+      roughness: PATINA_ACTIVE ? PATINA_MATERIALS.leather.roughness : RELIC_LOOK ? 0.60 : 0.46,
+      metalness: PATINA_ACTIVE ? PATINA_MATERIALS.leather.metalness : 0.08,
+      envMapIntensity: PATINA_ACTIVE ? PATINA_MATERIALS.leather.envMapIntensity : RELIC_LOOK ? 0.64 : 1.15,
     })
   }, [leatherDiff, leatherNor, leatherRough])
 
   // Ornate Gold filigree tooling material
   const goldToolingMaterial = useMemo(() => {
     return new THREE.MeshStandardMaterial({
-      color: '#d4af37',
-      metalness: 0.92,
-      roughness: 0.38,
-      envMapIntensity: 1.3,
+      color: PATINA_ACTIVE ? PATINA_MATERIALS.gold.color : '#d4af37',
+      metalness: PATINA_ACTIVE ? PATINA_MATERIALS.gold.metalness : 0.92,
+      roughness: PATINA_ACTIVE ? PATINA_MATERIALS.gold.roughness : 0.38,
+      envMapIntensity: PATINA_ACTIVE ? PATINA_MATERIALS.gold.envMapIntensity : 1.3,
     })
   }, [])
 
@@ -357,7 +362,7 @@ export function GrayboxBook({
       map: gildedDeckleEdge,
       roughness: 0.84,
       metalness: 0.04,
-      envMapIntensity: RELIC_LOOK ? 0.45 : 0.95,
+      envMapIntensity: PATINA_ACTIVE ? PATINA_MATERIALS.paper.envMapIntensity : RELIC_LOOK ? 0.45 : 0.95,
     })
   }, [gildedDeckleEdge])
 
