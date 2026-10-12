@@ -113,6 +113,45 @@ export function makeCornerRivets() {
   return geo
 }
 
+// Real raised metal engraving on the bronze L-protectors. Each arm carries
+// a fine continuous scroll, physically standing proud of the beveled plate.
+// No normal-map-only fake relief, and no path through the central medallion.
+export function makeGuardEngraving(xSign,zSign,arm) {
+  if(![-1,1].includes(xSign)||![-1,1].includes(zSign)||
+    !['horizontal','vertical'].includes(arm))
+    throw Error('Invalid forged corner engraving')
+  const p=EXTERIOR_CASE
+  const samples=arm==='horizontal' ? [
+    [.010,.0055],[.019,.005],[.034,.0045],[.046,.005],
+    [.043,.0075],[.032,.0085],[.025,.0105]
+  ] : [
+    [.0055,.010],[.005,.019],[.0045,.034],[.005,.046],
+    [.0075,.043],[.0085,.032],[.0105,.025]
+  ]
+  const path=new THREE.CatmullRomCurve3(samples.map(([u,v])=>new THREE.Vector3(
+    xSign*(p.width/2-u),
+    p.surfaceY-p.cornerThickness-0.00048,
+    zSign*(p.length/2-v)
+  )),false,'centripetal')
+  const g=new THREE.TubeGeometry(path,40,.00044,6,false)
+  g.name='P9RaisedCornerGoldEngraving'
+  return g
+}
+
+// Side-mounted gold cap line halfway through the actual leather board's
+// thickness: breaks the previous heavy black horizontal "plinth" illusion.
+export function makeEndgrainGoldInlay(endSign) {
+  if(![-1,1].includes(endSign))throw Error('Invalid endgrain sign')
+  const p=EXTERIOR_CASE
+  const z=endSign*(p.length/2+0.00020)
+  const y=-0.001
+  const left=new THREE.Vector3(-p.width/2+0.015,y,z)
+  const right=new THREE.Vector3(p.width/2-0.015,y,z)
+  const g=new THREE.TubeGeometry(new THREE.LineCurve3(left,right),88,.00072,6,false)
+  g.name='P9VisibleGildedLeatherEndgrain'
+  return g
+}
+
 export function makeExteriorCaseGeometry() {
   return {
     shell:makeExteriorShell(),
@@ -122,6 +161,11 @@ export function makeExteriorCaseGeometry() {
       makeSolidCornerGuard(1,-1),makeSolidCornerGuard(1,1)
     ],
     rivet:makeCornerRivets(),
+    engravings:[-1,1].flatMap(x=>[-1,1].flatMap(z=>[
+      makeGuardEngraving(x,z,'horizontal'),
+      makeGuardEngraving(x,z,'vertical')
+    ])),
+    endgrain:[makeEndgrainGoldInlay(-1),makeEndgrainGoldInlay(1)],
   }
 }
 

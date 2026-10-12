@@ -19,6 +19,7 @@ import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 import { CASE_PASS, CASE_PROFILE, makeCaseAssembly } from '../../utils/physicalCaseGeometry.js'
 import { EXTERIOR_PASS, EXTERIOR_CASE, makeExteriorCaseGeometry, RIVET_SEATS, guardRivetPosition } from '../../utils/exteriorCaseGeometry.js'
 import { carveAuthoredCoverScene } from '../../utils/carveAuthoredCover.js'
+import { makeRebuiltSpine, REBUILT_SPINE, REBUILD_SPINE_PASS } from '../../utils/rebuiltSpineGeometry.js'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -291,7 +292,7 @@ export function GrayboxBook({
         const spine = tunePart(spineGltf.scene)
         // Historical PR35 clean-up: only the redundant closed-spine metal tip.
         // The 3D artwork and authored cover UVs remain untouched.
-        if(HEIRLOOM_PASS && typeof window!=='undefined') {
+        if(HEIRLOOM_PASS && !REBUILD_SPINE_PASS && typeof window!=='undefined') {
           window.__P6_SPINE_TRIM__=trimSpineTerminalScene(spine)
         }
         return spine
@@ -442,6 +443,7 @@ export function GrayboxBook({
   // sculptures and all dynamic-page/intro anchors are left untouched.
   const physicalCase = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? makeCaseAssembly() : null, [])
   const exteriorCase = useMemo(() => EXTERIOR_PASS ? makeExteriorCaseGeometry() : null, [])
+  const rebuiltSpine = useMemo(() => REBUILD_SPINE_PASS ? makeRebuiltSpine() : null, [])
   const exteriorLeather = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
     map:leatherDiff,normalMap:leatherNor,roughnessMap:leatherRough,
     color:'#9d7455',roughness:.69,metalness:0.025,envMapIntensity:.85,
@@ -453,7 +455,7 @@ export function GrayboxBook({
     color:'#e5c58e',metalness:.82,roughness:.27,envMapIntensity:1.6,
   }) : null,[])
   const caseEdgeMaterial = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? new THREE.MeshStandardMaterial({
-    color:'#28170f',roughness:0.82,metalness:0.02,envMapIntensity:0.42,
+    color:EXTERIOR_PASS?'#6b4a35':'#28170f',roughness:EXTERIOR_PASS?0.69:0.82,metalness:0.035,envMapIntensity:0.55,
   }) : null, [])
   const caseWeltMaterial = useMemo(() => CASE_PASS ? new THREE.MeshStandardMaterial({
     color:'#806744',roughness:0.59,metalness:0.60,envMapIntensity:0.68,
@@ -471,11 +473,19 @@ export function GrayboxBook({
     if(physicalCase) {
       Object.values(physicalCase).forEach(geometry => geometry.dispose())
     }
+    if(rebuiltSpine){
+      rebuiltSpine.body.dispose()
+      rebuiltSpine.band.forEach(geometry=>geometry.dispose())
+      rebuiltSpine.cap.dispose()
+      rebuiltSpine.ridge.dispose()
+    }
     if(exteriorCase){
       exteriorCase.shell.dispose()
       exteriorCase.outer.dispose()
       exteriorCase.inner.dispose()
       exteriorCase.guards.forEach(geometry=>geometry.dispose())
+      exteriorCase.engravings.forEach(geometry=>geometry.dispose())
+      exteriorCase.endgrain.forEach(geometry=>geometry.dispose())
       exteriorCase.rivet.dispose()
     }
     exteriorLeather?.dispose()
@@ -484,7 +494,7 @@ export function GrayboxBook({
     caseEdgeMaterial?.dispose()
     caseWeltMaterial?.dispose()
   }, [leftPaperGeometry, rightPaperGeometry, layeredBlockGeometry,
-      physicalCase, exteriorCase, exteriorLeather, exteriorBronze, exteriorHighlight,
+      physicalCase, exteriorCase, rebuiltSpine, exteriorLeather, exteriorBronze, exteriorHighlight,
       caseEdgeMaterial, caseWeltMaterial])
 
   const rightBlockMaterials = useMemo(() => {
@@ -754,9 +764,29 @@ export function GrayboxBook({
       {/* =================================================================== */}
       {/* A. When closed (cEase < 0.15): Authentic 3D Grimoire Spine on the left edge */}
       <group ref={closedSpineRef} name="ClosedSpine" position={[0, COVER_THICK / 2, 0]}>
-        <group scale={[GRIMOIRE_SCALE, GRIMOIRE_SCALE, GRIMOIRE_SCALE]}>
-          <primitive object={spineMesh} />
-        </group>
+        {!REBUILD_SPINE_PASS && (
+          <group scale={[GRIMOIRE_SCALE, GRIMOIRE_SCALE, GRIMOIRE_SCALE]}>
+            <primitive object={spineMesh} />
+          </group>
+        )}
+        {rebuiltSpine && (
+          <group name="P9ClosedSpinePhysicalReplacement">
+            <mesh name="P9LeatherSpineBody" geometry={rebuiltSpine.body}
+              material={exteriorLeather} castShadow receiveShadow />
+            {rebuiltSpine.band.map((geometry,i)=>(
+              <mesh key={i} name={`P9BronzeSpineFerrule_${i}`}
+                geometry={geometry} material={exteriorBronze} castShadow />
+            ))}
+            {[-1,1].map(sign=>(
+              <mesh key={sign} name="P9SolidSpineEndCap"
+                geometry={rebuiltSpine.cap} material={exteriorBronze}
+                position={[REBUILT_SPINE.centreX,REBUILT_SPINE.centreY,
+                  sign*REBUILT_SPINE.length/2]} castShadow />
+            ))}
+            <mesh name="P9AntiqueSpineRidge" geometry={rebuiltSpine.ridge}
+              material={exteriorHighlight} castShadow />
+          </group>
+        )}
       </group>
 
       {/* B. When open (cEase >= 0.15): Seamless Antique Leather Gutter Hinge Plate */}
@@ -808,6 +838,14 @@ export function GrayboxBook({
               <mesh key={i} name={`P8FrontBronzeGuard_${i}`}
                 geometry={geometry} material={exteriorBronze}
                 castShadow receiveShadow />
+            ))}
+            {exteriorCase.engravings.map((geometry,i)=>(
+              <mesh key={i} name="P9RaisedGoldCornerEngraving"
+                geometry={geometry} material={exteriorHighlight} castShadow />
+            ))}
+            {exteriorCase.endgrain.map((geometry,i)=>(
+              <mesh key={i} name="P9RealGildedEndgrainLine"
+                geometry={geometry} material={exteriorBronze} />
             ))}
             {[-1,1].flatMap(x=>[-1,1].flatMap(z=>
               RIVET_SEATS.map(([u,v],k)=>(
@@ -913,6 +951,14 @@ export function GrayboxBook({
               <mesh key={i} name={`P8BackBronzeGuard_${i}`}
                 geometry={geometry} material={exteriorBronze}
                 castShadow receiveShadow />
+            ))}
+            {exteriorCase.engravings.map((geometry,i)=>(
+              <mesh key={i} name="P9RaisedGoldCornerEngraving"
+                geometry={geometry} material={exteriorHighlight} castShadow />
+            ))}
+            {exteriorCase.endgrain.map((geometry,i)=>(
+              <mesh key={i} name="P9RealGildedEndgrainLine"
+                geometry={geometry} material={exteriorBronze} />
             ))}
             {[-1,1].flatMap(x=>[-1,1].flatMap(z=>
               RIVET_SEATS.map(([u,v],k)=>(
