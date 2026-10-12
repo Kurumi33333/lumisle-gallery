@@ -37,7 +37,7 @@ test('raised brass ferrules genuinely wrap the continuous elliptical leather spi
 
 test('original GLB is not mutated: closed-spine replacement is opt-in and open binding unchanged',()=>{
   const src=readFileSync(new URL('../src/components/Book/GrayboxBook.jsx',import.meta.url),'utf8')
-  assert.match(src,/!EXTERIOR_PASS && \(/)
+  assert.match(src,/!REBUILD_SPINE_PASS && \(/)
   assert.match(src,/name="P9ClosedSpinePhysicalReplacement"/)
   assert.match(src,/name="P9LeatherSpineBody"/)
   assert.match(src,/name="P9BronzeSpineFerrule/)
