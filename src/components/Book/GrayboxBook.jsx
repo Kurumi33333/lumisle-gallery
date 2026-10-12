@@ -7,6 +7,7 @@ import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 import { getIntroPageFrame } from '../../utils/introPageFrame.js'
 import { introCoverVisibility } from '../../utils/introCoverVisibility.js'
 import { rightWingPivotXForCoverEase } from '../../utils/closedShellAlignment.js'
+import { trimSpineTerminalScene } from '../../utils/trimSpineTerminalGeometry.js'
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
@@ -268,7 +269,14 @@ export function GrayboxBook({
     return {
       frontCoverMesh: tunePart(frontCoverGltf.scene),
       backCoverMesh: tunePart(backCoverGltf.scene),
-      spineMesh: tunePart(spineGltf.scene),
+      spineMesh: (() => {
+        const spine = tunePart(spineGltf.scene)
+        if (typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).get('cornerFit') === 'spineTrim') {
+          window.__P3_SPINE_TRIM_REPORT__ = trimSpineTerminalScene(spine)
+        }
+        return spine
+      })(),
     }
   }, [frontCoverGltf.scene, backCoverGltf.scene, spineGltf.scene])
 
