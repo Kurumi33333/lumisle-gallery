@@ -88,8 +88,9 @@ export function makeAtelierLeaf(side,zCentre,flip=1) {
     bevelSize:0.00022,bevelThickness:0.00018,bevelSegments:2,
     curveSegments:8,
   })
-  // Rotate the sketch into world XZ, mirrored from the right-hand leaf.
-  g.rotateX(-Math.PI/2)
+  // Rotate into the cover plane with extrusion depth toward negative Y,
+  // OUT of the closed cover: real raised brass instead of buried geometry.
+  g.rotateX(Math.PI/2)
   // Rotations preserve winding/front-face orientation. A previous mirrored
   // scale had a negative determinant on half the leaves, causing one-sided
   // gold leafwork to disappear under Three's backface culling.
