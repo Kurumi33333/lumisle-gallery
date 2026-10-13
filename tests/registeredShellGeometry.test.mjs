@@ -13,7 +13,7 @@ test('P15 metalwork registers within 0.5mm of the real exterior leather face',as
     assert.equal(p.EXTERIOR_CASE.thickness,.010,'P8 baseline remains unchanged')
     const g=p.makeExteriorShell()
     g.computeBoundingBox()
-    const size=g.boundingBox.getSize({x:0,y:0,z:0})
+    const size={x:g.boundingBox.max.x-g.boundingBox.min.x, y:g.boundingBox.max.y-g.boundingBox.min.y, z:g.boundingBox.max.z-g.boundingBox.min.z}
     assert.ok(Math.abs(size.x-.280)<.0001)
     assert.ok(Math.abs(size.z-.348)<.0001)
     assert.ok(Math.abs(size.y-.006)<.0001)
