@@ -14,7 +14,7 @@ export const CLOSED_GILT_EDGE_PASS = typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('edgePass') === 'gilt'
 
 export const CLOSED_GILT_EDGE = Object.freeze({
-  centreX: 0.109,
+  centreX: 0.098,
   centreY: COVER_THICKNESS/2 + TOTAL_BLOCK_THICKNESS/2,
   centreZ: 0,
   width: PAGE_WIDTH * 1.04,
