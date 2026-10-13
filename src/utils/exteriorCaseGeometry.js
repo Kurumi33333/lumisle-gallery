@@ -50,7 +50,23 @@ export const REGISTERED_SHELL = Object.freeze({
   metalSeatY:EXTERIOR_CASE.surfaceY,
 })
 
+export const COMPACT_SHELL_PASS = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('casePass') === 'exterior' &&
+  new URLSearchParams(window.location.search).get('shellPass') === 'compact'
+
+// Keep the P8 leather EXTERIOR surface at exactly -6.1mm so the important
+// central GLB relief stays in front. Remove 4mm ONLY from the inner wall,
+// where P14 found excess dark casing. Unlike P15, do not push the board
+// down into the desk and over the original celestial sculpture.
+export const COMPACT_SHELL = Object.freeze({
+  thickness:0.006,
+  bevel:0.0016,
+  centreY:-0.0031,
+  exteriorFaceY:-0.0061,
+})
+
 export const exteriorShellMeshPositionY = () =>
+  COMPACT_SHELL_PASS ? COMPACT_SHELL.centreY :
   REGISTERED_SHELL_PASS ? REGISTERED_SHELL.centreY : -0.0011
 
 const v3 = (p, y=0) => new THREE.Vector3(p.x, y, -p.y)
@@ -67,9 +83,11 @@ export function makeExteriorShell() {
   const p=EXTERIOR_CASE
   const g=makePhysicalCaseBoard({
     width:p.width,length:p.length,
-    thickness:REGISTERED_SHELL_PASS ? REGISTERED_SHELL.thickness : p.thickness,
+    thickness:COMPACT_SHELL_PASS ? COMPACT_SHELL.thickness :
+      REGISTERED_SHELL_PASS ? REGISTERED_SHELL.thickness : p.thickness,
     radius:p.radius,
-    bevel:REGISTERED_SHELL_PASS ? REGISTERED_SHELL.bevel : p.bevel,
+    bevel:COMPACT_SHELL_PASS ? COMPACT_SHELL.bevel :
+      REGISTERED_SHELL_PASS ? REGISTERED_SHELL.bevel : p.bevel,
   })
   g.name='P8VisibleHeirloomLeatherShell'
   return g
