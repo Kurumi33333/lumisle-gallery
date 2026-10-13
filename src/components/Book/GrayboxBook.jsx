@@ -22,6 +22,7 @@ import { carveAuthoredCoverScene } from '../../utils/carveAuthoredCover.js'
 import { makeRebuiltSpine, REBUILT_SPINE, REBUILD_SPINE_PASS } from '../../utils/rebuiltSpineGeometry.js'
 import { FILIGREE_PASS, makeMatchedSideFiligree } from '../../utils/sideFiligreeGeometry.js'
 import { ATELIER_PASS, makeAtelierFiligree } from '../../utils/atelierMetalworkGeometry.js'
+import { CLOSED_GILT_EDGE_PASS, CLOSED_GILT_EDGE } from '../../utils/closedGiltPageBlock.js'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -458,7 +459,12 @@ export function GrayboxBook({
     color:'#e5c58e',metalness:.82,roughness:.27,envMapIntensity:1.6,
   }) : null,[])
   const caseEdgeMaterial = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? new THREE.MeshStandardMaterial({
-    color:EXTERIOR_PASS?'#6b4a35':'#28170f',roughness:EXTERIOR_PASS?0.69:0.82,metalness:0.035,envMapIntensity:0.55,
+    // P12: the black doubled terminal was the board sidewall, not the medallion.
+    // Convert it to aged gilded brass for the NEW closed paper-cut variant.
+    color:CLOSED_GILT_EDGE_PASS?'#b39a70':EXTERIOR_PASS?'#6b4a35':'#28170f',
+    roughness:CLOSED_GILT_EDGE_PASS?0.53:EXTERIOR_PASS?0.69:0.82,
+    metalness:CLOSED_GILT_EDGE_PASS?0.40:0.035,
+    envMapIntensity:CLOSED_GILT_EDGE_PASS?1.10:0.55,
   }) : null, [])
   const caseWeltMaterial = useMemo(() => CASE_PASS ? new THREE.MeshStandardMaterial({
     color:'#806744',roughness:0.59,metalness:0.60,envMapIntensity:0.68,
@@ -551,6 +557,7 @@ export function GrayboxBook({
   const slot2GroupRef = useRef()
   const slot3GroupRef = useRef()
   const closedSpineRef = useRef()
+  const closedGiltPaperRef = useRef()
   const openGutterRef = useRef()
   const leftLinerRef = useRef()
   const rightWingRef = useRef()
@@ -615,6 +622,10 @@ export function GrayboxBook({
 
     if (closedSpineRef.current) {
       closedSpineRef.current.visible = cEase < 0.15
+    }
+    if (closedGiltPaperRef.current) {
+      closedGiltPaperRef.current.visible =
+        cEase < CLOSED_GILT_EDGE.startHiddenAboveEase
     }
     if (openGutterRef.current) {
       openGutterRef.current.visible = cEase >= 0.15
@@ -794,6 +805,17 @@ export function GrayboxBook({
           </group>
         )}
       </group>
+
+      {/* P12: real 13.4mm gilded paper block BETWEEN closed boards.
+          Shares the existing layered paper-cut mesh; no new photos, bones,
+          loader requests or animation. Open state hides it completely. */}
+      {CLOSED_GILT_EDGE_PASS && (
+        <mesh ref={closedGiltPaperRef} name="P12PhysicalGildedPageCut"
+          position={[CLOSED_GILT_EDGE.centreX,CLOSED_GILT_EDGE.centreY,CLOSED_GILT_EDGE.centreZ]}
+          scale={[CLOSED_GILT_EDGE.scaleX,CLOSED_GILT_EDGE.scaleY,1]}
+          geometry={layeredBlockGeometry}
+          material={paperDeckleMaterial} receiveShadow />
+      )}
 
       {/* B. When open (cEase >= 0.15): Seamless Antique Leather Gutter Hinge Plate */}
       <group ref={openGutterRef} name="OpenGutter" position={[0, COVER_THICK / 2, 0]}>
