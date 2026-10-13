@@ -75,6 +75,45 @@ try {
     ['without-front-both',['FrontCoverSculpt','P8FrontVisibleRebuiltExterior']],
     ['without-back-both',['BackCoverSculpt','P8BackVisibleRebuiltExterior']],
   ]
+  // Quantify each isolated rendering instead of requiring a human to guess
+  // whether removing a part actually affects the dark terminal band.
+  const compareCrops=async(base64,candidate64)=>page.evaluate(async({base64,candidate64})=>{
+    const load=async(b64)=>{
+      const image=new Image()
+      image.src='data:image/jpeg;base64,'+b64
+      await image.decode()
+      const canvas=document.createElement('canvas')
+      canvas.width=image.naturalWidth;canvas.height=image.naturalHeight
+      const context=canvas.getContext('2d',{willReadFrequently:true})
+      context.drawImage(image,0,0)
+      return {data:context.getImageData(0,0,canvas.width,canvas.height).data,
+        width:canvas.width,height:canvas.height}
+    }
+    const a=await load(base64),b=await load(candidate64)
+    if(a.width!==b.width||a.height!==b.height)throw Error('Mismatched screenshot dimensions')
+    const regions={whole:[0,1],upper:[0,.33],middle:[.33,.66],lower:[.66,1]}
+    return Object.fromEntries(Object.entries(regions).map(([name,[start,end]])=>{
+      let sampled=0,changed=0,absoluteDelta=0,darkBefore=0,darkAfter=0
+      for(let y=Math.floor(a.height*start);y<Math.ceil(a.height*end);y++){
+        for(let x=0;x<a.width;x++){
+          const i=(y*a.width+x)*4
+          const before=.2126*a.data[i]+.7152*a.data[i+1]+.0722*a.data[i+2]
+          const after=.2126*b.data[i]+.7152*b.data[i+1]+.0722*b.data[i+2]
+          const difference=Math.abs(after-before)
+          if(difference>15)changed++
+          if(before<48)darkBefore++
+          if(after<48)darkAfter++
+          absoluteDelta+=difference
+          sampled++
+        }
+      }
+      return [name,{changedFraction:+(changed/sampled).toFixed(4),
+        meanLumaDelta:+(absoluteDelta/sampled).toFixed(2),
+        darkBeforeFraction:+(darkBefore/sampled).toFixed(4),
+        darkAfterFraction:+(darkAfter/sampled).toFixed(4)}]
+    }))
+  },{base64,candidate64})
+  let baselineCropBase64=null
   for(const [id,names] of cases){
     await page.evaluate(names=>{
       const scene=window.__SCENE__
@@ -87,7 +126,10 @@ try {
     const clip={x:425,y:458,width:465,height:210}
     const png=await page.screenshot({path:out+'/'+id+'.jpg',type:'jpeg',quality:88,clip,timeout:85000})
     if(png.length<3500)throw Error('Missing actual WebGL bottom-edge screenshot for '+id)
-    report.cases[id]={hidden:names,bytes:png.length}
+    const crop64=png.toString('base64')
+    if(id==='baseline')baselineCropBase64=crop64
+    const pixels=await compareCrops(baselineCropBase64,crop64)
+    report.cases[id]={hidden:names,bytes:png.length,pixels}
     console.log('P14_ISOLATED_BOTTOM_EDGE',id,JSON.stringify(report.cases[id]))
     await page.evaluate(names=>{
       const scene=window.__SCENE__
@@ -97,6 +139,12 @@ try {
       }
     },names)
   }
+  // Ranking is evidence, not an automatic approval of aesthetics.
+  report.ranking=Object.entries(report.cases).filter(([name])=>name!=='baseline')
+    .sort((a,b)=>b[1].pixels.whole.changedFraction-a[1].pixels.whole.changedFraction)
+    .map(([name,v])=>({name,changedFraction:v.pixels.whole.changedFraction,
+      lowerDarkBefore:v.pixels.lower.darkBeforeFraction,
+      lowerDarkAfter:v.pixels.lower.darkAfterFraction}))
   report.errors=errors
   await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2))
   const cards=cases.map(([name,names])=>
@@ -105,7 +153,7 @@ try {
   ).join('')
   const html='<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P14 Physical edge isolation</title>'+
     '<style>body{margin:0;background:#191512;color:#eee0c9;font:14px system-ui;padding:20px}main{max-width:1500px;margin:auto}h1{font:36px Georgia,serif}p{line-height:1.7}section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}figure{margin:0}img{width:100%;border-radius:8px}figcaption{padding:10px;color:#ccbd9f}@media(max-width:850px){section{grid-template-columns:1fr}}</style>'+
-    '<main><h1>P14 | 下书口分层诊断</h1><p>同机位、同一帧姿态，所有截图仅切换真实 Mesh 的渲染图层，不改位置、相机与页块尺寸。</p><p><a href="report.json">网格状态报告</a></p><section>'+
+    '<main><h1>P14 | 下书口分层诊断</h1><p>同机位、同一帧姿态，所有截图仅切换真实 Mesh 的渲染图层，不改位置、相机与页块尺寸。</p><p><a href="report.json">网格状态及逐像素差异报告（按变化量排序）</a></p><section>'+
     cards+'</section></main>'
   await fs.writeFile(out+'/index.html',html)
   if(errors.length)throw Error('WebGL JS error '+errors.join('; '))
