@@ -10,7 +10,7 @@ test('P12 real paper-cut physically fits between closed cover boards',()=>{
   assert.ok(CLOSED_GILT_EDGE.width>=PAGE_WIDTH&&CLOSED_GILT_EDGE.width<.23)
   assert.equal(CLOSED_GILT_EDGE.length,PAGE_LENGTH)
   assert.equal(CLOSED_GILT_EDGE.centreY,.016)
-  assert.ok(CLOSED_GILT_EDGE.centreX>.09 && CLOSED_GILT_EDGE.centreX<.13)
+  assert.ok(Math.abs(CLOSED_GILT_EDGE.centreX - (-.01008 + .108)) < .001,'paper mass centered on real closed shell pivot')
 })
 
 test('closed paper cut only exists opt-in, disappears as soon as covers open',()=>{
