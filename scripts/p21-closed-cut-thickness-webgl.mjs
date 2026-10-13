@@ -56,6 +56,19 @@ try{
   throw Error('P20 route does not mount its physical flush cut')
 
  const clip={x:425,y:458,width:465,height:210}
+ const cdp=await page.context().newCDPSession(page)
+ const capture=async(file,clipRect,quality=88)=>{
+  try{return await page.screenshot({path:file,type:'jpeg',quality,clip:clipRect,timeout:90000,animations:'disabled'})}
+  catch(err){
+   console.warn('P21_PLAYWRIGHT_CAPTURE_RETRY_CDP',file,String(err).slice(0,160))
+   const opts={format:'jpeg',quality,fromSurface:true,captureBeyondViewport:false}
+   if(clipRect)opts.clip={...clipRect,scale:1}
+   const shot=await cdp.send('Page.captureScreenshot',opts,{timeout:90000})
+   const bytes=Buffer.from(shot.data,'base64')
+   await fs.writeFile(file,bytes)
+   return bytes
+  }
+ }
  const compare=async(baseline,candidate)=>page.evaluate(async({baseline,candidate})=>{
   const toPixels=async text=>{
    const image=new Image()
@@ -91,11 +104,12 @@ try{
    m.scale.z=scaleZ
   },{scaleY,scaleZ})
   await page.waitForTimeout(320)
-  const img=await page.screenshot({path:out+'/'+id+'.jpg',type:'jpeg',quality:88,clip})
+  console.log('P21_CAPTURE_BEGIN',id)
+  const img=await capture(out+'/'+id+'.jpg',clip)
   if(img.length<3500)throw Error('Empty WebGL capture '+id)
   if(!base)base=img.toString('base64')
   if(id==='baseline-13.4mm'||id==='cut-16.0mm'||id==='cut-16.0mm-nearflush-1218')
-   await page.screenshot({path:out+'/full-'+id+'.jpg',type:'jpeg',quality:85})
+   await capture(out+'/full-'+id+'.jpg',undefined,85)
   report.cases[id]={scaleY,scaleZ,physicalHeightMm:scaleY*1000,physicalLength:0.286*scaleZ,
    halfOverhang:(.348-.286*scaleZ)/2,pixels:await compare(base,img.toString('base64'))}
   console.log('P21_NEAR_FLUSH_CASE',id,JSON.stringify(report.cases[id].pixels.rimBand))
@@ -118,7 +132,7 @@ try{
    activePhotoRig:!!window.__SCENE__.getObjectByName('RightPageBlock'),
    spine:!!window.__SCENE__.getObjectByName('OpenGutter')}
  })
- await page.screenshot({path:out+'/full-p20-open.jpg',type:'jpeg',quality:85})
+ await capture(out+'/full-p20-open.jpg',undefined,85)
  if(!report.opening.cutHidden||!report.opening.activePhotoRig||!report.opening.spine)
   throw Error('P20 opening state regression '+JSON.stringify(report.opening))
  if(report.errors.length)throw Error('WebGL errors '+report.errors.join('; '))
