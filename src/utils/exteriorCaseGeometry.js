@@ -31,6 +31,44 @@ export const EXTERIOR_CASE = Object.freeze({
   innerFrameInset: 0.017,
 })
 
+/**
+ * P15 opt-in: the P8 10mm substrate formed a heavy dark plinth while its
+ * ornamental fixtures were floating ~5.9mm beyond the leather face.
+ * The slimmer 6mm board puts its exterior at y=-11.5mm, only 0.5mm behind
+ * the EXISTING P8/P9 metalwork's y=-12mm seating plane.
+ * Both wing roots, horizontal cover dimensions and all GLB artwork remain.
+ */
+export const REGISTERED_SHELL_PASS = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('casePass') === 'exterior' &&
+  new URLSearchParams(window.location.search).get('shellPass') === 'registered'
+
+export const REGISTERED_SHELL = Object.freeze({
+  thickness:0.006,
+  bevel:0.0016,
+  centreY:-0.0085,
+  exteriorFaceY:-0.0115,
+  metalSeatY:EXTERIOR_CASE.surfaceY,
+})
+
+export const COMPACT_SHELL_PASS = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('casePass') === 'exterior' &&
+  new URLSearchParams(window.location.search).get('shellPass') === 'compact'
+
+// Keep the P8 leather EXTERIOR surface at exactly -6.1mm so the important
+// central GLB relief stays in front. Remove 4mm ONLY from the inner wall,
+// where P14 found excess dark casing. Unlike P15, do not push the board
+// down into the desk and over the original celestial sculpture.
+export const COMPACT_SHELL = Object.freeze({
+  thickness:0.006,
+  bevel:0.0016,
+  centreY:-0.0031,
+  exteriorFaceY:-0.0061,
+})
+
+export const exteriorShellMeshPositionY = () =>
+  COMPACT_SHELL_PASS ? COMPACT_SHELL.centreY :
+  REGISTERED_SHELL_PASS ? REGISTERED_SHELL.centreY : -0.0011
+
 const v3 = (p, y=0) => new THREE.Vector3(p.x, y, -p.y)
 
 function contourTube(width,length,radius,y,tubeRadius,segments=144) {
@@ -44,8 +82,12 @@ function contourTube(width,length,radius,y,tubeRadius,segments=144) {
 export function makeExteriorShell() {
   const p=EXTERIOR_CASE
   const g=makePhysicalCaseBoard({
-    width:p.width,length:p.length,thickness:p.thickness,
-    radius:p.radius,bevel:p.bevel,
+    width:p.width,length:p.length,
+    thickness:COMPACT_SHELL_PASS ? COMPACT_SHELL.thickness :
+      REGISTERED_SHELL_PASS ? REGISTERED_SHELL.thickness : p.thickness,
+    radius:p.radius,
+    bevel:COMPACT_SHELL_PASS ? COMPACT_SHELL.bevel :
+      REGISTERED_SHELL_PASS ? REGISTERED_SHELL.bevel : p.bevel,
   })
   g.name='P8VisibleHeirloomLeatherShell'
   return g

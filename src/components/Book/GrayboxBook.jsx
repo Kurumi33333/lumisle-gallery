@@ -17,7 +17,7 @@ import {
 } from '../../utils/boundPageMath.js'
 import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 import { CASE_PASS, CASE_PROFILE, makeCaseAssembly } from '../../utils/physicalCaseGeometry.js'
-import { EXTERIOR_PASS, EXTERIOR_CASE, makeExteriorCaseGeometry, RIVET_SEATS, guardRivetPosition } from '../../utils/exteriorCaseGeometry.js'
+import { EXTERIOR_PASS, EXTERIOR_CASE, makeExteriorCaseGeometry, RIVET_SEATS, guardRivetPosition, exteriorShellMeshPositionY } from '../../utils/exteriorCaseGeometry.js'
 import { carveAuthoredCoverScene } from '../../utils/carveAuthoredCover.js'
 import { makeRebuiltSpine, REBUILT_SPINE, REBUILD_SPINE_PASS } from '../../utils/rebuiltSpineGeometry.js'
 import { FILIGREE_PASS, makeMatchedSideFiligree } from '../../utils/sideFiligreeGeometry.js'
@@ -856,7 +856,7 @@ export function GrayboxBook({
           <group name="P8FrontVisibleRebuiltExterior"
             position={[-1 * EXTERIOR_CASE.centerFromHinge,0,0]}>
             <mesh name="P8FrontLeatherShell"
-              geometry={exteriorCase.shell} position={[0,-0.0011,0]}
+              geometry={exteriorCase.shell} position={[0,exteriorShellMeshPositionY(),0]}
               material={[exteriorLeather,caseEdgeMaterial]} receiveShadow castShadow />
             {sideFiligree && (
               <group name="P10FrontCoherentGoldFiligree">
@@ -993,7 +993,7 @@ export function GrayboxBook({
           <group name="P8BackVisibleRebuiltExterior"
             position={[1 * EXTERIOR_CASE.centerFromHinge,0,0]}>
             <mesh name="P8BackLeatherShell"
-              geometry={exteriorCase.shell} position={[0,-0.0011,0]}
+              geometry={exteriorCase.shell} position={[0,exteriorShellMeshPositionY(),0]}
               material={[exteriorLeather,caseEdgeMaterial]} receiveShadow castShadow />
             {sideFiligree && (
               <group name="P10BackCoherentGoldFiligree">
