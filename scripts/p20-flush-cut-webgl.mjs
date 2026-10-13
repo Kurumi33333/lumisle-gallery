@@ -28,6 +28,7 @@ try{
   '--use-angle=swiftshader','--disable-dev-shm-usage'
  ]})
  const page=await browser.newPage({viewport:{width:1100,height:790},deviceScaleFactor:1})
+ page.setDefaultTimeout(90000)
  page.on('pageerror',e=>report.errors.push(String(e)))
  const url='http://127.0.0.1:4173/?look=hero&lightPass=p1&cameraPass=front&visualPass=heirloom&codec=meshopt&qa=1&props=off&fps=24&dpr=1&casePass=exterior&finishPass=atelier&edgePass=flush'
  await page.goto(url,{waitUntil:'domcontentloaded',timeout:65000})
@@ -88,11 +89,11 @@ try{
    m.scale.z=s
   },scaleZ)
   await page.waitForTimeout(320)
-  const img=await page.screenshot({path:out+'/'+id+'.jpg',type:'jpeg',quality:88,clip})
+  const img=await page.screenshot({path:out+'/'+id+'.jpg',type:'jpeg',quality:88,clip,timeout:90000})
   if(img.length<3500)throw Error('Empty WebGL capture '+id)
   if(!base)base=img.toString('base64')
   if(scaleZ===1.15||scaleZ===1.216||scaleZ===1.22)
-   await page.screenshot({path:out+'/full-'+id+'.jpg',type:'jpeg',quality:85})
+   await page.screenshot({path:out+'/full-'+id+'.jpg',type:'jpeg',quality:85,timeout:90000})
   report.cases[id]={scaleZ,physicalLength:0.286*scaleZ,
    halfOverhang:(.348-.286*scaleZ)/2,pixels:await compare(base,img.toString('base64'))}
   console.log('P20_NEAR_FLUSH_CASE',id,JSON.stringify(report.cases[id].pixels.rimBand))
@@ -114,7 +115,7 @@ try{
    activePhotoRig:!!window.__SCENE__.getObjectByName('RightPageBlock'),
    spine:!!window.__SCENE__.getObjectByName('OpenGutter')}
  })
- await page.screenshot({path:out+'/full-p20-open.jpg',type:'jpeg',quality:85})
+ await page.screenshot({path:out+'/full-p20-open.jpg',type:'jpeg',quality:85,timeout:90000})
  if(!report.opening.cutHidden||!report.opening.activePhotoRig||!report.opening.spine)
   throw Error('P20 opening state regression '+JSON.stringify(report.opening))
  if(report.errors.length)throw Error('WebGL errors '+report.errors.join('; '))
