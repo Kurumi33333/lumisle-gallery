@@ -52,7 +52,6 @@ try {
     for(const name of names){
       const o=scene?.getObjectByName(name)
       if(!o){result.groups[name]=null;continue}
-      const world=new (scene.constructor.prototype.constructor.MathUtils?.Box3||Object)()
       let meshes=0,vertices=0
       o.traverse(n=>{if(n.isMesh){meshes++;vertices+=(n.geometry?.attributes?.position?.count||0)}})
       result.groups[name]={visible:o.visible,meshes,vertices,
