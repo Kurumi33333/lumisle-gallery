@@ -90,7 +90,10 @@ export function makeAtelierLeaf(side,zCentre,flip=1) {
   })
   // Rotate the sketch into world XZ, mirrored from the right-hand leaf.
   g.rotateX(-Math.PI/2)
-  g.scale(side,1,flip)
+  // Rotations preserve winding/front-face orientation. A previous mirrored
+  // scale had a negative determinant on half the leaves, causing one-sided
+  // gold leafwork to disappear under Three's backface culling.
+  if(flip===-1)g.rotateY(Math.PI)
   g.translate(side*0.100,p.metalY-0.0002,zCentre+flip*0.003)
   g.computeVertexNormals()
   g.name='P11SolidChasedLaurelLeaf'
