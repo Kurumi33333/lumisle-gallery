@@ -13,7 +13,7 @@ import { EXTERIOR_CASE } from './exteriorCaseGeometry.js'
  */
 export const FILIGREE_PASS = typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('casePass') === 'exterior' &&
-  new URLSearchParams(window.location.search).get('finishPass') === 'ornament'
+  ['ornament','atelier'].includes(new URLSearchParams(window.location.search).get('finishPass'))
 
 export const FILIGREE_PROFILE=Object.freeze({
   sideX:EXTERIOR_CASE.width/2-0.029,
