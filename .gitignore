@@ -44,6 +44,7 @@ public/models/book_candidates/
 # These are build artefacts: `npm run build` regenerates them, and dev needs a
 # one-off `node scripts/prepare-codec-ab.mjs` after a fresh clone.
 public/models/variants/
+public/models/vase/
 public/models/**/*_v2.bin
 public/models/**/*_v2.gltf
 public/models/**/*_v2.meshopt.glb
