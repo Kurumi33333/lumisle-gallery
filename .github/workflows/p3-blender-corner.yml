@@ -1,0 +1,43 @@
+name: Blender P3 local corner rebuild and geometry validation
+on:
+  push:
+    branches: [visual/p3-corner-blender-rebuild]
+  pull_request:
+    branches: [fix/p3-closed-shell-alignment]
+permissions:
+  contents: read
+jobs:
+  sculpt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install headless Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-numpy
+      - name: Rebuild rear-corner metal without touching source GLB
+        run: blender --background --factory-startup --python scripts/blender_rebuild_corner.py
+      - name: Check exported GLB with independent mesh parser
+        run: |
+          python -m pip install trimesh numpy
+          python <<'PY'
+          import trimesh,os,json,numpy as np
+          root='qa/blender-p3-corner'
+          x=json.load(open(root+'/report.json'))['back']
+          assert x['change']['editedVertices']>0
+          old=trimesh.load('public/models/grimoire_clean_back.glb',force='scene')
+          new=trimesh.load(root+'/grimoire_clean_back.glb',force='scene')
+          assert len(new.geometry)>0
+          oldfaces=sum(len(m.faces) for m in old.geometry.values())
+          newfaces=sum(len(m.faces) for m in new.geometry.values())
+          print('FACE_COUNTS',oldfaces,newfaces)
+          assert oldfaces==newfaces, 'Blender export unexpectedly deleted triangles'
+          print('MODIFIED_VERTICES',x['change']['editedVertices'],'NEW_BYTES',os.path.getsize(root+'/grimoire_clean_back.glb'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p3-blender-rebuilt-rear-corner-glb
+          path: qa/blender-p3-corner/
+          if-no-files-found: error
