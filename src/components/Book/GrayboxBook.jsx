@@ -11,6 +11,8 @@ import { rightWingPivotXForCoverEase } from '../../utils/closedShellAlignment.js
 import { trimSpineTerminalScene } from '../../utils/trimSpineTerminalGeometry.js'
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
+import { HEIRLOOM_PASS, createHeirloomPage } from '../../utils/heirloomPage.js'
+import { trimSpineTerminalScene } from '../../utils/trimSpineTerminalGeometry.js'
 import {
   PAGE_WIDTH, PAGE_LENGTH, COVER_THICKNESS, TOTAL_BLOCK_THICKNESS,
   MIN_BLOCK_THICKNESS, pageGutterAnchor, blockThicknessPair,
@@ -115,8 +117,8 @@ export function GrayboxBook({
   ])
 
   // Independent authored JPEG textures remain available as original comparison.
-  const album01 = useMemo(() => reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
-  const album02 = useMemo(() => reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
+  const album01 = useMemo(() => HEIRLOOM_PASS ? createHeirloomPage(authoredAlbum01,1) : reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
+  const album02 = useMemo(() => HEIRLOOM_PASS ? createHeirloomPage(authoredAlbum02,2) : reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
   const gl = useThree(state => state.gl)
   // Diagnostic-only: attribute an actual projected corner pixel to its
   // front/back/spine GLB triangles. NEVER influences a production render.
@@ -222,8 +224,10 @@ export function GrayboxBook({
           texture.minFilter = THREE.LinearMipmapLinearFilter
           texture.magFilter = THREE.LinearFilter
           texture.anisotropy = 8
+          const artwork=HEIRLOOM_PASS ? createHeirloomPage(texture,number) : texture
           loaded.push(texture)
-          resolve({ number, texture })
+          if(artwork!==texture)loaded.push(artwork)
+          resolve({ number, texture:artwork })
         }, undefined, reject)
       })
     )
@@ -349,9 +353,10 @@ export function GrayboxBook({
       backCoverMesh: tunePart(backCoverGltf.scene),
       spineMesh: (() => {
         const spine = tunePart(spineGltf.scene)
-        if (typeof window !== 'undefined' &&
-          new URLSearchParams(window.location.search).get('cornerFit') === 'spineTrim') {
-          window.__P3_SPINE_TRIM_REPORT__ = trimSpineTerminalScene(spine)
+        // Historical PR35 clean-up: only the redundant closed-spine metal tip.
+        // The 3D artwork and authored cover UVs remain untouched.
+        if(HEIRLOOM_PASS && typeof window!=='undefined') {
+          window.__P6_SPINE_TRIM__=trimSpineTerminalScene(spine)
         }
         return spine
       })(),
@@ -812,7 +817,7 @@ export function GrayboxBook({
   }, -2)
 
   return (
-    <group name="HeroMagicGrimoireAlbum" position={[0, 0, 0]} rotation={[0, -0.044, 0]}>
+    <group name="HeroMagicGrimoireAlbum" position={[0, 0, 0]} rotation={[0, HEIRLOOM_PASS ? 0 : -0.044, 0]}>
       {/* =================================================================== */}
       {/* 1. CENTRAL SPINE BINDING BASE */}
       {/* =================================================================== */}
