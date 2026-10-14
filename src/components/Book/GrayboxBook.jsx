@@ -22,6 +22,8 @@ import { EXTERIOR_PASS, EXTERIOR_CASE, makeExteriorCaseGeometry, RIVET_SEATS, gu
 import { carveAuthoredCoverScene } from '../../utils/carveAuthoredCover.js'
 import { makeRebuiltSpine, REBUILT_SPINE, REBUILD_SPINE_PASS } from '../../utils/rebuiltSpineGeometry.js'
 import { FILIGREE_PASS, makeMatchedSideFiligree } from '../../utils/sideFiligreeGeometry.js'
+import { makeClosedBackIndices, showUntrimmedBackCover } from '../../utils/closedCornerSculpt.js'
+import { backSculptNestOffset } from '../../utils/closedBackNesting.js'
 import { ATELIER_PASS, makeAtelierFiligree } from '../../utils/atelierMetalworkGeometry.js'
 import { CLOSED_GILT_EDGE_PASS, CLOSED_GILT_EDGE } from '../../utils/closedGiltPageBlock.js'
 

@@ -13,7 +13,7 @@ import { HEIRLOOM_PASS, heirloomCameraScale } from '../utils/heirloomPage.js'
 
 const OBLIQUE_CAMERA_ACTIVE = typeof window !== 'undefined' && isObliqueCamera(window.location.search)
 const FRONT_CAMERA_ACTIVE = typeof window !== 'undefined' && isFrontCamera(window.location.search)
-import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE } from '../utils/p1Lighting.js'
+import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE, P2_BOUNCE, P2_KICKER } from '../utils/p1Lighting.js'
 
 const P1_LIGHT_ACTIVE = typeof window !== 'undefined' && lightingPassEnabled(window.location.search)
 const P2_LIGHT_ACTIVE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lightPass') === 'p2'
@@ -467,12 +467,6 @@ export function SceneStage({
   // The previous manual 'useFrame(..., 1)' took over rendering and skipped
   // frames on 90/120/144Hz displays, creating visible input judder.
   useFrame(({ gl }) => {
-    // GSAP animates a ref (not React state). Keep GPU light intensity in sync
-    // every frame so the final cinematic frame and interactive state agree.
-    if (mainSunLightRef.current) {
-      const factor = introAnimation?.lightFactorRef?.current?.val ?? 1
-      mainSunLightRef.current.intensity = (lighting.keyLightIntensity ?? 3.5) * factor
-    }
     if (!onMetricsUpdate) return
     onMetricsUpdate({
       drawCalls: gl.info.render.calls,
