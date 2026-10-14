@@ -1,0 +1,122 @@
+name: Diagnose closed grimoire GLB assembly
+on:
+  push:
+    branches: [diagnostics/p3-closed-assembly]
+  pull_request:
+    branches: [fix/p3-intro-cover-leaf-sync]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install offline geometry inspector
+        run: python -m pip install trimesh numpy
+      - name: Inspect GLB model-space and closed assembly AABBs
+        run: |
+          python <<'PY'
+          import trimesh, numpy as np, os, json
+          scale=.3556
+          root='public/models'
+          objs={}
+          out={}
+          for part in ['front','back','spine']:
+              path=f'{root}/grimoire_clean_{part}.glb'
+              print('FOUND',path,os.path.exists(path))
+              if not os.path.exists(path): continue
+              scene=trimesh.load(path,force='scene')
+              print('MODEL',part,'nodes',len(scene.graph.nodes_geometry),'bounds',scene.bounds.round(5).tolist())
+              pieces=[]
+              for node in scene.graph.nodes_geometry:
+                  tf,geom_id=scene.graph[node]
+                  mesh=scene.geometry[geom_id]
+                  b=mesh.bounds
+                  bbox=trimesh.bounds.corners(b)
+                  world=(tf@np.c_[bbox,np.ones(len(bbox))].T).T[:,:3]
+                  pieces.append({'node':str(node),'triangles':len(mesh.faces),'min':world.min(axis=0).round(5).tolist(),'max':world.max(axis=0).round(5).tolist()})
+              pieces.sort(key=lambda x:x['triangles'],reverse=True)
+              print('LARGEST',part,json.dumps(pieces[:8],ensure_ascii=False))
+              # Closed: front parent rotates -180, its sculpt rotates +180:
+              # total orientation is identity (translate is not identity).
+              # Front's pivot is (-0.010, 0.028, 0), back (+0.010,0.004,0).
+              if part=='front': translate=np.array([-0.010,.028,0])
+              elif part=='back': translate=np.array([+.010,.004,0])
+              else: translate=np.array([0,.004,0])
+              box=scene.bounds*scale+translate
+              print('CLOSED_BOX',part,'min',box[0].round(5).tolist(),'max',box[1].round(5).tolist())
+              out[part]={'raw':scene.bounds.round(5).tolist(),'closed':box.round(5).tolist(),'nodes':len(pieces),'largest':pieces[:10]}
+          if 'front' in out and 'back' in out:
+              f=np.array(out['front']['closed']);b=np.array(out['back']['closed'])
+              print('CLOSED_EDGE_DELTA front_minus_back min', (f[0]-b[0]).round(5).tolist(),'max',(f[1]-b[1]).round(5).tolist())
+              print('RIGHT_EXTRA_DISTANCE_M',(b[1,0]-f[1,0]).round(6))
+          os.makedirs('qa/assembly',exist_ok=True)
+          with open('qa/assembly/closed_bounding_boxes.json','w') as h: json.dump(out,h,indent=2)
+          PY
+      - name: Measure lower-left ornament and spine proximity
+        run: |
+          python -m pip install scipy
+          python <<'PY'
+          import trimesh, numpy as np
+          from scipy.spatial import cKDTree
+          meshes={}
+          for kind in ['front','back','spine']:
+              scene=trimesh.load('public/models/grimoire_clean_'+kind+'.glb',force='scene')
+              v=scene.dump(concatenate=True).vertices*.3556
+              offset={'front':[-.010,.028,0],'back':[-.01008,.004,0],'spine':[0,.004,0]}[kind]
+              meshes[kind]=v+np.array(offset)
+          for corner,zmin,zmax in [('lower',-.166,-.110),('upper',.110,.166)]:
+              print('CORNER',corner)
+              sections={}
+              for name,v in meshes.items():
+                  mask=(v[:,0] >= -.042)&(v[:,0] <= .020)&(v[:,2] >= zmin)&(v[:,2] <= zmax)
+                  cut=v[mask]
+                  if len(cut)>30000: cut=cut[::max(1,len(cut)//30000)]
+                  sections[name]=cut
+                  print('SHELL_SECTION',name,'n',len(cut),'xyzmin',cut.min(axis=0).round(5).tolist() if len(cut) else None,'xyzmax',cut.max(axis=0).round(5).tolist() if len(cut) else None)
+              for a,b in [('front','spine'),('back','spine'),('front','back')]:
+                  if not len(sections[a]) or not len(sections[b]): continue
+                  distances=cKDTree(sections[b]).query(sections[a],workers=-1)[0]
+                  print('PART_NEAREST',corner,a,b,'n',len(distances),
+                    'min',round(float(distances.min()),6),
+                    'p05',round(float(np.percentile(distances,5)),6),
+                    'pct_below_0.5mm',round(float(np.mean(distances<.0005)),3),
+                    'pct_below_1mm',round(float(np.mean(distances<.001)),3))
+          PY
+      - name: Identify disconnected ornamental geometry in back-cover GLB
+        run: |
+          python <<'PY'
+          import trimesh,numpy as np
+          from scipy.sparse import coo_matrix
+          from scipy.sparse.csgraph import connected_components
+          s=trimesh.load('public/models/grimoire_clean_back.glb',force='scene')
+          m=s.dump(concatenate=True)
+          faces=m.faces; adj=m.face_adjacency; n=len(faces)
+          row=np.r_[adj[:,0],adj[:,1]];col=np.r_[adj[:,1],adj[:,0]]
+          g=coo_matrix((np.ones(len(row),np.uint8),(row,col)),shape=(n,n)).tocsr()
+          count,labels=connected_components(g,directed=False)
+          xyz=m.vertices*.3556+np.array([-.01008,.004,0])
+          cen=xyz[faces].mean(axis=1)
+          critical=(cen[:,0] < .045)&(cen[:,0]>-.042)&(cen[:,2]<-.115)&(cen[:,1]<.002)
+          hits=np.bincount(labels[critical],minlength=count)
+          sizes=np.bincount(labels,minlength=count)
+          print('COMPONENT_COUNT',count,'TRIANGLES',n,'CORNER_HIT_TRIANGLES',critical.sum())
+          order=np.argsort(hits)[::-1]
+          for rank,id in enumerate(order[:30]):
+            if not hits[id]:break
+            ids=np.where(labels==id)[0]
+            v=xyz[np.unique(faces[ids].ravel())]
+            print('CORNER_COMPONENT',rank,'id',id,'faces',len(ids),
+              'faces_near_lower_left',int(hits[id]),
+              'world_box_min',v.min(axis=0).round(5).tolist(),
+              'world_box_max',v.max(axis=0).round(5).tolist())
+          upper=(cen[:,0] < .045)&(cen[:,0]>-.042)&(cen[:,2]>.115)&(cen[:,1]<.002)
+          print('UPPER_CORNER_TRIANGLES',upper.sum(),'TOP_COMPONENTS',sorted(np.bincount(labels[upper],minlength=count),reverse=True)[:12])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grimoire-raw-bounds
+          path: qa/assembly/
+          if-no-files-found: warn
