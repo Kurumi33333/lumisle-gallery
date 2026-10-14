@@ -14,6 +14,9 @@ import { spawnSync } from 'node:child_process'
 
 const root = 'public/models'
 const output = path.join(root, 'variants')
+// `npx` resolves to npx.cmd on Windows; spawnSync cannot launch .cmd shims
+// without a shell, so the encode step silently fails with status null there.
+const NPX = process.platform === 'win32' ? 'npx.cmd' : 'npx'
 fs.mkdirSync(output, { recursive: true })
 
 const selections = [
@@ -40,7 +43,7 @@ for (const [, destination] of selections) {
     '--quantize-position','16','--quantize-normal','16',
     '--quantize-texcoord','16','--quantize-color','16']
   console.log('[props-meshopt] npx '+args.join(' '))
-  const run=spawnSync('npx',args,{stdio:'inherit',timeout:240000})
+  const run=spawnSync(NPX,args,{stdio:'inherit',timeout:240000,shell:process.platform==='win32'})
   if(run.status!==0)throw Error('Failed to encode prop: '+destination)
   const packed=fs.readFileSync(packedFile)
   if(packed.readUInt32LE(0)!==0x46546c67)throw Error('Invalid output GLB '+packedFile)
@@ -186,7 +189,7 @@ for (const name of parts) {
       '--quantize-color', '16',
     ]
     console.log('[codec-ab] Running: npx ' + args.join(' '))
-    const run = spawnSync('npx', args, { stdio: 'inherit', timeout: 240_000 })
+    const run = spawnSync(NPX, args, { stdio: 'inherit', timeout: 240_000, shell: process.platform === 'win32' })
     if (run.status !== 0) throw new Error('Failed ' + codec + ' of ' + name + ', exit ' + run.status)
     const v = parseGLB(dest)
     const differences = compareEquivalent(baseline, v)
