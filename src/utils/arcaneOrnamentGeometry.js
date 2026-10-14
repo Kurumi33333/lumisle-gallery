@@ -1,121 +1,168 @@
 import * as THREE from 'three'
 import { EXTERIOR_PASS, EXTERIOR_CASE } from './exteriorCaseGeometry.js'
-import { ATELIER_PROFILE } from './atelierMetalworkGeometry.js'
 import { REBUILT_SPINE } from './rebuiltSpineGeometry.js'
 
 /**
- * Arcane regalia — jewel setting and rune work layered on top of P11/atelier.
+ * Arcane regalia — a single principal stone, not a row of studs.
+ *
+ * v1 of this file sprinkled five evenly-spaced gems down each side rail and
+ * a thin rune ring in each corner. Seen at real scale that reads as cheap
+ * rhinestones riveted onto a wallet, not as jewellery: no hierarchy, no
+ * focal point, no silhouette change. It has been removed.
+ *
+ * v2 keeps exactly one strong idea: a large principal stone seated on the
+ * hand-authored astrolabe medallion at the centre of the front board, plus
+ * the spine-ferrule gems and the fore-edge light leak. Few, big, centred.
  *
  * The authored cover is ONE mesh with ONE material, so the gold medallion and
- * the leather cannot be retuned independently: any map edit repaints both.
- * Everything here is therefore additive geometry, mounted on the already
- * rebuilt exterior shell, following the P10/P11 precedent:
- *
- *   - side gem settings sit on the atelier outer rail, so they never collide
- *     with the hand-authored central astrolabe;
- *   - spine gems land on the P9 bronze ferrules, not on the leather;
- *   - rune rings sit inside the corner guards, over plain leather;
- *   - the fore-edge glow bar hides in the closed page gap, which is the only
- *     place a "light leaking out of the book" cue can physically live.
- *
- * Geometry is static and built once. Gem octahedra are shared by every setting
- * and placed/scale through the mesh, so twenty stones cost one buffer.
+ * the leather cannot be retuned independently: everything stays additive
+ * geometry mounted on the rebuilt exterior shell.
  */
-// Arcane regalia rides on top of the rebuilt exterior shell (P8/P9/P10/P11).
-// It is ON by default in the accepted look (which already uses the exterior
-// case), so the album reads as "jewelled" without any extra URL flag. A bare
-// ?casePass=classic (or no exterior case) turns it off cleanly; ?arcane=0
-// keeps the exterior case but strips the jewels.
 export const ARCANE_PASS = EXTERIOR_PASS && (
   typeof window === 'undefined' ||
   new URLSearchParams(window.location.search).get('arcane') !== '0'
 )
 
 export const ARCANE_PROFILE = Object.freeze({
-  // Side rail settings ride the outer atelier bead.
-  railX: ATELIER_PROFILE.outerX,
-  railY: ATELIER_PROFILE.metalY,
-  gemRadius: 0.0035,
-  gemCount: 5,
-  endZ: ATELIER_PROFILE.endZ,
+  // Principal stone: sits on the astrolabe medallion, at the CENTRE of the
+  // front board. These are coordinates INSIDE the P8FrontVisibleRebuiltExterior
+  // sub-group of the animated LeftWing — NOT book-root space. The wing carries
+  // the board, and it swings 180deg when the album opens, so anything rooted
+  // at the book origin (v2) stays behind and floats. The wing-local mapping
+  // below was solved against scratch/probe-cover-centre.mjs measurements and
+  // verified to land on root-local (0.098, 0.052):  x: -0.010 - (x+0.108) = 0.098.
+  // "Outward" is -Y here (the exterior face), so lower y = further out.
+  principalX: 0,
+  principalY: -0.048,
+  principalZ: 0,
+  principalRadius: 0.0095,
+  principalColletRadius: 0.0095,
+  // Offsets from the stone centre back toward the board (both in wing-local Y).
+  principalClawOffsetY: 0.0016,
+  principalColletOffsetY: 0.0072,
 
-  // Spine: just outside the elliptical leather body, on the ferrule line.
+  // Spine gems: ON the P9 bronze ferrules, not on the leather.
   spineGemX: REBUILT_SPINE.centreX - REBUILT_SPINE.halfX - 0.0022,
   spineGemY: REBUILT_SPINE.centreY,
   spineGemZ: REBUILT_SPINE.bandPositions,
   spineGemRadius: 0.0042,
 
-  // Corner rune rings, inboard of the bronze guards.
-  runeRadius: 0.0062,
-  runeTube: 0.00042,
-  runeSpots: Object.freeze([
-    [-0.084, 0.112], [0.084, 0.112], [-0.084, -0.112], [0.084, -0.112],
-  ]),
-
-  // Fore-edge light leak, in the closed board gap.
-  glowZ: EXTERIOR_CASE.length / 2 + 0.0016,
-  glowHalfWidth: 0.098,
-  glowThickness: 0.0010,
-  glowY: -0.0068,
+  // Fore-edge light leak: runs along the book's OPENING edge, which is the
+  // far side from the spine (x≈+0.234), not the spine-side z ends.
+  glowX: 0.234,
+  glowY: 0.028,
+  glowLength: 0.310,
+  glowThickness: 0.0012,
 })
 
-/** One shared octahedral brilliant; every stone reuses this buffer. */
-function makeBrilliant(radius) {
-  const g = new THREE.OctahedronGeometry(radius, 0)
-  // Pull the girdle down so the stone reads as set, not floating.
-  g.scale(1, 1.42, 1)
+/** One shared brilliant. detail=1 keeps readable facets at principal size. */
+function makeBrilliant(radius, detail = 0) {
+  const g = new THREE.OctahedronGeometry(radius, detail)
+  // Pull the girdle up so the stone reads as set with a deep pavilion.
+  g.scale(1, 1.30, 1)
   g.computeVertexNormals()
   g.name = 'ArcaneBrilliant'
   return g
 }
 
+/**
+ * The principal stone reads as SET, not as a floating ball: a low, wide
+ * crown with a flat table. The previous tall octahedron looked like a
+ * plastic bead resting in a bowl.
+ */
+function makePrincipalBrilliant(radius) {
+  const g = new THREE.OctahedronGeometry(radius, 2)
+  g.scale(1.20, 0.72, 1.20)
+  g.computeVertexNormals()
+  g.name = 'ArcanePrincipal'
+  return g
+}
+
 /** Collet (the metal collar the stone sits in). Shared buffer, as well. */
 function makeCollet(radius) {
-  const g = new THREE.CylinderGeometry(radius * 1.22, radius * 1.45, radius * 0.95, 14)
+  const g = new THREE.CylinderGeometry(radius * 1.24, radius * 1.62, radius * 0.62, 20)
   g.name = 'ArcaneCollet'
+  return g
+}
+
+/** Claw crown around the principal stone: a ring of raised prongs. */
+function makeClawCrown(radius) {
+  // Bake the prongs into one buffer so the crown stays a single draw call,
+  // matching how every other ornament here is consumed.
+  return mergeGroup(new THREE.ConeGeometry(radius * 0.16, radius * 0.85, 6), 8, radius)
+}
+
+/**
+ * Tiny local merge helper (no BufferGeometryUtils dependency): bake the claw
+ * crown ring directly into one non-indexed buffer.
+ */
+function mergeGroup(prong, count, radius) {
+  const per = prong.toNonIndexed()
+  const pos = per.attributes.position
+  const norm = per.attributes.normal
+  const total = pos.count * count
+  const outPos = new Float32Array(total * 3)
+  const outNor = new Float32Array(total * 3)
+  const v = new THREE.Vector3()
+  const n = new THREE.Vector3()
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2
+    const tilt = 0.28
+    const m = new THREE.Matrix4()
+    m.makeRotationFromEuler(new THREE.Euler(Math.sin(a) * tilt, 0, -Math.cos(a) * tilt))
+    const t = new THREE.Matrix4().makeTranslation(
+      Math.cos(a) * radius * 0.82, 0, Math.sin(a) * radius * 0.82)
+    const mat = t.multiply(m)
+    const base = i * pos.count
+    for (let k = 0; k < pos.count; k++) {
+      v.fromBufferAttribute(pos, k).applyMatrix4(mat)
+      n.fromBufferAttribute(norm, k).applyMatrix4(m)
+      outPos[(base + k) * 3] = v.x
+      outPos[(base + k) * 3 + 1] = v.y
+      outPos[(base + k) * 3 + 2] = v.z
+      outNor[(base + k) * 3] = n.x
+      outNor[(base + k) * 3 + 1] = n.y
+      outNor[(base + k) * 3 + 2] = n.z
+    }
+  }
+  prong.dispose()
+  per.dispose()
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(outPos, 3))
+  g.setAttribute('normal', new THREE.BufferAttribute(outNor, 3))
+  g.name = 'ArcaneClawCrown'
   return g
 }
 
 export function makeArcaneOrnament() {
   const p = ARCANE_PROFILE
 
-  const gem = makeBrilliant(p.gemRadius)
-  const collet = makeCollet(p.gemRadius)
-  const spineGem = makeBrilliant(p.spineGemRadius)
+  const principalGem = makePrincipalBrilliant(p.principalRadius)
+  // Collar sits UNDER the stone; the crown's prongs ring the girdle so they
+  // stay visible around the stone's widest point.
+  const principalCollet = makeCollet(p.principalColletRadius * 1.30)
+  const principalClaw = makeClawCrown(p.principalRadius * 1.06)
+
+  const spineGem = makeBrilliant(p.spineGemRadius, 0)
   const spineCollet = makeCollet(p.spineGemRadius)
-
-  const gemSpots = []
-  const colletSpots = []
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < p.gemCount; i++) {
-      const t = (i + 0.5) / p.gemCount
-      const z = p.endZ * (2 * t - 1) * 0.90
-      const x = side * p.railX
-      gemSpots.push([x, p.railY + p.gemRadius * 1.30, z])
-      colletSpots.push([x, p.railY + p.gemRadius * 0.30, z])
-    }
-  }
-
   const spineGemSpots = p.spineGemZ.map((z) => [p.spineGemX, p.spineGemY, z])
   const spineColletSpots = p.spineGemZ.map((z) => [p.spineGemX, p.spineGemY - p.spineGemRadius * 0.55, z])
 
-  // Rune rings lie in the cover plane (XZ): a torus is born in XY.
-  const rune = new THREE.TorusGeometry(p.runeRadius, p.runeTube, 6, 28)
-  rune.rotateX(Math.PI / 2)
-  rune.name = 'ArcaneRuneRing'
-
-  const runeSpots = p.runeSpots.map(([x, z]) => [x, p.railY + 0.0006, z])
-
-  // Fore-edge glow: one thin bar per board end, inside the page gap.
-  const glow = new THREE.BoxGeometry(p.glowHalfWidth * 2, p.glowThickness, 0.0016)
+  // Fore-edge glow: one thin bar along the book's opening edge. z is the
+  // book's length axis, so the bar is long in z and thin in x/y.
+  const glow = new THREE.BoxGeometry(p.glowThickness, p.glowThickness, p.glowLength)
   glow.name = 'ArcaneForeEdgeGlow'
-  const glowSpots = [1, -1].map((sign) => [0, p.glowY, sign * p.glowZ])
+  const glowSpots = [[p.glowX, p.glowY, 0]]
 
-  return { gem, collet, gemSpots, colletSpots, spineGem, spineCollet,
-    spineGemSpots, spineColletSpots, rune, runeSpots, glow, glowSpots }
+  return {
+    principalGem, principalCollet, principalClaw,
+    spineGem, spineCollet, spineGemSpots, spineColletSpots,
+    glow, glowSpots,
+  }
 }
 
 export function disposeArcaneOrnament(o) {
   if (!o) return
-  for (const g of [o.gem, o.collet, o.spineGem, o.spineCollet, o.rune, o.glow]) g?.dispose()
+  for (const g of [o.principalGem, o.principalCollet, o.principalClaw,
+    o.spineGem, o.spineCollet, o.glow]) g?.dispose()
 }

@@ -32,33 +32,22 @@ export function ArcaneFX({ ringRadius = 0.225 }) {
   return (
     <group name="ArcaneFX">
       <Sparkles
-        count={90}
-        scale={[0.56, 0.42, 0.56]}
-        size={2.4}
-        speed={0.22}
-        opacity={0.55}
-        color="#ffe3a0"
+        count={44}
+        scale={[0.54, 0.40, 0.54]}
+        size={2.0}
+        speed={0.18}
+        opacity={0.42}
+        color="#ffdf9e"
         position={[0, 0.07, 0]}
       />
-      {/* Vertical rune rings hovering around the book, visible from above. */}
+      {/* ONE thin rune ring hovering around the book. The previous pair read
+          as neon tubes; a single subtle circle reads as a magic circle. */}
       <mesh ref={ringRef} name="ArcaneRuneRing" position={[0, 0.045, 0]}>
-        <torusGeometry args={[ringRadius, 0.0030, 10, 160]} />
+        <torusGeometry args={[ringRadius, 0.0016, 8, 160]} />
         <meshStandardMaterial
           color="#160d02"
-          emissive="#fff0c2"
-          emissiveIntensity={3.0}
-          roughness={0.5}
-          metalness={0}
-          toneMapped={false}
-        />
-      </mesh>
-      {/* A second, larger faint ring for depth. */}
-      <mesh name="ArcaneRuneRingOuter" position={[0, 0.045, 0]}>
-        <torusGeometry args={[ringRadius * 1.18, 0.0012, 8, 160]} />
-        <meshStandardMaterial
-          color="#160d02"
-          emissive="#ff9e3d"
-          emissiveIntensity={1.8}
+          emissive="#ffc978"
+          emissiveIntensity={1.5}
           roughness={0.5}
           metalness={0}
           toneMapped={false}
