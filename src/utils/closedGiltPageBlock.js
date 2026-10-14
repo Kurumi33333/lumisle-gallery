@@ -26,12 +26,20 @@ export const CLOSED_GILT_EDGE_PASS = typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('finishPass') === 'atelier' &&
   ['gilt','folio','flush'].includes(new URLSearchParams(window.location.search).get('edgePass'))
 
+// Preview-only: expose exactly the thicknesses measured by the P21 WebGL sweep.
+// No production or historical URL is affected; other input falls back to 13.4mm.
+const P21_HEIGHT_VARIANTS_MM = Object.freeze([13.4, 14.5, 15.2, 15.6, 16.0, 16.2, 16.4])
+const requestedCutMm = typeof window !== 'undefined' ?
+  Number(new URLSearchParams(window.location.search).get('cutMm')) : NaN
+export const P21_LIVE_CUT_MM = FLUSH_EDGE_PASS && P21_HEIGHT_VARIANTS_MM.includes(requestedCutMm)
+  ? requestedCutMm : 13.4
+
 export const CLOSED_GILT_EDGE = Object.freeze({
   centreX: 0.098,
   centreY: COVER_THICKNESS/2 + TOTAL_BLOCK_THICKNESS/2,
   centreZ: 0,
   width: PAGE_WIDTH * 1.04,
-  height: 0.0134,
+  height: P21_LIVE_CUT_MM / 1000,
   // The P8 board grew to 348mm but retained a 286mm inner page cut.
   // P13's closed folio extends the physical cut to 329mm so the leather
   // overhang is a believable ~9.5mm per end instead of ~31mm.
@@ -39,6 +47,6 @@ export const CLOSED_GILT_EDGE = Object.freeze({
   scaleZ: FLUSH_EDGE_PASS ? 1.216 : FOLIO_EDGE_PASS ? 1.15 : 1,
   scaleX: 1.04,
   // The BlockGeometry's Y is [-0.5,0.5] and is animated via scale.
-  scaleY: 0.0134,
+  scaleY: P21_LIVE_CUT_MM / 1000,
   startHiddenAboveEase:0.15,
 })
