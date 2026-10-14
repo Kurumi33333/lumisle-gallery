@@ -7,7 +7,10 @@ import { RelicStudioReflections } from './RelicStudioReflections'
 import { ScenePropsV2 } from './ScenePropsV2'
 import { introGlowIntensity, settledGlowIntensity } from '../utils/introLighting.js'
 import { heroFraming } from '../utils/heroComposition.js'
-import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE, P2_BOUNCE, P2_KICKER } from '../utils/p1Lighting.js'
+import { isObliqueCamera, obliqueFraming, OBLIQUE_CAMERA } from '../utils/obliqueFraming.js'
+
+const OBLIQUE_CAMERA_ACTIVE = typeof window !== 'undefined' && isObliqueCamera(window.location.search)
+import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE } from '../utils/p1Lighting.js'
 
 const P1_LIGHT_ACTIVE = typeof window !== 'undefined' && lightingPassEnabled(window.location.search)
 const P2_LIGHT_ACTIVE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lightPass') === 'p2'
@@ -46,14 +49,22 @@ export function ResponsiveMasterCamera({ orbitEnabled = false, cameraZoom = 1.0 
     // P3.1: one fixed camera treatment for *both* the cinematic and
     // interaction. Never switch camera framing at the intro handoff.
     const hero = HERO_LOOK ? heroFraming(aspect, cameraZoom) : null
-    camera.zoom = hero ? hero.zoom : cameraZoom
-    camera.position.set(CAM_POS[0], CAM_POS[1], CAM_POS[2])
-    camera.lookAt(CAM_TARGET[0], hero ? hero.targetY : CAM_TARGET[1], CAM_TARGET[2])
+    const oblique = OBLIQUE_CAMERA_ACTIVE ? obliqueFraming(aspect, cameraZoom) : null
+    camera.zoom = oblique ? oblique.zoom : hero ? hero.zoom : cameraZoom
+    const pos = oblique ? OBLIQUE_CAMERA.position : CAM_POS
+    camera.position.set(pos[0],pos[1],pos[2])
+    camera.lookAt(
+      oblique ? oblique.targetX : CAM_TARGET[0],
+      oblique ? oblique.targetY : hero ? hero.targetY : CAM_TARGET[1],
+      oblique ? oblique.targetZ : CAM_TARGET[2]
+    )
     camera.updateProjectionMatrix()
     if (typeof window !== 'undefined') {
       window.__LUMISLE_HERO_FRAMING__ = {
-        active: !!hero, zoom: camera.zoom, aspect,
-        targetY: hero ? hero.targetY : CAM_TARGET[1],
+        active: !!hero, cameraPass: oblique ? 'oblique' : 'original',
+        zoom: camera.zoom, aspect,
+        targetY: oblique ? oblique.targetY : hero ? hero.targetY : CAM_TARGET[1],
+        position: [...pos],
       }
     }
   }, [camera, size.width, size.height, orbitEnabled, cameraZoom])
