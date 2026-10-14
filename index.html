@@ -1,1 +1,17 @@
-<!doctype html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>Lumisle Gallery — Hero Demo</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
+<!doctype html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>Lumisle Gallery — Hero Demo</title><script>
+// Promote the QA-accepted visual pass stack (P1~P22) to the DEFAULT look.
+// Every visual pass used to be gated behind explicit URL params for A/B
+// testing, so a plain visit rendered the legacy baseline with its known
+// artifacts (dangling spine-tail ornaments, torn authored side bands,
+// doubled black terminals). When the visitor does not explicitly pick a
+// pass, apply the accepted stack that each phase signed off on.
+;(function () {
+  try {
+    var q = new URLSearchParams(location.search)
+    var lookKeys = ['look', 'lightPass', 'cameraPass', 'visualPass', 'casePass', 'finishPass', 'edgePass', 'spinePass']
+    if (lookKeys.some(function (k) { return q.has(k) })) return // explicit choice wins
+    lookKeys.forEach(function (k) { q.set(k, { look: 'hero', lightPass: 'p1', cameraPass: 'front', visualPass: 'heirloom', casePass: 'exterior', finishPass: 'atelier', edgePass: 'flush', spinePass: 'rebuilt' }[k]) })
+    history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash)
+  } catch (e) { /* never block boot */ }
+})()
+</script></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
