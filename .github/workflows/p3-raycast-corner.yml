@@ -1,0 +1,74 @@
+name: Identify visible leftover corner gold by true runtime raycasting
+on:
+  push:
+    branches: [qa/p3-corner-raycast-live]
+  pull_request:
+    branches: [fix/p3-closed-shell-alignment]
+permissions:
+  contents: read
+jobs:
+  raycast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save playwright@1.55.1
+          npx playwright install --with-deps chromium
+      - name: Trace screenshot pixels through real live GLB geometry
+        timeout-minutes: 13
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs')
+          const {chromium}=require('playwright')
+          const out='qa/lower-corner-raycast'
+          fs.mkdirSync(out,{recursive:true})
+          ;(async()=>{
+            const browser=await chromium.launch({headless:true,args:[
+              '--no-sandbox','--enable-webgl','--enable-unsafe-swiftshader',
+              '--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage'
+            ]})
+            const page=await browser.newPage({viewport:{width:960,height:740},deviceScaleFactor:1})
+            page.on('pageerror',e=>console.log('JS_ERROR',String(e)))
+            await page.goto('https://35066af9.lumisle-gallery.pages.dev/?codec=meshopt&props=off&look=hero&qa=1&ray=1&fps=24&dpr=1',
+              {waitUntil:'domcontentloaded',timeout:90000})
+            await page.waitForFunction(()=>window.__LUMISLE_LOAD_STATE__?.bookReady&&
+                 !!window.__GRIMOIRE_RAY_QA__&&
+                 window.__TEST_STAGE__?.getIntroState?.()==='completed',
+                 null,{timeout:180000,polling:900})
+            await page.evaluate(()=>{
+              const ctl=window.__TEST_STAGE__
+              ctl.playIntro()
+              window.__DEBUG_INTRO_TL__.pause(0)
+              Object.assign(ctl.intro.poseRef.current,{
+                posX:12.3,posY:94,posZ:82,rotX:34,rotY:-4.5,rotZ:-2.2,scale:.59
+              })
+              ctl.intro.coverOpenRef.current.val=0
+              ctl.intro.flipCascadeRef.current.val=0
+              ctl.intro.displayedCascadeRef.current.val=0
+            })
+            await page.waitForFunction(()=>window.__CLOSED_SHELL_ALIGNMENT__?.coverEase===0 &&
+              window.__TEST_STAGE__?.getIntroState?.()==='playing',
+              null,{timeout:100000,polling:900})
+            await page.waitForTimeout(800)
+            const pixels=[[444,559],[450,569],[455,576],[461,579],[468,572],
+              [475,574],[488,570],[492,583],[502,580],[506,577],
+              [480,566],[495,562],[455,555],[470,560],[482,559]]
+            const picks=await page.evaluate(p=>window.__GRIMOIRE_RAY_QA__(p),pixels)
+            console.log('RUNTIME_HITS',JSON.stringify(picks))
+            fs.writeFileSync(out+'/hits.json',JSON.stringify(picks,null,2))
+            const img=await page.screenshot({path:out+'/scene.jpg',type:'jpeg',
+              quality:88,timeout:100000})
+            console.log('CAPTURE',img.length)
+            await browser.close()
+          })().catch(e=>{console.error(e);process.exitCode=1})
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p3-actual-corner-mesh-raycast
+          path: qa/lower-corner-raycast/
+          if-no-files-found: warn
