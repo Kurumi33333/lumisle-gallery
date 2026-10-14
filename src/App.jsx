@@ -12,15 +12,67 @@ import { SceneStudioPanel } from './components/Controls/SceneStudioPanel'
 // Limit GSAP ticker animation updates to strictly 60 FPS
 gsap.ticker.fps(60)
 
+const SHOW_STUDIO = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('studio') === '1'
+
 export default function App() {
   const intro = useIntroAnimation()
   const [bookReady, setBookReady] = useState(false)
+  const [propsReady, setPropsReady] = useState(false)
+  const [sceneReady, setSceneReady] = useState(false)
+  const { active: assetLoading, progress: assetProgress, loaded: assetLoaded, total: assetTotal } = useProgress()
+  // Expose an explicit progress state that does not promise byte accuracy.
+  useEffect(() => {
+    window.__LUMISLE_LOAD_STATE__ = {
+      bookReady, propsReady, sceneReady,
+      loaded: assetLoaded, total: assetTotal,
+      elapsedMs: Math.round(performance.now())
+    }
+  }, [bookReady, propsReady, sceneReady, assetLoaded, assetTotal])
+  const loadingPhase = '正在加载魔法书'
+  // Resource counts are discoverable while GLTFLoader resolves dependent files.
+  // Use two real load phases, weighted by task criticality. Unlike a simulated
+  // timer, the bar only moves as Three's LoadingManager reports completion.
+  const [bookPhaseLoaded, setBookPhaseLoaded] = useState(null)
+  const [displayPercent, setDisplayPercent] = useState(0)
+  useEffect(() => {
+    if (bookReady && bookPhaseLoaded === null) setBookPhaseLoaded(assetLoaded)
+  }, [bookReady, bookPhaseLoaded, assetLoaded])
+  const rawPhasePercent = !bookReady
+    ? Math.min(59, Math.floor(assetProgress * 0.59))
+    : bookPhaseLoaded === null ? 60 :
+      Math.min(98, 60 + Math.floor(38 * Math.max(0, assetLoaded - bookPhaseLoaded) /
+        Math.max(1, assetTotal - bookPhaseLoaded)))
+  useEffect(() => {
+    setDisplayPercent((previous) => Math.max(previous, sceneReady ? 100 : rawPhasePercent))
+  }, [sceneReady, rawPhasePercent])
+  const assetPercent = sceneReady ? 100 : displayPercent
+  const [slowLoad, setSlowLoad] = useState(false)
+  useEffect(() => {
+    if (!sceneReady) return
+    window.__LUMISLE_SCENE_READY__ = true
+    window.dispatchEvent(new Event('lumisle-scene-ready'))
+  }, [sceneReady])
+  useEffect(() => {
+    if (sceneReady) return
+    const timer = setTimeout(() => setSlowLoad(true), 12000)
+    return () => clearTimeout(timer)
+  }, [sceneReady])
+  useEffect(() => {
+    if (!bookReady || sceneReady) return
+    // A visible, interactive main book must not wait for all decorative props.
+    // The secondary GLTF suspense boundary reveals the props together later.
+    const a = requestAnimationFrame(() => {
+      requestAnimationFrame(() => setSceneReady(true))
+    })
+    return () => cancelAnimationFrame(a)
+  }, [bookReady, sceneReady])
 
   const {
     page,
     setPage,
     resetBook,
     flipProgress,
+    flipProgressRef,
     setFlipProgress,
     setFlipProgressWithDir,
     isFlipping,
@@ -259,6 +311,7 @@ export default function App() {
         <Suspense fallback={null}>
           <SceneStage
             flipProgress={flipProgress}
+            flipProgressRef={flipProgressRef}
             isFlipping={isFlipping}
             isDragging={isDragging}
             flipDirection={flipDirection}
@@ -289,6 +342,7 @@ export default function App() {
       </div>
 
       {/* Floating HUD Panel for Multi-Object 3D Gizmos & Studio Lighting */}
+      {SHOW_STUDIO && (
       <SceneStudioPanel
         studioState={studio.studioState}
         updateObjectTransform={studio.updateObjectTransform}
@@ -305,6 +359,7 @@ export default function App() {
         setActiveTab={studio.setActiveTab}
         copiedNotification={studio.copiedNotification}
       />
+      )}
 
       <div className="grain" />
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { OliveSprigs } from './OliveSprigs'
 import { useGLTF } from '@react-three/drei'
 
 /**
@@ -21,6 +22,7 @@ const SRC = Object.freeze({
   pen: '/models/stationery/stationery_supplies_v2.meshopt.glb',
   candle: '/models/candleholder/brass_candleholder_01_v2.meshopt.glb',
   branches: '/models/plant/potted_plant_01_v2.meshopt.glb',
+  antiqueVessel: '/models/vase/brass_vase_03/brass_vase_03_v2.meshopt.glb',
   card: '/models/postcards/postcard_set_01_v2.gltf',
 })
 
@@ -200,23 +202,20 @@ function Stationery() {
 }
 
 function OliveVase() {
-  const profile = useMemo(() => [
-    [0.000, 0.000], [0.016, 0.001], [0.022, 0.012],
-    [0.027, 0.034], [0.025, 0.057], [0.019, 0.076],
-    [0.021, 0.081], [0.021, 0.084],
-  ].map(([x,y]) => new THREE.Vector2(x, y)), [])
   return (
     <>
-      <mesh castShadow receiveShadow>
-        <latheGeometry args={[profile, 32]} />
-        <meshPhysicalMaterial color="#836034" metalness={0.65} roughness={0.30}
-          clearcoat={0.25} clearcoatRoughness={0.45} />
-      </mesh>
-      <group position={[0, 0.060, 0]} rotation={[0, -0.40, 0.73]}>
-        {/* Original 1K organic leaf/branch PBR maps, excluding plastic nursery pot. */}
-        <PBRAsset asset={SRC.branches}
-          names="potted_plant_01_stem|potted_plant_01_leaves"
-          fitAxis="height" size={0.235} />
+      {/* Authored Poly Haven CC0 PBR brass metal vessel: more faithful
+          patina, engraved rim and material response than synthetic lathe. */}
+      <PBRAsset asset={SRC.antiqueVessel}
+        names="brass_vase_03"
+        fitAxis="height" size={0.092} />
+      <group position={[0, 0.079, 0]} rotation={[0, -0.24, -0.10]}>
+        {typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).get('foliage') === 'legacy'
+          ? <PBRAsset asset={SRC.branches}
+              names="potted_plant_01_stem|potted_plant_01_leaves"
+              fitAxis="height" size={0.19} />
+          : <OliveSprigs />}
       </group>
     </>
   )

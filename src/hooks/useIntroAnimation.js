@@ -3,13 +3,13 @@ import gsap from 'gsap'
 
 export const TARGET_BOOK_POSE = {
   posX: 12.3,
-  posY: 133.6,
-  posZ: 183.1,
-  rotX: 50.9,
-  rotY: 2.8,
-  rotZ: -0.8,
+  posY: 94.0,
+  posZ: 82.0,
+  rotX: 34.0,
+  rotY: -4.5,
+  rotZ: -2.2,
   scale: 0.59,
-  breathingEnabled: true,
+  breathingEnabled: false,
 }
 
 export const START_BOOK_POSE = {
@@ -54,7 +54,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     burstRef.current.val = 0
     lightFactorRef.current.val = 1.0
     coverOpenRef.current.val = 1.0
-    flipCascadeRef.current.val = 4.0
+    flipCascadeRef.current.val = 3.0
     setActiveModel('open')
     setUiOpacity(1)
     setIntroState('completed')
@@ -101,7 +101,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       onComplete: () => {
         // Commit the final pose before the state switches to interactive rendering.
         coverOpenRef.current.val = 1.0
-        flipCascadeRef.current.val = 3.4
+        flipCascadeRef.current.val = 3.0
         poseRef.current = { ...TARGET_BOOK_POSE }
         burstRef.current.val = 0
         lightFactorRef.current.val = 1.0
@@ -124,6 +124,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       poseRef.current,
       {
         posY: TARGET_BOOK_POSE.posY,
+        posZ: TARGET_BOOK_POSE.posZ,
         rotX: TARGET_BOOK_POSE.rotX,
         rotY: TARGET_BOOK_POSE.rotY,
         rotZ: TARGET_BOOK_POSE.rotZ,
@@ -156,19 +157,20 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       1.2
     )
 
-    // Stage 4: Cascading Continuous Page Turns ("一直翻，一直翻，一直翻") (1.5s -> 3.3s)
-    // 4 successive spreads riffle through in fluid succession landing at Spread 1
+    // Stage 4: Paper riffling waits for the opening cover to settle.
+    // Three backwards page turns (2.1s -> 4.0s)
+    // Three physically backward page turns move spreads 4 → 3 → 2 → 1
     tl.to(
       flipCascadeRef.current,
       {
-        val: 3.4,
-        duration: 1.8,
+        val: 3.0,
+        duration: 1.9,
         ease: 'power1.inOut',
       },
-      1.5
+      2.1
     )
 
-    // Stage 4: UI Reveal (2.1s -> 2.85s)
+    // Stage 5: UI Reveal after the paper cascade (3.1s -> 3.85s)
     tl.to(
       ['.heroCopy', '.meta', '.pager'],
       {
@@ -179,7 +181,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         ease: 'power2.out',
         onStart: () => setUiOpacity(1),
       },
-      2.1
+      3.1
     )
 
     tl.to(
@@ -189,7 +191,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         duration: 0.4,
         ease: 'power1.out',
       },
-      2.3
+      3.25
     )
   }, [])
 
@@ -206,27 +208,11 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     })
   }, [playIntro])
 
-  const onSceneReady = useCallback(() => {
-    sceneReadyRef.current = true
-    tryStartIntro()
-  }, [tryStartIntro])
-
-  const onIntroPagesReady = useCallback(() => {
-    introPagesReadyRef.current = true
-    tryStartIntro()
-  }, [tryStartIntro])
-
-  // If the scene-ready signal was lost, still wait for the actual photo assets.
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      sceneReadyRef.current = true
-      tryStartIntro()
-    }, 8000)
-    return () => {
-      clearTimeout(timer)
-      if (timelineRef.current) timelineRef.current.kill()
-    }
-  }, [tryStartIntro])
+  // Asset readiness owns cinematic start. Never replay an unfinished intro
+  // after an arbitrary timeout while photos or GLTF dependencies are loading.
+  useEffect(() => () => {
+    timelineRef.current?.kill()
+  }, [])
 
   return {
     introState,

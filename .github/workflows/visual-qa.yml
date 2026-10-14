@@ -1,0 +1,57 @@
+name: WebGL visual QA
+
+on:
+  pull_request:
+    branches:
+      - experiment/phase2-bound-page-geometry
+    paths:
+      - 'src/**'
+      - 'scripts/**'
+      - 'public/**'
+      - 'tests/**'
+      - 'package*.json'
+      - '.github/workflows/visual-qa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    name: Six-frame WebGL regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository assets
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install exact dependencies
+        run: npm ci
+      - name: Build assets and run logic tests
+        run: npm run build
+      - name: Install Playwright browser
+        run: |
+          npm install --no-save playwright@1.55.1
+          npx playwright install --with-deps chromium
+      - name: Capture real six-frame rendering diagnostics
+        env:
+          LUMISLE_QA_CODEC: ${{ contains(github.head_ref, 'shared-grimoire') && 'combo' || 'meshopt' }}
+        run: npm run qa:screenshot
+      - name: Preserve visual evidence even on QA failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumisle-visual-qa
+          path: |
+            dist/photographic-stage-v1-review.jpg
+            dist/photographic-stage-v1-qa.json
+            dist/phase2-*.jpg
+            dist/album-page01-source-review.jpg
+          if-no-files-found: warn
+          retention-days: 7

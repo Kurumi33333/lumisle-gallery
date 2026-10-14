@@ -4,6 +4,12 @@ import { useTexture, useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
+import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
+import {
+  PAGE_WIDTH, PAGE_LENGTH, COVER_THICKNESS, TOTAL_BLOCK_THICKNESS,
+  MIN_BLOCK_THICKNESS, pageGutterAnchor, blockThicknessPair,
+} from '../../utils/boundPageMath.js'
+import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -11,11 +17,15 @@ import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 const CODEC = (() => {
   if (typeof window === 'undefined') return 'raw'
   const input = new URLSearchParams(window.location.search).get('codec')
-  return input === 'meshopt' || input === 'draco' || input === 'raw' ? input : 'meshopt'
+  return input === 'meshopt' || input === 'shared' || input === 'combo' || input === 'draco' || input === 'raw' ? input : 'meshopt'
 })()
-const grimoireAsset = (name) => CODEC === 'raw'
-  ? `/models/${name}.glb`
-  : `/models/variants/${name}.${CODEC}.glb`
+const grimoireAsset = (name) => CODEC === 'combo'
+  ? '/models/variants/grimoire_combined.meshopt.glb'
+  : CODEC === 'raw'
+    ? `/models/${name}.glb`
+    : CODEC === 'shared'
+      ? `/models/variants/${name}.shared.gltf`
+      : `/models/variants/${name}.${CODEC}.glb`
 // 1K is the default for cold visits. An explicit ?leather=2k restores the
 // exact original high-detail maps (no geometry or material parameter changes).
 const LEATHER_DETAIL = (typeof window !== 'undefined' &&
@@ -27,13 +37,25 @@ if (typeof window !== 'undefined') {
 
 const COVER_W = 0.246   // 246mm width per board
 const COVER_L = 0.322   // 322mm length
-const COVER_THICK = 0.008 // 8mm thick luxury leather board
-const BLOCK_W = 0.208   // 208mm archival page width
-const BLOCK_L = 0.286   // 286mm archival page length
-const TOTAL_BLOCK_THICK = 0.024 // 24mm combined page block thickness
+const COVER_THICK = COVER_THICKNESS
+const BLOCK_W = PAGE_WIDTH
+const BLOCK_L = PAGE_LENGTH
+const TOTAL_BLOCK_THICK = TOTAL_BLOCK_THICKNESS
 
 // Shallow V-shape wing tilt: 0.11 rad (~6.3 degrees) per wing -> 167.4° regal obtuse angle
 const WING_TILT = 0.11
+/**
+ * A softly bound, solid-edged fibre-paper crown above the rigid page stack.
+ * The stack box still supplies clickable area, thickness and gilded edges.
+ * This grid uses the same exact photo material and updates its elevation with
+ * the top of the stack. No image resampling, no runtime geometry mutations.
+ */
+const CURVED_PAPER = typeof window === 'undefined' ||
+  new URLSearchParams(window.location.search).get('paper') !== 'flat'
+
+
+// Crown, bound stack and turning leaf derive their physical shape from one
+// shared profile, rather than independently hand-tuned deformations.
 
 /**
  * MagicGrimoireAlbum (GrayboxBook):
@@ -49,6 +71,7 @@ const WING_TILT = 0.11
  */
 export function GrayboxBook({
   flipProgress = 0, // 0 to 1
+  flipProgressRef, // 60fps motion source; React state updates only at lifecycle edges
   isFlipping = false,
   isDragging = false,
   flipDirection = 1, // 1 = forward (1->2), -1 = backward
@@ -58,12 +81,13 @@ export function GrayboxBook({
   rightBlockProps,
   leftBlockProps,
   introAnimation,
+  onIntroAssetsStatus,
 }) {
   // Keep only the currently visible spread on the critical path.
   // Other pages are fetched after this component commits, without suspending the book.
   const [
-    album01,
-    album02,
+    authoredAlbum01,
+    authoredAlbum02,
     gildedDeckleEdge,
     leatherDiff,
     leatherNor,
@@ -77,30 +101,64 @@ export function GrayboxBook({
     `/textures/pbr_leather/leather_rough_${LEATHER_DETAIL}.jpg`,
   ])
 
+  // Independent authored JPEG textures remain available as original comparison.
+  const album01 = useMemo(() => reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
+  const album02 = useMemo(() => reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
   const [extraPages, setExtraPages] = useState({})
+  const introStatusCallbackRef = useRef(onIntroAssetsStatus)
+  introStatusCallbackRef.current = onIntroAssetsStatus
+
   useEffect(() => {
+    // The cinematic actually shows pages 3-8. Fetch them on book mount,
+    // independently of slow decorative props, and begin the intro only once
+    // every page texture is ready. There is no placeholder-image roulette.
     let cancelled = false
-    // Defer full album hydration: the first spread is usable immediately.
-    const timer = setTimeout(() => {
-      const loader = new THREE.TextureLoader()
-      for (let number = 3; number <= 8; number++) {
-        const path = `/textures/album/page_${String(number).padStart(2, '0')}.jpg`
-        loader.load(path, (texture) => {
-          if (cancelled) { texture.dispose(); return }
+    let completed = false
+    const signalStatus = (status) => {
+      if (cancelled || completed) return
+      completed = true
+      introStatusCallbackRef.current?.(status)
+    }
+    // A failed or stalled CDN image must not leave the closed cover forever.
+    const guard = setTimeout(() => {
+      console.warn('[album] Intro photo loading timed out; showing settled book.')
+      signalStatus('error')
+    }, 12000)
+    const loader = new THREE.TextureLoader()
+    const loaded = []
+    const pending = [3, 4, 5, 6, 7, 8].map((number) =>
+      new Promise((resolve, reject) => {
+        const url = `/textures/album/page_${String(number).padStart(2, '0')}.jpg`
+        loader.load(url, (texture) => {
           texture.colorSpace = THREE.SRGBColorSpace
           texture.generateMipmaps = true
           texture.minFilter = THREE.LinearMipmapLinearFilter
           texture.magFilter = THREE.LinearFilter
-          texture.anisotropy = 16
-          setExtraPages((current) => ({ ...current, [number]: texture }))
-        }, undefined, (error) => {
-          console.warn('Deferred album texture failed:', path, error)
-        })
+          texture.anisotropy = 8
+          loaded.push(texture)
+          resolve({ number, texture })
+        }, undefined, reject)
+      })
+    )
+
+    Promise.allSettled(pending).then((results) => {
+      if (cancelled) return
+      clearTimeout(guard)
+      const complete = results.every((result) => result.status === 'fulfilled')
+      const available = Object.fromEntries(results
+        .filter((result) => result.status === 'fulfilled')
+        .map((result) => [result.value.number, result.value.texture]))
+      setExtraPages(available)
+      if (!complete) {
+        console.error('[album] Intro photo loading failed; bypassing page cascade instead of displaying incorrect photos.')
       }
-    }, 900)
+      signalStatus(complete ? 'ready' : 'error')
+    })
+
     return () => {
       cancelled = true
-      clearTimeout(timer)
+      clearTimeout(guard)
+      for (const texture of loaded) texture.dispose()
     }
   }, [])
 
@@ -114,9 +172,15 @@ export function GrayboxBook({
   const album08 = extraPages[8] || album02
 
   // Load authentic 3D Baroque Gold Sculptures directly from user's grimoire
-  const frontCoverGltf = useGLTF(grimoireAsset('grimoire_clean_front'), CODEC === 'draco', true)
-  const backCoverGltf = useGLTF(grimoireAsset('grimoire_clean_back'), CODEC === 'draco', true)
-  const spineGltf = useGLTF(grimoireAsset('grimoire_clean_spine'), CODEC === 'draco', true)
+  const frontAsset = useGLTF(grimoireAsset('grimoire_clean_front'), CODEC === 'draco', true)
+  const backAsset = useGLTF(grimoireAsset('grimoire_clean_back'), CODEC === 'draco', true)
+  const spineAsset = useGLTF(grimoireAsset('grimoire_clean_spine'), CODEC === 'draco', true)
+  // The combo GLB stores the 3 authored models in separate scenes in the
+  // original front/back/spine order, and is requested only once by useGLTF.
+  // Keep all 3 hook calls unconditional so codec switching never breaks Hooks.
+  const frontCoverGltf = CODEC === 'combo' ? { scene: frontAsset.scenes[0] } : frontAsset
+  const backCoverGltf = CODEC === 'combo' ? { scene: backAsset.scenes[1] } : backAsset
+  const spineGltf = CODEC === 'combo' ? { scene: spineAsset.scenes[2] } : spineAsset
   useEffect(() => {
     if (window.__CODEC_BENCH__) {
       window.__CODEC_BENCH__.allGrimoireGLBsParsedMs = Math.round(performance.now())
@@ -204,8 +268,10 @@ export function GrayboxBook({
     return getSpreadTextures(currentPage, flipDirection)
   }, [currentPage, flipDirection])
 
+  // Page-stack mass is sampled directly from the shared motion ref in useFrame,
+  // so React does not have to reconcile the scene on every turn frame.
   // Dynamic stack thickness calculation in 60fps
-  const minThick = 0.003
+  const minThick = MIN_BLOCK_THICKNESS
   const usableThick = TOTAL_BLOCK_THICK - 2 * minThick
 
   const baseRatio = Math.max(0, Math.min(1.0, (currentPage - 1) / (TOTAL_PAGES - 1)))
@@ -238,12 +304,12 @@ export function GrayboxBook({
     return new THREE.MeshStandardMaterial({
       map: leatherDiff,
       normalMap: leatherNor,
-      normalScale: new THREE.Vector2(1.25, 1.25),
+      normalScale: new THREE.Vector2(0.78, 0.78),
       roughnessMap: leatherRough,
       color: '#261309', // Deep royal antique grimoire leather
-      roughness: 0.38,
+      roughness: 0.46,
       metalness: 0.08,
-      envMapIntensity: 1.3,
+      envMapIntensity: 1.15,
     })
   }, [leatherDiff, leatherNor, leatherRough])
 
@@ -252,8 +318,8 @@ export function GrayboxBook({
     return new THREE.MeshStandardMaterial({
       color: '#d4af37',
       metalness: 0.92,
-      roughness: 0.25,
-      envMapIntensity: 1.7,
+      roughness: 0.38,
+      envMapIntensity: 1.3,
     })
   }, [])
 
@@ -284,19 +350,21 @@ export function GrayboxBook({
 
   const leftTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
-      map: leftSurfaceTex,
-      roughness: 0.88,
+      map: album01,
+      color: '#f4e9db',
+      roughness: 0.94,
       metalness: 0.0,
     })
-  }, [leftSurfaceTex])
+  }, [album01])
 
   const rightTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
-      map: rightSurfaceTex,
-      roughness: 0.88,
+      map: album02,
+      color: '#f4e9db',
+      roughness: 0.94,
       metalness: 0.0,
     })
-  }, [rightSurfaceTex])
+  }, [album02])
 
   // Multi-materials for page blocks: sides are gilded deckle edge, top is active album page
   const leftBlockMaterials = useMemo(() => {
@@ -309,6 +377,21 @@ export function GrayboxBook({
       paperDeckleMaterial, // -Z (back edge)
     ]
   }, [paperDeckleMaterial, leftTopMat])
+
+  const leftPaperGeometry = useMemo(() => makeBoundPhotoCrown('left'), [])
+  const rightPaperGeometry = useMemo(() => makeBoundPhotoCrown('right'), [])
+  const layeredBlockGeometry = useMemo(() => makeLayeredPageBlock(), [])
+  const leftPaperRef = useRef()
+  const rightPaperRef = useRef()
+  const pageAnchorsRef = useRef({
+    left: pageGutterAnchor('left', leftBlockThick, WING_TILT),
+    right: pageGutterAnchor('right', rightBlockThick, WING_TILT),
+  })
+  useEffect(() => () => {
+    leftPaperGeometry.dispose()
+    rightPaperGeometry.dispose()
+    layeredBlockGeometry.dispose()
+  }, [leftPaperGeometry, rightPaperGeometry, layeredBlockGeometry])
 
   const rightBlockMaterials = useMemo(() => {
     return [
@@ -341,12 +424,10 @@ export function GrayboxBook({
   const slot1ProgRef = useRef(0)
   const slot2ProgRef = useRef(0)
   const slot3ProgRef = useRef(0)
-  const slot4ProgRef = useRef(0)
 
   const slot1GroupRef = useRef()
   const slot2GroupRef = useRef()
   const slot3GroupRef = useRef()
-  const slot4GroupRef = useRef()
   const closedSpineRef = useRef()
   const openGutterRef = useRef()
   const leftLinerRef = useRef()
@@ -392,76 +473,91 @@ export function GrayboxBook({
       rightLinerRef.current.visible = cEase >= 0.15
     }
 
-    // 2. Cascading Continuous Page Flips (f: 0.0 to 4.0)
-    // Slot 1: f in [0.0, 1.0] (Chianti -> Epilogue)
-    const p1 = THREE.MathUtils.clamp(f / 0.85, 0, 1)
+    // 2. Physically backward page-turn cascade: 7/8 -> 5/6 -> 3/4 -> 1/2.
+    // Three actual leaf transfers, not four forward turns that couldn't
+    // possibly land on spread 1. Side materials reveal the newly uncovered
+    // static sheet while the moving leaf carries the outgoing photograph.
+    const introCoverOpen = cEase >= 0.92
+    const p1 = THREE.MathUtils.clamp(f, 0, 1)
+    const p2 = THREE.MathUtils.clamp(f - 1, 0, 1)
+    const p3 = THREE.MathUtils.clamp(f - 2, 0, 1)
     slot1ProgRef.current = p1
-    if (slot1GroupRef.current) {
-      slot1GroupRef.current.visible = isIntro && f >= 0.05 && f <= 0.95 && cEase >= 0.2
-    }
-
-    // Slot 2: f in [0.75, 1.85] (Historic Architecture -> Quiet Streets)
-    const p2 = THREE.MathUtils.clamp((f - 0.75) / 0.85, 0, 1)
     slot2ProgRef.current = p2
-    if (slot2GroupRef.current) {
-      slot2GroupRef.current.visible = isIntro && f >= 0.75 && f <= 1.75
-    }
-
-    // Slot 3: f in [1.55, 2.65] (Together Always Tuscany -> Cobblestones)
-    const p3 = THREE.MathUtils.clamp((f - 1.55) / 0.85, 0, 1)
     slot3ProgRef.current = p3
+    if (slot1GroupRef.current) {
+      slot1GroupRef.current.visible = isIntro && introCoverOpen && f >= 0.01 && f <= 1.005
+    }
+    if (slot2GroupRef.current) {
+      slot2GroupRef.current.visible = isIntro && introCoverOpen && f >= 1.00 && f <= 2.005
+    }
     if (slot3GroupRef.current) {
-      slot3GroupRef.current.visible = isIntro && f >= 1.55 && f <= 2.55
+      slot3GroupRef.current.visible = isIntro && introCoverOpen && f >= 2.00 && f <= 3.0
     }
 
-    // Slot 4: f in [2.35, 3.30] (settles smoothly on Spread 1: Page 1 Left, Page 2 Right)
-    const p4 = THREE.MathUtils.clamp((f - 2.35) / 0.95, 0, 1)
-    slot4ProgRef.current = p4
-    if (slot4GroupRef.current) {
-      slot4GroupRef.current.visible = isIntro && f >= 2.35
+    const motionP = THREE.MathUtils.clamp(flipProgressRef?.current ?? flipProgress, 0, 1)
+    // While the opening riffle turns backward through authored spreads 8..1,
+    // the paper mass moves from the left stack to the right stack.
+    const introRatio = (6 / (TOTAL_PAGES - 1)) * Math.max(0, 1 - f / 3.0)
+    const frameRatio = isIntro
+      ? introRatio
+      : baseRatio + (targetRatio - baseRatio) * motionP
+    const frameLeftThick = minThick + usableThick * frameRatio
+    const frameRightThick = minThick + usableThick * (1.0 - frameRatio)
+    // Static crowns and skinned leaves now follow the exact same wing
+    // transforms (including 3mm gutter offsets, thickness and book tilt).
+    pageAnchorsRef.current.left = pageGutterAnchor('left', frameLeftThick, WING_TILT)
+    pageAnchorsRef.current.right = pageGutterAnchor('right', frameRightThick, WING_TILT)
+
+    // The same curved paper surfaces follow the top of each moving page stack.
+    // Hide them while the relevant stack is invisible in the opening sequence.
+    if (leftPaperRef.current) {
+      leftPaperRef.current.position.y = COVER_THICK / 2 + frameLeftThick + 0.0005
+      leftPaperRef.current.visible = !isIntro || introCoverOpen
+    }
+    if (rightPaperRef.current) {
+      rightPaperRef.current.position.y = COVER_THICK / 2 + frameRightThick + 0.0005
+      rightPaperRef.current.visible = !isIntro || introCoverOpen
     }
 
     // 3. Dynamic Stack Heights & Reveal Textures during Intro
     if (isIntro) {
       if (leftBlockMeshRef.current) {
         // Left stack appears once first page lands
-        leftBlockMeshRef.current.visible = f >= 0.75
-        leftBlockMeshRef.current.scale.y = leftBlockThick
-        leftBlockMeshRef.current.position.y = COVER_THICK / 2 + leftBlockThick / 2
+        leftBlockMeshRef.current.visible = introCoverOpen
+        leftBlockMeshRef.current.scale.y = frameLeftThick
+        leftBlockMeshRef.current.position.y = COVER_THICK / 2 + frameLeftThick / 2
       }
 
       if (rightBlockMeshRef.current) {
-        rightBlockMeshRef.current.visible = cEase >= 0.15
-        rightBlockMeshRef.current.scale.y = rightBlockThick
-        rightBlockMeshRef.current.position.y = COVER_THICK / 2 + rightBlockThick / 2
+        rightBlockMeshRef.current.visible = introCoverOpen
+        rightBlockMeshRef.current.scale.y = frameRightThick
+        rightBlockMeshRef.current.position.y = COVER_THICK / 2 + frameRightThick / 2
       }
 
-      // Synchronize top surface textures during cascade so reveal matches lifting page
-      if (f < 0.85) {
-        if (rightTopMat.map !== album08) { rightTopMat.map = album08; rightTopMat.needsUpdate = true }
-      } else if (f < 1.65) {
-        if (leftTopMat.map !== album07) { leftTopMat.map = album07; leftTopMat.needsUpdate = true }
-        if (rightTopMat.map !== album06) { rightTopMat.map = album06; rightTopMat.needsUpdate = true }
-      } else if (f < 2.45) {
-        if (leftTopMat.map !== album05) { leftTopMat.map = album05; leftTopMat.needsUpdate = true }
-        if (rightTopMat.map !== album04) { rightTopMat.map = album04; rightTopMat.needsUpdate = true }
-      } else if (f < 3.25) {
-        if (leftTopMat.map !== album03) { leftTopMat.map = album03; leftTopMat.needsUpdate = true }
-        if (rightTopMat.map !== album02) { rightTopMat.map = album02; rightTopMat.needsUpdate = true }
-      } else {
-        if (leftTopMat.map !== album01) { leftTopMat.map = album01; leftTopMat.needsUpdate = true }
-        if (rightTopMat.map !== album02) { rightTopMat.map = album02; rightTopMat.needsUpdate = true }
+      // Static under-pages change only when the turning leaf hides them.
+      // Slot1 7/8 -> 5/6; slot2 5/6 -> 3/4; slot3 3/4 -> 1/2.
+      const introLeftTex = f < 0.01 ? album07
+        : f < 1 ? album05 : f < 2 ? album03 : album01
+      const introRightTex = f < 1 ? album08
+        : f < 2 ? album06 : f < 3 ? album04 : album02
+      if (leftTopMat.map !== introLeftTex) {
+        leftTopMat.map = introLeftTex
+        leftTopMat.needsUpdate = true
+      }
+      if (rightTopMat.map !== introRightTex) {
+        rightTopMat.map = introRightTex
+        rightTopMat.needsUpdate = true
       }
     } else {
       if (leftBlockMeshRef.current) {
         leftBlockMeshRef.current.visible = true
-        leftBlockMeshRef.current.scale.y = leftBlockThick
-        leftBlockMeshRef.current.position.y = COVER_THICK / 2 + leftBlockThick / 2
+        leftBlockMeshRef.current.scale.y = frameLeftThick
+        leftBlockMeshRef.current.position.y = COVER_THICK / 2 + frameLeftThick / 2
       }
       if (rightBlockMeshRef.current) {
         rightBlockMeshRef.current.visible = true
-        rightBlockMeshRef.current.scale.y = rightBlockThick
-        rightBlockMeshRef.current.position.y = COVER_THICK / 2 + rightBlockThick / 2
+        rightBlockMeshRef.current.scale.y = frameRightThick
+        rightBlockMeshRef.current.position.y = COVER_THICK / 2 + frameRightThick / 2
       }
       if (leftTopMat.map !== leftSurfaceTex) {
         leftTopMat.map = leftSurfaceTex
@@ -553,12 +649,20 @@ export function GrayboxBook({
             ref={leftBlockMeshRef}
             position={[0, COVER_THICK / 2 + leftBlockThick / 2, 0]}
             scale={[1, leftBlockThick, 1]}
+            geometry={layeredBlockGeometry}
             material={leftBlockMaterials}
             castShadow
             receiveShadow
-          >
-            <boxGeometry args={[BLOCK_W, 1, BLOCK_L]} />
-          </mesh>
+          />
+          {CURVED_PAPER && (
+            <mesh
+              ref={leftPaperRef}
+              geometry={leftPaperGeometry}
+              material={[leftTopMat, paperDeckleMaterial]}
+              position={[0, COVER_THICK / 2 + leftBlockThick + 0.0005, 0]}
+              castShadow receiveShadow
+            />
+          )}
         </group>
       </group>
 
@@ -612,24 +716,35 @@ export function GrayboxBook({
             ref={rightBlockMeshRef}
             position={[0, COVER_THICK / 2 + rightBlockThick / 2, 0]}
             scale={[1, rightBlockThick, 1]}
+            geometry={layeredBlockGeometry}
             material={rightBlockMaterials}
             castShadow
             receiveShadow
-          >
-            <boxGeometry args={[BLOCK_W, 1, BLOCK_L]} />
-          </mesh>
+          />
+          {CURVED_PAPER && (
+            <mesh
+              ref={rightPaperRef}
+              geometry={rightPaperGeometry}
+              material={[rightTopMat, paperDeckleMaterial]}
+              position={[0, COVER_THICK / 2 + rightBlockThick + 0.0005, 0]}
+              castShadow receiveShadow
+            />
+          )}
         </group>
       </group>
 
       {/* =================================================================== */}
       {/* 4. INTRO CASCADE: CONTINUOUS FLIPPING PAGES ("一直翻，一直翻，一直翻") */}
       {/* =================================================================== */}
-      {/* Slot 1: Chianti -> Epilogue */}
+      {/* Backwards 7/8 to 5/6: left page 7 rises, page 6 lands on right */}
       <group ref={slot1GroupRef} visible={false}>
         <SkinnedDynamicPage
+          anchorsRef={pageAnchorsRef}
+          restingProfile={CURVED_PAPER}
           progressRef={slot1ProgRef}
-          direction={1}
-          frontTexture={album08}
+          direction={-1}
+          castShadow={false}
+          frontTexture={album06}
           backTexture={album07}
           wingTilt={WING_TILT}
           leftHeight={dynamicLeftHeight}
@@ -637,12 +752,15 @@ export function GrayboxBook({
         />
       </group>
 
-      {/* Slot 2: Historic Architecture -> Quiet Streets */}
+      {/* Backwards 5/6 to 3/4: left page 5 rises, page 4 lands on right */}
       <group ref={slot2GroupRef} visible={false}>
         <SkinnedDynamicPage
+          anchorsRef={pageAnchorsRef}
+          restingProfile={CURVED_PAPER}
           progressRef={slot2ProgRef}
-          direction={1}
-          frontTexture={album06}
+          direction={-1}
+          castShadow={false}
+          frontTexture={album04}
           backTexture={album05}
           wingTilt={WING_TILT}
           leftHeight={dynamicLeftHeight}
@@ -650,12 +768,15 @@ export function GrayboxBook({
         />
       </group>
 
-      {/* Slot 3: Romantic Couple -> Tuscan Alleyway */}
+      {/* Backwards 3/4 to 1/2: left page 3 rises, page 2 lands on right */}
       <group ref={slot3GroupRef} visible={false}>
         <SkinnedDynamicPage
+          anchorsRef={pageAnchorsRef}
+          restingProfile={CURVED_PAPER}
           progressRef={slot3ProgRef}
-          direction={1}
-          frontTexture={album04}
+          direction={-1}
+          castShadow={false}
+          frontTexture={album02}
           backTexture={album03}
           wingTilt={WING_TILT}
           leftHeight={dynamicLeftHeight}
@@ -663,24 +784,15 @@ export function GrayboxBook({
         />
       </group>
 
-      {/* Slot 4: Settles on Spread 1 (Page 1 Left, Page 2 Right) */}
-      <group ref={slot4GroupRef} visible={false}>
-        <SkinnedDynamicPage
-          progressRef={slot4ProgRef}
-          direction={1}
-          frontTexture={album02}
-          backTexture={album01}
-          wingTilt={WING_TILT}
-          leftHeight={dynamicLeftHeight}
-          rightHeight={dynamicRightHeight}
-        />
-      </group>
 
       {/* =================================================================== */}
       {/* 5. INTERACTIVE POST-INTRO FLIPPING PAGE */}
       {/* =================================================================== */}
       <SkinnedDynamicPage
+          anchorsRef={pageAnchorsRef}
+          restingProfile={CURVED_PAPER}
         progress={flipProgress}
+        progressRef={flipProgressRef}
         direction={flipDirection}
         wingTilt={WING_TILT}
         frontTexture={dynamicFrontTex}
@@ -689,7 +801,7 @@ export function GrayboxBook({
         leftHeight={dynamicLeftHeight}
         rightHeight={dynamicRightHeight}
         cornerTease={cornerTease}
-        castShadow
+        castShadow={false}
         receiveShadow
       />
     </group>
