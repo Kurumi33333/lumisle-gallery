@@ -5,6 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 import { getIntroPageFrame } from '../../utils/introPageFrame.js'
+import { introCoverVisibility } from '../../utils/introCoverVisibility.js'
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
@@ -459,6 +460,18 @@ export function GrayboxBook({
   const leftBlockMeshRef = useRef()
   const rightBlockMeshRef = useRef()
 
+  // Cast-shadow switches only at stage boundaries, never per shadow draw.
+  // Avoid a huge hard-edged shadow from an upright metal front board falling
+  // across the photograph while the cover and sheet are misaligned.
+  const frontCoverShadowMeshes = useMemo(() => {
+    const meshes = []
+    frontCoverMesh.traverse(node => {
+      if (node.isMesh) meshes.push(node)
+    })
+    return meshes
+  }, [frontCoverMesh])
+  const frontCoverShadowsActiveRef = useRef(true)
+
   const slot1ProgRef = useRef(0)
   const slot2ProgRef = useRef(0)
   const slot3ProgRef = useRef(0)
@@ -494,6 +507,14 @@ export function GrayboxBook({
     // 1. Cover Opening Kinematics (0° closed on right -> 167° open on left)
     const cClamped = THREE.MathUtils.clamp(c, 0, 1)
     const cEase = cClamped < 0.5 ? 4 * cClamped * cClamped * cClamped : 1 - Math.pow(-2 * cClamped + 2, 3) / 2
+    const coverStage = introCoverVisibility(cEase)
+    // The closed metal board may shadow the desk. As it swings upright,
+    // disable its enormous photographic cast shadow until nearly settled.
+    const keepFrontCoverShadow = !isIntro || coverStage.frontCoverShadow
+    if (frontCoverShadowsActiveRef.current !== keepFrontCoverShadow) {
+      frontCoverShadowsActiveRef.current = keepFrontCoverShadow
+      for (const mesh of frontCoverShadowMeshes) mesh.castShadow = keepFrontCoverShadow
+    }
     const leftAngle = THREE.MathUtils.lerp(-Math.PI, -WING_TILT, cEase)
     const rightAngle = THREE.MathUtils.lerp(0, WING_TILT, cEase)
     const leftY = THREE.MathUtils.lerp(COVER_THICK / 2 + TOTAL_BLOCK_THICK, COVER_THICK / 2, cEase) + 0.006 * Math.sin(cEase * Math.PI)
@@ -513,30 +534,30 @@ export function GrayboxBook({
       openGutterRef.current.visible = cEase >= 0.15
     }
     if (leftLinerRef.current) {
-      leftLinerRef.current.visible = cEase >= 0.5
+      leftLinerRef.current.visible = coverStage.leftStack
     }
     if (rightLinerRef.current) {
-      rightLinerRef.current.visible = cEase >= 0.15
+      rightLinerRef.current.visible = coverStage.rightStack
     }
 
     // 2. Physically backward page-turn cascade: 7/8 -> 5/6 -> 3/4 -> 1/2.
     // Three actual leaf transfers, not four forward turns that couldn't
     // possibly land on spread 1. Side materials reveal the newly uncovered
     // static sheet while the moving leaf carries the outgoing photograph.
-    // The right page stack is exposed as the back board begins opening.
-    // The left page stack is attached to the front board and becomes
-    // front-facing once it swings past roughly 90 degrees. Previously both
-    // stacks were hard-hidden until 92% of the cover easing curve, creating a
-    // large all-black leather spread in the middle of the opening cinematic.
-    const introRightPageExposed = cEase >= 0.15
-    const introCoverOpen = cEase >= 0.50
+    // Only the right-hand page stack is visible early. The left stack
+    // rotates *with* the front cover; the world-spine skinned leaf does not.
+    // Releasing that leaf at 50% created the photographed "floating left
+    // photo while the ornate front cover stands vertical" discontinuity.
+    const introRightPageExposed = coverStage.rightStack
+    const introLeftPageExposed = coverStage.leftStack
+    const introLeafReleased = coverStage.movingLeaf
     const p1 = THREE.MathUtils.clamp(f, 0, 1)
     const p2 = THREE.MathUtils.clamp(f - 1, 0, 1)
     const p3 = THREE.MathUtils.clamp(f - 2, 0, 1)
     slot1ProgRef.current = p1
     slot2ProgRef.current = p2
     slot3ProgRef.current = p3
-    const introPageFrame = getIntroPageFrame(f, introCoverOpen)
+    const introPageFrame = getIntroPageFrame(f, introLeafReleased)
     if (slot1GroupRef.current) {
       slot1GroupRef.current.visible = isIntro && introPageFrame.slot === 1
     }
@@ -565,7 +586,7 @@ export function GrayboxBook({
     // Hide them while the relevant stack is invisible in the opening sequence.
     if (leftPaperRef.current) {
       leftPaperRef.current.position.y = COVER_THICK / 2 + frameLeftThick + 0.0005
-      leftPaperRef.current.visible = !isIntro || introCoverOpen
+      leftPaperRef.current.visible = !isIntro || introLeftPageExposed
     }
     if (rightPaperRef.current) {
       rightPaperRef.current.position.y = COVER_THICK / 2 + frameRightThick + 0.0005
@@ -576,7 +597,7 @@ export function GrayboxBook({
     if (isIntro) {
       if (leftBlockMeshRef.current) {
         // Left stack appears once first page lands
-        leftBlockMeshRef.current.visible = introCoverOpen
+        leftBlockMeshRef.current.visible = introLeftPageExposed
         leftBlockMeshRef.current.scale.y = frameLeftThick
         leftBlockMeshRef.current.position.y = COVER_THICK / 2 + frameLeftThick / 2
       }
@@ -619,6 +640,22 @@ export function GrayboxBook({
       if (rightTopMat.map !== rightSurfaceTex) {
         rightTopMat.map = rightSurfaceTex
         // Texture uniform change only: no shader recompilation per photo.
+      }
+    }
+    if (typeof window !== 'undefined' &&
+        ['1', 'stages'].includes(new URLSearchParams(window.location.search).get('qa'))) {
+      // All values reflect the SAME R3F simulation frame, not sampled GSAP
+      // progress from a separate browser callback or the final React state.
+      window.__LUMISLE_COVER_FRAME__ = {
+        ease: cEase,
+        wingAngle: leftAngle,
+        visibleRightStack: rightBlockMeshRef.current?.visible ?? false,
+        visibleLeftStack: leftBlockMeshRef.current?.visible ?? false,
+        visibleFirstLeaf: slot1GroupRef.current?.visible ?? false,
+        activeLeafSlot: introPageFrame.slot,
+        frontCoverCastShadow: frontCoverShadowsActiveRef.current,
+        sourceCascade: isIntro ? f : 3,
+        intro: isIntro,
       }
     }
     // QA only: capture the *presented* photo/leaf state as one parent pass.

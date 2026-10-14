@@ -23,6 +23,7 @@ const FPS_OVERRIDE = PERF_PARAMS.get('fps')
 const PROBE_SUN_OFF = PERF_PARAMS.get('sunShadow') === 'off'
 const PROBE_PROPS_OFF = PERF_PARAMS.get('props') === 'off'
 const PROBE_DPR_ONE = PERF_PARAMS.get('dpr') === '1'
+const HERO_LOOK = PERF_PARAMS.get('look') === 'hero'
 
 export default function App() {
   const intro = useIntroAnimation()
@@ -368,7 +369,7 @@ export default function App() {
 
   return (
     <div
-      className={`app${sceneReady ? '': ' app-scene-pending'}`}
+      className={`app${HERO_LOOK ? ' app-hero' : ''}${sceneReady ? '' : ' app-scene-pending'}`}
       onClick={() => {
         if (intro.introState === 'playing') {
           intro.skipIntro()
