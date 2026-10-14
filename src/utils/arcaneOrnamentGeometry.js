@@ -3,25 +3,25 @@ import { EXTERIOR_PASS, EXTERIOR_CASE } from './exteriorCaseGeometry.js'
 import { REBUILT_SPINE } from './rebuiltSpineGeometry.js'
 
 /**
- * Arcane regalia — a single principal stone, not a row of studs.
+ * Arcane regalia — an OPT-IN experiment, kept out of the default look.
  *
- * v1 of this file sprinkled five evenly-spaced gems down each side rail and
- * a thin rune ring in each corner. Seen at real scale that reads as cheap
- * rhinestones riveted onto a wallet, not as jewellery: no hierarchy, no
- * focal point, no silhouette change. It has been removed.
+ * v1 sprinkled gems down each side rail plus thin corner rune rings: at real
+ * scale that reads as rhinestones riveted onto a wallet.
  *
- * v2 keeps exactly one strong idea: a large principal stone seated on the
- * hand-authored astrolabe medallion at the centre of the front board, plus
- * the spine-ferrule gems and the fore-edge light leak. Few, big, centred.
+ * v2 kept exactly one principal stone on the astrolabe medallion with a claw
+ * crown, and retuned the board to "black and gold". Reviewed on a real render
+ * it still fails: the darkened leather loses all leather readability, the gold
+ * tooling flips to harsh lacquer-on-black contrast, and the stone crowds the
+ * authored medallion instead of elevating it. Both passes were rejected, so
+ * the default look stays exactly as the accepted exterior case was signed off.
+ * Everything in this module now sits behind ?arcane=1.
  *
  * The authored cover is ONE mesh with ONE material, so the gold medallion and
- * the leather cannot be retuned independently: everything stays additive
+ * the leather cannot be retuned independently: everything here stays additive
  * geometry mounted on the rebuilt exterior shell.
  */
-export const ARCANE_PASS = EXTERIOR_PASS && (
-  typeof window === 'undefined' ||
-  new URLSearchParams(window.location.search).get('arcane') !== '0'
-)
+export const ARCANE_PASS = EXTERIOR_PASS && typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('arcane') === '1'
 
 export const ARCANE_PROFILE = Object.freeze({
   // Principal stone: sits on the astrolabe medallion, at the CENTRE of the

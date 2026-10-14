@@ -567,13 +567,13 @@ export function GrayboxBook({
   const arcaneOrnament = useMemo(() => ARCANE_PASS ? makeArcaneOrnament() : null, [])
   const exteriorLeather = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
     map:leatherDiff,normalMap:leatherNor,roughnessMap:leatherRough,
-    color:'#5c4130',roughness:.72,metalness:0.02,envMapIntensity:.72,
+    color:'#9d7455',roughness:.69,metalness:0.025,envMapIntensity:.85,
   }) : null,[leatherDiff,leatherNor,leatherRough])
   const exteriorBronze = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
-    color:'#d9b878',metalness:.8,roughness:.28,envMapIntensity:1.7,
+    color:'#c6a168',metalness:.76,roughness:.31,envMapIntensity:1.45,
   }) : null,[])
   const exteriorHighlight = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
-    color:'#f2dca8',metalness:.85,roughness:.24,envMapIntensity:1.9,
+    color:'#e5c58e',metalness:.82,roughness:.27,envMapIntensity:1.6,
   }) : null,[])
   // Principal stone: a deep ruby in a gilt claw crown. The faint emissive lets
   // it catch fire once a bloom pass is mounted; barely visible under plain P1.
