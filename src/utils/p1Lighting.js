@@ -14,7 +14,7 @@
 export const P1_LIGHT_PASS = 'p1'
 
 export function lightingPassEnabled(search = '') {
-  return new URLSearchParams(search).get('lightPass') === P1_LIGHT_PASS
+  return ['p1', 'p2'].includes(new URLSearchParams(search).get('lightPass'))
 }
 
 export const P1_KEY_POSITION_MM = Object.freeze({
@@ -66,4 +66,41 @@ export const P1_BOUNCE = Object.freeze({
   color: '#e6ac79',
   distance: 1.4,
   decay: 2,
+})
+
+
+// P2: a separate, visibly stronger art-directed lighting study.
+// The original P1 remains available at ?lightPass=p1 for exact comparisons.
+export const P2_LIGHTING_PRESET = Object.freeze({
+  exposure: 1.03,
+  keyLightIntensity: 4.2,
+  keyLightColor: '#ffcc97',
+  fillLightIntensity: 0.22,
+  fillLightColor: '#9dbce2',
+  fillLightPos: [1.0, 0.85, -0.65],
+  rimLightIntensity: 1.65,
+  rimLightColor: '#bcd9fa',
+  rimLightPos: [0.55, 1.45, -1.25],
+  ambientIntensity: 0.11,
+  skyColor: '#a9bfd0',
+  groundColor: '#27201e',
+  deskColor: '#9e8470',
+  deskRoughness: 0.96,
+  shadowOpacity: 0.64,
+  shadowBlur: 1.45,
+})
+export const P2_KEY_POSITION_MM = Object.freeze({posX:-960,posY:1170,posZ:740})
+export const P2_BOUNCE = Object.freeze({
+  position:[-0.30,0.30,0.33],
+  intensity:0.55,
+  color:'#ffa65c',
+  distance:0.87,
+  decay:2,
+})
+export const P2_KICKER = Object.freeze({
+  position:[0.18,0.60,-0.45],
+  intensity:1.35,
+  color:'#c6ddff',
+  distance:1.10,
+  decay:2,
 })
