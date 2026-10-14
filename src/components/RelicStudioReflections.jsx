@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
+import { patinaEnabled } from '../utils/heroPatina.js'
+
+const PATINA_ACTIVE = typeof window !== 'undefined' && patinaEnabled(window.location.search)
 
 /**
  * P2 Relic: an art-directed reflection card, NOT an extra live 3D light rig.
@@ -47,6 +50,19 @@ const REFLECTORS = [
     color: [129, 87, 55], weight: 0.43 },
 ]
 
+// Softer, broader studio reflection shapes instead of a hard decorative
+// gold shine. The PBR response lives in the source metalness/roughness masks.
+const PATINA_REFLECTORS = [
+  { longitude: -0.85, latitude: 0.56, width: 0.82, height: 0.36,
+    color: [246, 220, 187], weight: 0.88 },
+  { longitude: 1.25, latitude: 0.40, width: 0.39, height: 0.54,
+    color: [212, 226, 238], weight: 0.65 },
+  { longitude: -2.30, latitude: 0.75, width: 0.21, height: 0.20,
+    color: [255, 234, 202], weight: 0.74 },
+  { longitude: 0.42, latitude: -0.65, width: 0.75, height: 0.24,
+    color: [106, 72, 54], weight: 0.35 },
+]
+
 function createReflectionTexture() {
   const canvas = document.createElement('canvas')
   canvas.width = WIDTH
@@ -68,7 +84,7 @@ function createReflectionTexture() {
         18 + sky * 21 + ground * 7,
         24 + sky * 27 + ground * 2,
       ]
-      for (const box of REFLECTORS) {
+      for (const box of (PATINA_ACTIVE ? PATINA_REFLECTORS : REFLECTORS)) {
         const power = box.weight * softbox(theta, latitude, box)
         if (power === 0) continue
         for (let c = 0; c < 3; c++)
@@ -108,9 +124,9 @@ export function RelicStudioReflections() {
     try {
       target = generator.fromEquirectangular(equirect)
       scene.environment = target.texture
-      scene.environmentIntensity = 0.72
+      scene.environmentIntensity = PATINA_ACTIVE ? 0.88 : 0.72
       if (typeof window !== 'undefined')
-        window.__LUMISLE_REFLECTION_STUDIO__ = { kind: 'baked-pmrem', size: [WIDTH, HEIGHT], livePasses: 0 }
+        window.__LUMISLE_REFLECTION_STUDIO__ = { kind: 'baked-pmrem', profile: PATINA_ACTIVE ? 'patina' : 'relic', size: [WIDTH, HEIGHT], livePasses: 0 }
       invalidate()
     } catch (error) {
       console.error('[Lumisle] Reflection studio failed; preserving original lighting.', error)
