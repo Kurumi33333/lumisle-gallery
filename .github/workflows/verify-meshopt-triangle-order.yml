@@ -1,0 +1,60 @@
+name: Verify rear GLB raw vs Meshopt triangle mapping
+on:
+  push:
+    branches: [qa/p3-rear-corner-face-picking]
+  pull_request:
+    branches: [fix/p3-closed-shell-alignment]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install exact build-time glTF Meshopt toolchain
+        run: npm install --no-save @gltf-transform/core@4.2.0 @gltf-transform/extensions@4.2.0 meshoptimizer@0.24.0
+      - name: Generate the exact production Meshopt rear model
+        run: npx -y @gltf-transform/cli@4.2.0 meshopt public/models/grimoire_clean_back.glb /tmp/rear-meshopt.glb --quantize-position 16 --quantize-normal 16 --quantize-texcoord 16 --quantize-color 16
+      - name: Compare triangle indices and primitive geometry
+        run: |
+          node --input-type=module <<'NODE'
+          import {NodeIO} from '@gltf-transform/core'
+          import {ALL_EXTENSIONS} from '@gltf-transform/extensions'
+          import {MeshoptDecoder} from 'meshoptimizer'
+          import fs from 'node:fs'
+          const io=new NodeIO().registerExtensions(ALL_EXTENSIONS)
+            .registerDependencies({'meshopt.decoder':MeshoptDecoder})
+          const files=['public/models/grimoire_clean_back.glb','/tmp/rear-meshopt.glb']
+          const result=[]
+          for(const p of files) {
+            const doc=await io.read(p)
+            const mesh=doc.getRoot().listMeshes()[0]
+            const prim=mesh.listPrimitives()[0]
+            const ix=prim.getIndices().getArray()
+            const pos=prim.getAttribute('POSITION').getArray()
+            result.push({p,n:ix.length,index:Array.from(ix.slice(0,42)),
+              array:Array.from(ix),positions:pos.slice(0,15),prim,mesh})
+            console.log('MODEL_ARRAY',p,'indices',ix.length,'triangles',ix.length/3,
+              'vertices',pos.length/3,'firstIndices',JSON.stringify(Array.from(ix.slice(0,20))))
+          }
+          const [raw,opt]=result
+          let same=0
+          for(let i=0;i<raw.array.length;i+=3){
+            if(raw.array[i]===opt.array[i] &&
+               raw.array[i+1]===opt.array[i+1] &&
+               raw.array[i+2]===opt.array[i+2])same++
+          }
+          console.log('RAW_VS_MESHOPT_FACE_INDEX_ORDER',
+            JSON.stringify({triangles:raw.array.length/3,identicalAtSameOffsets:same,
+              identicalFraction:same/(raw.array.length/3)}))
+          for(const [a,b] of [[52842,53247],[53485,54369],[54507,54636],[56531,57407],[104412,104921]]){
+            console.log('CORNER_FACE_RANGE_CHECK',a,b,'rawFirst',
+              JSON.stringify(raw.array.slice(3*a,3*a+6)),'meshoptFirst',
+              JSON.stringify(opt.array.slice(3*a,3*a+6)))
+          }
+          if(raw.array.length!==opt.array.length)process.exitCode=1
+          NODE
