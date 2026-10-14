@@ -23,6 +23,7 @@ import { EXTERIOR_PASS, EXTERIOR_CASE, makeExteriorCaseGeometry, RIVET_SEATS, gu
 import { carveAuthoredCoverScene } from '../../utils/carveAuthoredCover.js'
 import { makeRebuiltSpine, REBUILT_SPINE, REBUILD_SPINE_PASS } from '../../utils/rebuiltSpineGeometry.js'
 import { FILIGREE_PASS, makeMatchedSideFiligree } from '../../utils/sideFiligreeGeometry.js'
+import { ATELIER_PASS, makeAtelierFiligree } from '../../utils/atelierMetalworkGeometry.js'
 
 
 // Controlled codec test. Use one variant per reload, and keep all artistic
@@ -549,7 +550,7 @@ export function GrayboxBook({
   const physicalCase = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? makeCaseAssembly() : null, [])
   const exteriorCase = useMemo(() => EXTERIOR_PASS ? makeExteriorCaseGeometry() : null, [])
   const rebuiltSpine = useMemo(() => REBUILD_SPINE_PASS ? makeRebuiltSpine() : null, [])
-  const sideFiligree = useMemo(() => FILIGREE_PASS ? makeMatchedSideFiligree() : null, [])
+  const sideFiligree = useMemo(() => FILIGREE_PASS ? (ATELIER_PASS ? makeAtelierFiligree() : makeMatchedSideFiligree()) : null, [])
   const exteriorLeather = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
     map:leatherDiff,normalMap:leatherNor,roughnessMap:leatherRough,
     color:'#9d7455',roughness:.69,metalness:0.025,envMapIntensity:.85,
@@ -974,6 +975,10 @@ export function GrayboxBook({
                   <mesh key={i} name="P10CastMetalLeaf"
                     geometry={geometry} material={exteriorHighlight} />
                 ))}
+                {ATELIER_PASS && sideFiligree.endgrain.map((geometry,i)=>(
+                  <mesh key={i} name="P11SolidGiltEndgrainFerrule"
+                    geometry={geometry} material={exteriorBronze} castShadow />
+                ))}
               </group>
             )}
             <mesh name="P8FrontRaisedBrassRail"
@@ -1106,6 +1111,10 @@ export function GrayboxBook({
                 {sideFiligree.leaves.map((geometry,i)=>(
                   <mesh key={i} name="P10CastMetalLeaf"
                     geometry={geometry} material={exteriorHighlight} />
+                ))}
+                {ATELIER_PASS && sideFiligree.endgrain.map((geometry,i)=>(
+                  <mesh key={i} name="P11SolidGiltEndgrainFerrule"
+                    geometry={geometry} material={exteriorBronze} castShadow />
                 ))}
               </group>
             )}

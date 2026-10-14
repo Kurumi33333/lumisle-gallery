@@ -38,7 +38,7 @@ test('the side vine remains away from the central celestial medallion',()=>{
 test('P10 never touches open gutter, page bone anchors or default old border without finishPass flag',()=>{
  const src=readFileSync(new URL('../src/components/Book/GrayboxBook.jsx',import.meta.url),'utf8')
  const trim=readFileSync(new URL('../src/utils/carveAuthoredCover.js',import.meta.url),'utf8')
- assert.match(src,/FILIGREE_PASS \? makeMatchedSideFiligree\(\) : null/)
+ assert.match(src,/FILIGREE_PASS \? \(ATELIER_PASS \? makeAtelierFiligree\(\) : makeMatchedSideFiligree\(\)\) : null/)
  assert.match(src,/name="P10FrontCoherentGoldFiligree"/)
  assert.match(src,/name="P10BackCoherentGoldFiligree"/)
  assert.match(trim,/conf\.clearSideBands/)
