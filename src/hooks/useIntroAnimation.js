@@ -227,9 +227,13 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       hasStartedRef.current = true
       // Double rAF ensures the first frame with the closed book is fully painted to the screen
       requestAnimationFrame(() => {
-        if (!skipRequestedRef.current) playIntro()
+        requestAnimationFrame(() => {
+          // A user/test skip can occur while these two rAF callbacks are queued.
+          // Do not restart the cinematic after it has explicitly been skipped.
+          if (!skipRequestedRef.current) playIntro()
+        })
       })
-    })
+    }
   }, [playIntro])
 
   // Asset readiness owns cinematic start. Never replay an unfinished intro

@@ -12,7 +12,6 @@ import { trimSpineTerminalScene } from '../../utils/trimSpineTerminalGeometry.js
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import { HEIRLOOM_PASS, createHeirloomPage } from '../../utils/heirloomPage.js'
-import { trimSpineTerminalScene } from '../../utils/trimSpineTerminalGeometry.js'
 import {
   PAGE_WIDTH, PAGE_LENGTH, COVER_THICKNESS, TOTAL_BLOCK_THICKNESS,
   MIN_BLOCK_THICKNESS, pageGutterAnchor, blockThicknessPair,
