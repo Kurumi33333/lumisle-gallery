@@ -933,7 +933,7 @@ export function GrayboxBook({
       {CLOSED_GILT_EDGE_PASS && (
         <mesh ref={closedGiltPaperRef} name="P12PhysicalGildedPageCut"
           position={[CLOSED_GILT_EDGE.centreX,CLOSED_GILT_EDGE.centreY,CLOSED_GILT_EDGE.centreZ]}
-          scale={[CLOSED_GILT_EDGE.scaleX,CLOSED_GILT_EDGE.scaleY,1]}
+          scale={[CLOSED_GILT_EDGE.scaleX,CLOSED_GILT_EDGE.scaleY,CLOSED_GILT_EDGE.scaleZ]}
           geometry={layeredBlockGeometry}
           material={paperDeckleMaterial} receiveShadow />
       )}
