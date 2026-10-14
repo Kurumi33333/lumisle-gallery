@@ -319,6 +319,7 @@ export function SceneStage({
   disableSunShadows = false,
   disableProps = false,
   onBookReady,
+  onPropsReady,
 }) {
   const { gl } = useThree()
 
@@ -645,6 +646,8 @@ export function SceneStage({
             candleRigRef={candleRigRef}
             plantRigRef={plantRigRef}
             setSelectedTarget={setSelectedTarget}
+            objects={objects}
+            onPropsReady={onPropsReady}
           />
         )}
       </Suspense>
