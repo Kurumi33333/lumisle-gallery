@@ -1,0 +1,103 @@
+name: Repair and validate authored back-cover GLB
+on:
+  push:
+    branches: [fix/p3-model-corner-surgery]
+    paths:
+      - 'scripts/repair-rear-corner-glb.py'
+      - '.github/workflows/p3-repair-back-corner-asset.yml'
+  pull_request:
+    branches: [fix/p3-closed-shell-alignment]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  surgery:
+    if: github.ref == 'refs/heads/fix/p3-model-corner-surgery' || github.head_ref == 'fix/p3-model-corner-surgery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 1
+          ref: fix/p3-model-corner-surgery
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install geometry stack
+        run: python -m pip install trimesh numpy scipy pillow
+      - name: Perform physically bounded rear gold corner mesh repair
+        run: python scripts/repair-rear-corner-glb.py
+      - name: Validate GLB manifest and non-target asset preservation
+        run: |
+          python <<'PY'
+          import json,struct,hashlib,pathlib
+          src=pathlib.Path('/tmp/grimoire_clean_back.original.glb').read_bytes()
+          dst=pathlib.Path('public/models/grimoire_clean_back.glb').read_bytes()
+          m=json.load(open('qa/corner-model-surgery/report.json'))
+          assert 4000<=m['affected_faces']<=13000
+          assert len(src)==len(dst)
+          ja=struct.unpack_from('<I',src,12)[0]
+          assert src[:20+ja+8]==dst[:20+ja+8]
+          assert hashlib.sha256(src).hexdigest()==m['source_sha256']
+          assert hashlib.sha256(dst).hexdigest()==m['repaired_sha256']
+          j=json.loads(src[20:20+ja])
+          iv=j['accessors'][j['meshes'][0]['primitives'][0]['indices']]
+          v=j['bufferViews'][iv['bufferView']]
+          index_start=20+ja+8+v.get('byteOffset',0)+iv.get('byteOffset',0)
+          index_end=index_start+iv['count']*4
+          assert src[:index_start]==dst[:index_start]
+          assert src[index_end:]==dst[index_end:]
+          assert m['changed_index_values']==2*m['affected_faces']
+          print('MODEL_SOURCE_VALIDATION_PASSED',m['affected_faces'],'faces',m['changed_components'],'components')
+          PY
+      - name: Install project and build including optimized GLB codec regression
+        run: |
+          npm ci
+          npm run build
+      - name: Verify precise Meshopt preservation report
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          const a=JSON.parse(fs.readFileSync('public/codec-ab-report.json','utf8'))
+          const b=a.records.find(x=>x.name==='grimoire_clean_back'&&x.codec==='meshopt')
+          // Degenerate faces from deliberate offline surgery leave vertices
+          // unreferenced. Meshopt is allowed to remove only those dead vertices.
+          // Topology indices count, textures and every material setting must
+          // still match the repaired authored GLB exactly.
+          const d=b?.differences||[]
+          if(!b || d.length!==1 || d[0].key!=='counts') {
+            throw Error('Unexpected Meshopt semantic changes: '+JSON.stringify(b))
+          }
+          const from=JSON.parse(d[0].baseline)[0]
+          const to=JSON.parse(d[0].transformed)[0]
+          if(from.indices!==1624992 || to.indices!==from.indices ||
+             from.mode!==to.mode || from.material!==to.material ||
+             !(to.position<from.position && to.position>from.position-10481*3)) {
+            throw Error('Unexpected topology/vertex changes: '+JSON.stringify(d))
+          }
+          console.log('MESHOPT_UNUSED_VERTEX_PRUNING_ACCEPTED',
+            JSON.stringify({before:from.position,after:to.position,removed:from.position-to.position}))
+          console.log('REPAIRED_GLTF_CODEC_PRESERVATION_PASSED',JSON.stringify({
+            fileSize:b.fileSize,nodes:b.nodes,images:b.images,triangles:b.primitives
+          }))
+          NODE
+      - name: Commit repaired authored GLB on isolated branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/models/grimoire_clean_back.glb
+          if git diff --cached --quiet; then
+            echo "ERROR: No authored model bytes changed"
+            exit 1
+          fi
+          git commit -m "fix(model): surgically remove duplicate back-cover lower hinge gold ornaments"
+          git push origin HEAD:fix/p3-model-corner-surgery
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p3-real-model-corner-surgery-manifest
+          path: qa/corner-model-surgery/report.json
+          if-no-files-found: warn
