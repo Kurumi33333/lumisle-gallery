@@ -375,8 +375,18 @@ export function GrayboxBook({
         const spine = tunePart(spineGltf.scene)
         // Historical PR35 clean-up: only the redundant closed-spine metal tip.
         // The 3D artwork and authored cover UVs remain untouched.
-        if(HEIRLOOM_PASS && !REBUILD_SPINE_PASS && typeof window!=='undefined') {
-          window.__P6_SPINE_TRIM__=trimSpineTerminalScene(spine)
+        // P3 trim now runs by DEFAULT (previously HEIRLOOM_PASS-gated): the
+        // dangling lower ornament layer showed as torn fragments at the spine
+        // tail in the default look. REBUILD_SPINE_PASS replaces the whole
+        // spine, so it must stay off there. Safety-bounded: the trim throws
+        // instead of corrupting when removal counts fall outside QA bounds.
+        if (!REBUILD_SPINE_PASS && typeof window !== 'undefined') {
+          try {
+            window.__P6_SPINE_TRIM__=trimSpineTerminalScene(spine)
+          } catch (error) {
+            console.warn('[GrayboxBook] P3 spine-tail trim skipped:', error?.message)
+            window.__P6_SPINE_TRIM__ = null
+          }
         }
         return spine
       })(),
@@ -564,7 +574,12 @@ export function GrayboxBook({
     color:'#e5c58e',metalness:.82,roughness:.27,envMapIntensity:1.6,
   }) : null,[])
   const caseEdgeMaterial = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? new THREE.MeshStandardMaterial({
-    color:EXTERIOR_PASS?'#6b4a35':'#28170f',roughness:EXTERIOR_PASS?0.69:0.82,metalness:0.035,envMapIntensity:0.55,
+    // P12: the black doubled terminal was the board sidewall, not the medallion.
+    // Convert it to aged gilded brass for the NEW closed paper-cut variant.
+    color:CLOSED_GILT_EDGE_PASS?'#b39a70':EXTERIOR_PASS?'#6b4a35':'#28170f',
+    roughness:CLOSED_GILT_EDGE_PASS?0.53:EXTERIOR_PASS?0.69:0.82,
+    metalness:CLOSED_GILT_EDGE_PASS?0.40:0.035,
+    envMapIntensity:CLOSED_GILT_EDGE_PASS?1.10:0.55,
   }) : null, [])
   const caseWeltMaterial = useMemo(() => CASE_PASS ? new THREE.MeshStandardMaterial({
     color:'#806744',roughness:0.59,metalness:0.60,envMapIntensity:0.68,
