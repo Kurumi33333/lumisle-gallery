@@ -563,12 +563,7 @@ export function GrayboxBook({
     color:'#e5c58e',metalness:.82,roughness:.27,envMapIntensity:1.6,
   }) : null,[])
   const caseEdgeMaterial = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? new THREE.MeshStandardMaterial({
-    // P12: the black doubled terminal was the board sidewall, not the medallion.
-    // Convert it to aged gilded brass for the NEW closed paper-cut variant.
-    color:CLOSED_GILT_EDGE_PASS?'#b39a70':EXTERIOR_PASS?'#6b4a35':'#28170f',
-    roughness:CLOSED_GILT_EDGE_PASS?0.53:EXTERIOR_PASS?0.69:0.82,
-    metalness:CLOSED_GILT_EDGE_PASS?0.40:0.035,
-    envMapIntensity:CLOSED_GILT_EDGE_PASS?1.10:0.55,
+    color:EXTERIOR_PASS?'#6b4a35':'#28170f',roughness:EXTERIOR_PASS?0.69:0.82,metalness:0.035,envMapIntensity:0.55,
   }) : null, [])
   const caseWeltMaterial = useMemo(() => CASE_PASS ? new THREE.MeshStandardMaterial({
     color:'#806744',roughness:0.59,metalness:0.60,envMapIntensity:0.68,
