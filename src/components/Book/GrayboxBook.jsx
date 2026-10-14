@@ -348,7 +348,7 @@ export function GrayboxBook({
       frontCoverMesh: tunePart(frontCoverGltf.scene),
       backCoverMesh: tunePart(backCoverGltf.scene),
       spineMesh: (() => {
-        const spine=tunePart(spineGltf.scene)
+        const spine = tunePart(spineGltf.scene)
         if (typeof window !== 'undefined' &&
           new URLSearchParams(window.location.search).get('cornerFit') === 'spineTrim') {
           window.__P3_SPINE_TRIM_REPORT__ = trimSpineTerminalScene(spine)
