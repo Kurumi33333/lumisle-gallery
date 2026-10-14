@@ -14,7 +14,7 @@ import { MOOD_POSTFX } from '../utils/cinematicMood.js'
  * multisampling is required: once a composer is attached the WebGL canvas
  * antialias flag stops applying, and the gold tooling edges alias badly.
  */
-export function CinematicPostFX({ dof = false }) {
+export function CinematicPostFX({ dof = false, bloomOnly = false }) {
   const bloom = (
     <Bloom
       intensity={MOOD_POSTFX.bloomIntensity}
@@ -37,6 +37,16 @@ export function CinematicPostFX({ dof = false }) {
       blendFunction={BlendFunction.SOFT_LIGHT}
     />,
   ]
+
+  if (bloomOnly) {
+    // Magic-only mode: just the bloom so emissive runes/light-leaks glow,
+    // without reshaping contrast or adding grain.
+    return (
+      <EffectComposer disableNormalPass multisampling={4}>
+        {bloom}
+      </EffectComposer>
+    )
+  }
 
   if (dof) {
     return (

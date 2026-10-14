@@ -25,6 +25,7 @@ import { FILIGREE_PASS, makeMatchedSideFiligree } from '../../utils/sideFiligree
 import { makeClosedBackIndices, showUntrimmedBackCover } from '../../utils/closedCornerSculpt.js'
 import { backSculptNestOffset } from '../../utils/closedBackNesting.js'
 import { ATELIER_PASS, makeAtelierFiligree } from '../../utils/atelierMetalworkGeometry.js'
+import { ARCANE_PASS, makeArcaneOrnament, disposeArcaneOrnament } from '../../utils/arcaneOrnamentGeometry.js'
 import { CLOSED_GILT_EDGE_PASS, CLOSED_GILT_EDGE } from '../../utils/closedGiltPageBlock.js'
 
 
@@ -563,6 +564,7 @@ export function GrayboxBook({
   const exteriorCase = useMemo(() => EXTERIOR_PASS ? makeExteriorCaseGeometry() : null, [])
   const rebuiltSpine = useMemo(() => REBUILD_SPINE_PASS ? makeRebuiltSpine() : null, [])
   const sideFiligree = useMemo(() => FILIGREE_PASS ? (ATELIER_PASS ? makeAtelierFiligree() : makeMatchedSideFiligree()) : null, [])
+  const arcaneOrnament = useMemo(() => ARCANE_PASS ? makeArcaneOrnament() : null, [])
   const exteriorLeather = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
     map:leatherDiff,normalMap:leatherNor,roughnessMap:leatherRough,
     color:'#9d7455',roughness:.69,metalness:0.025,envMapIntensity:.85,
@@ -573,6 +575,24 @@ export function GrayboxBook({
   const exteriorHighlight = useMemo(() => EXTERIOR_PASS ? new THREE.MeshStandardMaterial({
     color:'#e5c58e',metalness:.82,roughness:.27,envMapIntensity:1.6,
   }) : null,[])
+  // Arcane regalia: a deep sapphire set in the existing gilt collars. The faint
+  // emissive lets the stone read as "alive" once a bloom pass is mounted; it is
+  // barely perceptible under plain P1 lighting so the default look stays sober.
+  const arcaneGemMaterial = useMemo(() => ARCANE_PASS ? new THREE.MeshStandardMaterial({
+    color:'#2f6fb0', metalness:0.18, roughness:0.035, envMapIntensity:2.8,
+    emissive:'#0c2e4d', emissiveIntensity:0.32,
+  }) : null, [])
+  const arcaneRuneMaterial = useMemo(() => ARCANE_PASS ? new THREE.MeshStandardMaterial({
+    color:'#d9b25e', metalness:0.9, roughness:0.32, envMapIntensity:1.7,
+    emissive:'#3a2a08', emissiveIntensity:0.20,
+  }) : null, [])
+  // Fore-edge light-leak bar. Self-lit so it reads as "the book glows from
+  // within" once any bloom pass is mounted; kept dim enough to stay plausible
+  // under plain P1 lighting.
+  const arcaneGlowMaterial = useMemo(() => ARCANE_PASS ? new THREE.MeshStandardMaterial({
+    color:'#ffe6a8', emissive:'#ffcf6e', emissiveIntensity:0.85,
+    roughness:0.6, metalness:0,
+  }) : null, [])
   const caseEdgeMaterial = useMemo(() => (CASE_PASS || EXTERIOR_PASS) ? new THREE.MeshStandardMaterial({
     // P12: the black doubled terminal was the board sidewall, not the medallion.
     // Convert it to aged gilded brass for the NEW closed paper-cut variant.
@@ -620,9 +640,13 @@ export function GrayboxBook({
     exteriorHighlight?.dispose()
     caseEdgeMaterial?.dispose()
     caseWeltMaterial?.dispose()
+    if(arcaneOrnament) disposeArcaneOrnament(arcaneOrnament)
+    arcaneGemMaterial?.dispose()
+    arcaneRuneMaterial?.dispose()
+    arcaneGlowMaterial?.dispose()
   }, [leftPaperGeometry, rightPaperGeometry, layeredBlockGeometry,
       physicalCase, exteriorCase, rebuiltSpine, sideFiligree, exteriorLeather, exteriorBronze, exteriorHighlight,
-      caseEdgeMaterial, caseWeltMaterial])
+      caseEdgeMaterial, caseWeltMaterial, arcaneOrnament, arcaneGemMaterial, arcaneRuneMaterial, arcaneGlowMaterial])
 
   const rightBlockMaterials = useMemo(() => {
     return [
@@ -936,7 +960,30 @@ export function GrayboxBook({
               material={exteriorHighlight} castShadow />
           </group>
         )}
+        {/* P13 spine gem settings riding the P9 bronze ferrules */}
+        {arcaneOrnament && (
+          <group name="P13SpineGemRegalia">
+            {arcaneOrnament.spineColletSpots.map((p,i)=>(
+              <mesh key={`sc_${i}`} name="P13SpineGiltCollet"
+                geometry={arcaneOrnament.spineCollet} position={p} material={exteriorBronze} castShadow />
+            ))}
+            {arcaneOrnament.spineGemSpots.map((p,i)=>(
+              <mesh key={`sg_${i}`} name="P13SpineSetSapphire"
+                geometry={arcaneOrnament.spineGem} position={p} material={arcaneGemMaterial} castShadow />
+            ))}
+          </group>
+        )}
       </group>
+
+      {/* P13 fore-edge light leak — the book glowing from within */}
+      {arcaneOrnament && (
+        <group name="P13ForeEdgeGlow">
+          {arcaneOrnament.glowSpots.map((p,i)=>(
+            <mesh key={`gl_${i}`} name="P13ForeEdgeLightLeak"
+              geometry={arcaneOrnament.glow} position={p} material={arcaneGlowMaterial} />
+          ))}
+        </group>
+      )}
 
       {/* P12: real 13.4mm gilded paper block BETWEEN closed boards.
           Shares the existing layered paper-cut mesh; no new photos, bones,
@@ -1011,6 +1058,23 @@ export function GrayboxBook({
                 {ATELIER_PASS && sideFiligree.endgrain.map((geometry,i)=>(
                   <mesh key={i} name="P11SolidGiltEndgrainFerrule"
                     geometry={geometry} material={exteriorBronze} castShadow />
+                ))}
+              </group>
+            )}
+            {/* P13 arcane jewel regalia: gilt collars, set sapphires, corner rune rings */}
+            {arcaneOrnament && (
+              <group name="P13FrontArcaneJewelRegalia">
+                {arcaneOrnament.colletSpots.map((p,i)=>(
+                  <mesh key={`fc_${i}`} name="P13GiltCollet"
+                    geometry={arcaneOrnament.collet} position={p} material={exteriorBronze} castShadow />
+                ))}
+                {arcaneOrnament.gemSpots.map((p,i)=>(
+                  <mesh key={`fg_${i}`} name="P13SetSapphire"
+                    geometry={arcaneOrnament.gem} position={p} material={arcaneGemMaterial} castShadow />
+                ))}
+                {arcaneOrnament.runeSpots.map((p,i)=>(
+                  <mesh key={`fr_${i}`} name="P13CornerRuneRing"
+                    geometry={arcaneOrnament.rune} position={p} material={arcaneRuneMaterial} castShadow />
                 ))}
               </group>
             )}
@@ -1148,6 +1212,23 @@ export function GrayboxBook({
                 {ATELIER_PASS && sideFiligree.endgrain.map((geometry,i)=>(
                   <mesh key={i} name="P11SolidGiltEndgrainFerrule"
                     geometry={geometry} material={exteriorBronze} castShadow />
+                ))}
+              </group>
+            )}
+            {/* P13 arcane jewel regalia: gilt collars, set sapphires, corner rune rings */}
+            {arcaneOrnament && (
+              <group name="P13BackArcaneJewelRegalia">
+                {arcaneOrnament.colletSpots.map((p,i)=>(
+                  <mesh key={`bc_${i}`} name="P13GiltCollet"
+                    geometry={arcaneOrnament.collet} position={p} material={exteriorBronze} castShadow />
+                ))}
+                {arcaneOrnament.gemSpots.map((p,i)=>(
+                  <mesh key={`bg_${i}`} name="P13SetSapphire"
+                    geometry={arcaneOrnament.gem} position={p} material={arcaneGemMaterial} castShadow />
+                ))}
+                {arcaneOrnament.runeSpots.map((p,i)=>(
+                  <mesh key={`br_${i}`} name="P13CornerRuneRing"
+                    geometry={arcaneOrnament.rune} position={p} material={arcaneRuneMaterial} castShadow />
                 ))}
               </group>
             )}

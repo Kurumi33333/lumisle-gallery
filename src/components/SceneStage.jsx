@@ -14,6 +14,7 @@ import { HEIRLOOM_PASS, heirloomCameraScale } from '../utils/heirloomPage.js'
 const OBLIQUE_CAMERA_ACTIVE = typeof window !== 'undefined' && isObliqueCamera(window.location.search)
 const FRONT_CAMERA_ACTIVE = typeof window !== 'undefined' && isFrontCamera(window.location.search)
 import { CinematicPostFX } from './CinematicPostFX'
+import { ArcaneFX } from './ArcaneFX'
 import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE, P2_BOUNCE, P2_KICKER } from '../utils/p1Lighting.js'
 import { cinematicMoodEnabled, cinematicDofEnabled, MOOD_BOUNCE, MOOD_KICKER, MOOD_SHADOW } from '../utils/cinematicMood.js'
 
@@ -21,6 +22,7 @@ const P1_LIGHT_ACTIVE = typeof window !== 'undefined' && lightingPassEnabled(win
 const P2_LIGHT_ACTIVE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lightPass') === 'p2'
 const MOOD_ACTIVE = typeof window !== 'undefined' && cinematicMoodEnabled(window.location.search)
 const MOOD_DOF = typeof window !== 'undefined' && cinematicDofEnabled(window.location.search)
+const MAGIC_ACTIVE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('magicPass') === '1'
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
@@ -681,10 +683,13 @@ export function SceneStage({
       </group>
 
       {/* ========================================================= */}
-      {/* CINEMATIC ATMOSPHERE (opt-in ?moodPass=cinematic) */}
+      {/* CINEMATIC ATMOSPHERE / ARCANE BLOOM */}
       {/* Must stay last: the composer owns the final render pass. */}
       {/* ========================================================= */}
-      {MOOD_ACTIVE && <CinematicPostFX dof={MOOD_DOF} />}
+      {(MOOD_ACTIVE || MAGIC_ACTIVE) && (
+        <CinematicPostFX dof={MOOD_DOF} bloomOnly={MAGIC_ACTIVE && !MOOD_ACTIVE} />
+      )}
+      {MAGIC_ACTIVE && <ArcaneFX />}
 
       {/* ========================================================= */}
       {/* UNIFIED 3D TRANSFORM GIZMO */}
