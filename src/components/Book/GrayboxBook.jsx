@@ -8,6 +8,9 @@ import { getIntroPageFrame } from '../../utils/introPageFrame.js'
 import { introCoverVisibility } from '../../utils/introCoverVisibility.js'
 import { rightWingPivotXForCoverEase } from '../../utils/closedShellAlignment.js'
 import { sculptRearScene } from '../../utils/sculptBackCornerGeometry.js'
+import { fairContactScene } from '../../utils/fairContactCornerGeometry.js'
+import { cutIsolatedSpineCornerScene } from '../../utils/cutSpineCornerIslands.js'
+import { trimSpineTerminalScene } from '../../utils/trimSpineTerminalGeometry.js'
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
@@ -116,54 +119,68 @@ export function GrayboxBook({
   const album01 = useMemo(() => reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
   const album02 = useMemo(() => reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
   const gl = useThree(state => state.gl)
-  const qaCamera = useThree(state => state.camera)
-  const qaScene = useThree(state => state.scene)
-
-  // QA-only GPU-accurate geometry attribution. Unlike offline projections,
-  // THREE.Raycaster reads the actual runtime camera, transforms and mesh faces.
-  // Only exposed with ?ray=1. Never used by production scene animation.
+  // Diagnostic-only: attribute an actual projected corner pixel to its
+  // front/back/spine GLB triangles. NEVER influences a production render.
+  const p3Cam = useThree(state => state.camera)
+  const p3Scene = useThree(state => state.scene)
+  const p3Renderer = useThree(state => state.gl)
   useEffect(() => {
-    if (typeof window === 'undefined' ||
-        new URLSearchParams(window.location.search).get('ray') !== '1') return undefined
-    const pick = (pixels) => {
-      qaScene.updateMatrixWorld(true)
-      qaCamera.updateMatrixWorld(true)
-      const canvas = gl.domElement.getBoundingClientRect()
-      const book = qaScene.getObjectByName('HeroMagicGrimoireAlbum')
-      const raycaster = new THREE.Raycaster()
-      return pixels.map(([px,py]) => {
-        const nx = (px - canvas.left) / canvas.width * 2 - 1
-        const ny = 1 - (py - canvas.top) / canvas.height * 2
-        raycaster.setFromCamera(new THREE.Vector2(nx,ny),qaCamera)
-        const hits = book ? raycaster.intersectObject(book,true) : []
-        const relevant = hits.filter(hit => {
-          for(let o=hit.object;o;o=o.parent) if(!o.visible)return false
-          return true
-        })
-        return {
-          pixel: [px,py], totalHits:hits.length,
-          hits: relevant.slice(0,8).map(h => {
-            let o=h.object, part='other'
-            while(o) {
-              if(['FrontCoverSculpt','BackCoverSculpt','ClosedSpine'].includes(o.name)) {
-                part=o.name
-                break
-              }
-              o=o.parent
-            }
-            return {
-              part, mesh:h.object.name, faceIndex:h.faceIndex,
-              distance:+h.distance.toFixed(5),
-              point:h.point.toArray().map(x=>+x.toFixed(5)),
-              triangleCount:h.object.geometry?.index?.count/3,
-            }
-          }),
-        }
-      })
+    if (new URLSearchParams(window.location.search).get('qa') !== '1') return
+    const parts=['FrontCoverSculpt','BackCoverSculpt','ClosedSpine']
+    const lookup=part=>p3Scene.getObjectByName(part)
+    const resolve=h=>{
+      for(let o=h.object;o;o=o.parent){
+        if(parts.includes(o.name))return o.name
+      }
+      return 'other'
     }
-    window.__GRIMOIRE_RAY_QA__ = pick
-    return () => { if(window.__GRIMOIRE_RAY_QA__===pick) delete window.__GRIMOIRE_RAY_QA__ }
-  }, [qaCamera,qaScene,gl])
+    const pick=(x,y)=>{
+      p3Scene.updateMatrixWorld(true)
+      p3Cam.updateMatrixWorld(true)
+      const b=p3Renderer.domElement.getBoundingClientRect()
+      const ray=new THREE.Raycaster()
+      ray.setFromCamera(new THREE.Vector2(((x-b.left)/b.width)*2-1,
+        1-((y-b.top)/b.height)*2),p3Cam)
+      const hero=p3Scene.getObjectByName('HeroMagicGrimoireAlbum')
+      const hits=hero?ray.intersectObject(hero,true):[]
+      return hits.filter(h=>{
+        for(let o=h.object;o;o=o.parent)if(!o.visible)return false
+        return true
+      }).slice(0,8).map(h=>({
+        part:resolve(h),face:h.faceIndex,
+        pos:h.point.toArray().map(v=>+v.toFixed(5)),
+        local:h.object.worldToLocal(h.point.clone()).toArray().map(v=>+v.toFixed(5)),
+        distance:+h.distance.toFixed(5)
+      }))
+    }
+    const bounds=()=>{
+      p3Scene.updateMatrixWorld(true);p3Cam.updateMatrixWorld(true)
+      const b=p3Renderer.domElement.getBoundingClientRect()
+      return Object.fromEntries(parts.map(part=>{
+        const obj=lookup(part)
+        if(!obj)return [part,null]
+        const box=new THREE.Box3().setFromObject(obj)
+        const pts=[]
+        for(const x of [box.min.x,box.max.x])
+          for(const y of [box.min.y,box.max.y])
+            for(const z of [box.min.z,box.max.z]){
+              const v=new THREE.Vector3(x,y,z).project(p3Cam)
+              pts.push([+((v.x+1)*b.width/2+b.left).toFixed(1),
+                +((1-v.y)*b.height/2+b.top).toFixed(1)])
+            }
+        return [part,{
+          min:[Math.min(...pts.map(p=>p[0])),Math.min(...pts.map(p=>p[1]))],
+          max:[Math.max(...pts.map(p=>p[0])),Math.max(...pts.map(p=>p[1]))]
+        }]
+      }))
+    }
+    window.__P3_CONTACT_QA__={
+      pick,bounds,
+      setVisible:(part,enabled)=>{const x=lookup(part);if(x)x.traverse(o=>{if(o.isMesh)o.visible=enabled})},
+      getVisible:()=>Object.fromEntries(parts.map(p=>[p,lookup(p)?.visible]))
+    }
+    return ()=>{delete window.__P3_CONTACT_QA__}
+  },[p3Cam,p3Scene,p3Renderer])
 
   const [extraPages, setExtraPages] = useState({})
   const [introLoadState, setIntroLoadState] = useState('loading')
@@ -334,9 +351,30 @@ export function GrayboxBook({
           const result = sculptRearScene(sculpt)
           window.__P3_CORNER_SCULPT__ = result
         }
+        if(typeof window!=='undefined' &&
+          new URLSearchParams(window.location.search).get('cornerFit')==='contact'){
+          const backStats=fairContactScene(sculpt,'back')
+          window.__P3_CONTACT_CORRECTION__={...window.__P3_CONTACT_CORRECTION__,back:backStats}
+        }
         return sculpt
       })(),
-      spineMesh: tunePart(spineGltf.scene),
+      spineMesh: (() => {
+        const spine=tunePart(spineGltf.scene)
+        if(typeof window!=='undefined' &&
+          new URLSearchParams(window.location.search).get('cornerFit')==='spineTrim'){
+          window.__P3_SPINE_TRIM_REPORT__=trimSpineTerminalScene(spine)
+        }
+        if(typeof window!=='undefined' &&
+          new URLSearchParams(window.location.search).get('cornerFit')==='spineSurgery'){
+          window.__P3_SPINE_ISLAND_REPORT__=cutIsolatedSpineCornerScene(spine)
+        }
+        if(typeof window!=='undefined' &&
+          new URLSearchParams(window.location.search).get('cornerFit')==='contact'){
+          const spineStats=fairContactScene(spine,'spine')
+          window.__P3_CONTACT_CORRECTION__={...window.__P3_CONTACT_CORRECTION__,spine:spineStats}
+        }
+        return spine
+      })(),
     }
   }, [frontCoverGltf.scene, backCoverGltf.scene, spineGltf.scene])
 

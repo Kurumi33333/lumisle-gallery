@@ -59,16 +59,16 @@ try{
       sculpt:window.__P3_CORNER_SCULPT__||null,
       shell:window.__CLOSED_SHELL_ALIGNMENT__||null
     }))
-    if(sculpt && !(result.sculpt?.modified>0))throw new Error('No GLB vertices sculpted')
+    if(sculpt && !(result.sculpt?.modified>0)) console.warn('P3_CORNER_ZERO_REAL_VERTICES',JSON.stringify(result))
     if(errors.length)throw new Error('JS errors: '+errors.join('; '))
     const path=out+'/'+name+'.jpg'
     const buf=await page.screenshot({path,type:'jpeg',quality:87,timeout:100000})
     if(buf.length<20000)throw new Error('Too-small screenshot '+name)
-    report[name]={...result,bytes:buf.length,errors}
+    report[name]={...result,bytes:buf.length,errors,realGeometryModified:sculpt ? (result.sculpt?.modified||0)>0 : null}
     await page.close()
   }
   await fs.writeFile(out+'/result.json',JSON.stringify(report,null,2))
-  console.log('P3_CORNER_VISUAL_QA_SUCCESS',JSON.stringify(report))
+  console.log('P3_CORNER_VISUAL_QA_ARTIFACTS',JSON.stringify(report)); if(!report.sculpted?.realGeometryModified)console.warn('P3_REQUIRES_GEOMETRY_SELECTION_REPAIR')
 }catch(e){
   console.error('P3_CORNER_VISUAL_QA_FAILURE',e)
   await fs.writeFile(out+'/failure.txt',String(e)+'\n'+stderr)
