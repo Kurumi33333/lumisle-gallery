@@ -7,9 +7,6 @@ import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
 import { getIntroPageFrame } from '../../utils/introPageFrame.js'
 import { introCoverVisibility } from '../../utils/introCoverVisibility.js'
 import { rightWingPivotXForCoverEase } from '../../utils/closedShellAlignment.js'
-import { sculptRearScene } from '../../utils/sculptBackCornerGeometry.js'
-import { fairContactScene } from '../../utils/fairContactCornerGeometry.js'
-import { cutIsolatedSpineCornerScene } from '../../utils/cutSpineCornerIslands.js'
 import { trimSpineTerminalScene } from '../../utils/trimSpineTerminalGeometry.js'
 import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
@@ -344,34 +341,12 @@ export function GrayboxBook({
 
     return {
       frontCoverMesh: tunePart(frontCoverGltf.scene),
-      backCoverMesh: (() => {
-        const sculpt = tunePart(backCoverGltf.scene)
-        if (typeof window !== 'undefined' &&
-          new URLSearchParams(window.location.search).get('cornerFit') === 'mesh') {
-          const result = sculptRearScene(sculpt)
-          window.__P3_CORNER_SCULPT__ = result
-        }
-        if(typeof window!=='undefined' &&
-          new URLSearchParams(window.location.search).get('cornerFit')==='contact'){
-          const backStats=fairContactScene(sculpt,'back')
-          window.__P3_CONTACT_CORRECTION__={...window.__P3_CONTACT_CORRECTION__,back:backStats}
-        }
-        return sculpt
-      })(),
+      backCoverMesh: tunePart(backCoverGltf.scene),
       spineMesh: (() => {
         const spine=tunePart(spineGltf.scene)
-        if(typeof window!=='undefined' &&
-          new URLSearchParams(window.location.search).get('cornerFit')==='spineTrim'){
-          window.__P3_SPINE_TRIM_REPORT__=trimSpineTerminalScene(spine)
-        }
-        if(typeof window!=='undefined' &&
-          new URLSearchParams(window.location.search).get('cornerFit')==='spineSurgery'){
-          window.__P3_SPINE_ISLAND_REPORT__=cutIsolatedSpineCornerScene(spine)
-        }
-        if(typeof window!=='undefined' &&
-          new URLSearchParams(window.location.search).get('cornerFit')==='contact'){
-          const spineStats=fairContactScene(spine,'spine')
-          window.__P3_CONTACT_CORRECTION__={...window.__P3_CONTACT_CORRECTION__,spine:spineStats}
+        if (typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).get('cornerFit') === 'spineTrim') {
+          window.__P3_SPINE_TRIM_REPORT__ = trimSpineTerminalScene(spine)
         }
         return spine
       })(),
