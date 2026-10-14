@@ -11,7 +11,7 @@ const PAGE_H = PAGE_LENGTH
 const SEG_X = 48      // High-resolution subdivision along width for organic cotton flex
 const SEG_Z = 24      // High-resolution subdivision along length for smooth corner roll
 const RELIC_LOOK = typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('look') === 'relic'
+  ['relic', 'hero'].includes(new URLSearchParams(window.location.search).get('look'))
 
 // ?curl=legacy isolates the former inward curl for visual A/B regression.
 const MOTION_SIGN = typeof window !== 'undefined' &&

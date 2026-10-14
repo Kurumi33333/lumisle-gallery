@@ -33,7 +33,7 @@ const grimoireAsset = (name) => CODEC === 'combo'
 const LEATHER_DETAIL = (typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('leather') === '2k') ? '2k' : '1k'
 const RELIC_LOOK = typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('look') === 'relic'
+  ['relic', 'hero'].includes(new URLSearchParams(window.location.search).get('look'))
 if (CODEC === 'draco') useGLTF.setDecoderPath('/draco/')
 if (typeof window !== 'undefined') {
   window.__CODEC_BENCH__ = { codec: CODEC, navigationStart: performance.timeOrigin }
