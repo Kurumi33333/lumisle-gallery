@@ -3,7 +3,6 @@ import * as THREE from 'three'
 import { useThree, useFrame } from '@react-three/fiber'
 import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
-import { ScenePropsV2 } from './ScenePropsV2'
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
