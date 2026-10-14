@@ -352,31 +352,146 @@ try {
     window.__DEBUG_INTRO_TL__?.pause()
     if (api?.intro?.coverOpenRef?.current) api.intro.coverOpenRef.current.val=1
   })
+  // SwiftShader can block React commit for many seconds. The timeline is
+  // paused at t=0, so a 15s wall-clock cutoff was incorrectly failing an
+  // otherwise valid intro replay on software renderers.
   await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.()==='playing',
-    null,{timeout:15000})
+    null,{timeout:90000,polling:400})
+  const shadowBefore=await page.evaluate(() => ({
+    enabled: window.__RENDER_QA__?.gl?.shadowMap?.enabled,
+    intensity: window.__SCENE__?.getObjectByName('CinematicKeySun')?.intensity,
+  }))
+  if (shadowBefore.enabled!==true || !Number.isFinite(shadowBefore.intensity))
+    throw new Error('Missing/stale key light at cinematic restart: '+JSON.stringify(shadowBefore))
+  console.log('[visual-qa] INTRO_LIGHT_START '+JSON.stringify(shadowBefore))
+  // The old QA sampled ONLY quarter-turns, never f=1/2 where one photo
+  // disappears and the next sheet becomes visible. A dropped WebGL frame
+  // could therefore skip a whole spread while all former gates passed.
   const introSlots=[]
-  for(const frame of [0.25,1.25,2.25]){
+  // One extra near-terminal frame; compare the landing photo to the final
+  // static crown instead of only checking an artificial f=3 end state.
+  for(const frame of [0.25,0.99,1.01,1.25,1.99,2.01,2.25,2.995]){
     await page.evaluate((v) => {
       const api=window.__TEST_STAGE__
       api.intro.coverOpenRef.current.val=1
       api.intro.flipCascadeRef.current.val=v
     },frame)
     await page.waitForFunction((target)=>{
+      const stage=window.__TEST_STAGE__?.intro
+      const displayed=stage?.displayedCascadeRef?.current?.val
+      if (!Number.isFinite(displayed) || Math.abs(displayed-target)>.002) return false
+      const snapshot=window.__INTRO_FRAME_ATOMIC__
+      if(!snapshot || snapshot.phase!=='playing' ||
+        Math.abs(snapshot.f-target)>.002 ||
+        snapshot.leftTextureId!==snapshot.leftExpectedId ||
+        snapshot.rightTextureId!==snapshot.rightExpectedId) return false
       const hero=window.__SCENE__?.getObjectByName('HeroMagicGrimoireAlbum')
       if(!hero)return false
       const leaves=[]
       hero.traverse(o=>{if(o.isSkinnedMesh)leaves.push(o)})
-      if(leaves.length!==4)return false // three real intro leaves + interactive leaf
+      if(leaves.length!==4)return false
       const active=leaves.slice(0,3).filter(o=>o.parent?.parent?.visible)
       if(active.length!==1)return false
-      return Math.abs(active[0].skeleton.bones[0].rotation.z-2.5751)<0.05
-    },frame,{timeout:75000,polling:300})
-    introSlots.push({f:frame,visibleLeafCount:1,progress:.25,physicalDirection:'backward'})
+      const fraction=target%1
+      // For quarter-turn frames retain the physical 32-bone angle gate.
+      if(Math.abs(fraction-.25)<.001)
+        return Math.abs(active[0].skeleton.bones[0].rotation.z-2.5751)<.05
+      return true
+    },frame,{timeout:180000,polling:350})
+    await page.evaluate(() => {
+      const {gl,scene,camera}=window.__RENDER_QA__||{}
+      if(gl&&scene&&camera)gl.render(scene,camera)
+    })
+    const introShot=await captureReviewFrame('intro-riffle-'+frame,40)
+    if(introShot.length<10000)throw new Error('Intro screenshot missing at '+frame)
+    fs.writeFileSync('dist/intro-riffle-'+String(frame).replace('.','-')+'.jpg',introShot)
+    const photoState=await page.evaluate(()=>window.__INTRO_FRAME_ATOMIC__)
+    if(photoState.leftTextureId!==photoState.leftExpectedId ||
+      photoState.rightTextureId!==photoState.rightExpectedId)
+      throw new Error('INTRO_FRAME_PHOTO_MISMATCH '+JSON.stringify(photoState))
+    introSlots.push({f:frame,visibleLeafCount:1,
+      progress:+(frame%1).toFixed(3),physicalDirection:'backward',
+      screenshotBytes:introShot.length,photoState})
   }
   console.log('[visual-qa] INTRO_RIFFLE_SMOKE '+JSON.stringify(introSlots))
+  // Explicit end-of-cinematic equality gate. Previously tests covered three
+  // quarter-turns but never the actual state switch that dimmed the book.
+  await page.evaluate(() => {
+    const intro=window.__TEST_STAGE__?.intro
+    if (!intro) throw new Error('No intro test API')
+    Object.assign(intro.poseRef.current,{
+      posX:12.3,posY:94,posZ:82,rotX:34,rotY:-4.5,rotZ:-2.2,scale:.59
+    })
+    intro.coverOpenRef.current.val=1
+    intro.flipCascadeRef.current.val=3
+    intro.lightFactorRef.current.val=1
+  })
+  const readTerminalState=()=>page.evaluate(() => {
+    const scene=window.__SCENE__
+    const light=scene?.getObjectByName('BookGlowLight')
+    const sun=scene?.getObjectByName('CinematicKeySun')
+    const rig=scene?.getObjectByName('BaseBookRig')
+    const pageMap=(name)=>{
+      const group=scene?.getObjectByName(name)
+      const mesh=group?.children?.find(o=>o.isMesh && Array.isArray(o.material))
+      return mesh?.material?.[2]?.map?.uuid ?? null
+    }
+    const leaves=[]
+    scene?.getObjectByName('HeroMagicGrimoireAlbum')?.traverse(o=>{
+      if(o.isSkinnedMesh && o.parent?.parent?.visible)leaves.push(o.uuid)
+    })
+    return {phase:window.__TEST_STAGE__?.getIntroState?.(),
+      glow:light?.intensity, sun:sun?.intensity,
+      shadowMap:window.__RENDER_QA__?.gl?.shadowMap?.enabled,
+      left:pageMap('LeftPageBlock'),right:pageMap('RightPageBlock'),
+      leaves:leaves.length,pose:rig?.position?.toArray?.()}
+  })
+  await page.waitForFunction(() => {
+    const rig=window.__SCENE__?.getObjectByName('BaseBookRig')
+    const glow=window.__SCENE__?.getObjectByName('BookGlowLight')
+    return rig && glow && Math.abs(rig.position.y-.094)<.002 &&
+      glow.intensity>.4 && glow.intensity<.5
+  },null,{timeout:90000,polling:400})
+  // The visible, frame-budgeted cascade must truly reach its last sheet.
+  // A pure GSAP target of 3 alone is no longer proof of a settled album.
+  await page.waitForFunction(() => {
+    const v=window.__TEST_STAGE__?.intro?.displayedCascadeRef?.current?.val
+    return Number.isFinite(v) && v >= 2.999
+  },null,{timeout:180000,polling:350})
+  const playingTerminal=await readTerminalState()
+  const playingShot=await captureReviewFrame('intro-terminal-playing',40)
+  fs.writeFileSync('dist/intro-terminal-playing.jpg',playingShot)
   await page.evaluate(() => window.__TEST_STAGE__?.skipIntro?.())
   await page.waitForFunction(() => window.__TEST_STAGE__?.getIntroState?.()==='completed',
-    null,{timeout:15000})
+    null,{timeout:90000,polling:400})
+  const shadowAfter=await page.evaluate(() => ({
+    enabled: window.__RENDER_QA__?.gl?.shadowMap?.enabled,
+    intensity: window.__SCENE__?.getObjectByName('CinematicKeySun')?.intensity,
+  }))
+  if(shadowAfter.enabled!==true || !Number.isFinite(shadowAfter.intensity))
+    throw new Error('Shadow pipeline switched at completion: '+JSON.stringify(shadowAfter))
+  console.log('[visual-qa] INTRO_LIGHT_END '+JSON.stringify(shadowAfter))
+  await page.waitForFunction(() => {
+    const rig=window.__SCENE__?.getObjectByName('BaseBookRig')
+    const glow=window.__SCENE__?.getObjectByName('BookGlowLight')
+    return rig && glow && Math.abs(rig.position.y-.094)<.002 &&
+      glow.intensity>.4 && glow.intensity<.5
+  },null,{timeout:90000,polling:400})
+  const settledTerminal=await readTerminalState()
+  const settledShot=await captureReviewFrame('intro-terminal-completed',40)
+  fs.writeFileSync('dist/intro-terminal-completed.jpg',settledShot)
+  for (const prop of ['left','right','shadowMap','leaves']) {
+    if (playingTerminal[prop]!==settledTerminal[prop])
+      throw new Error('INTRO_END_FLICKER '+prop+': '+JSON.stringify({playingTerminal,settledTerminal}))
+  }
+  for (const prop of ['glow','sun']) {
+    if (Math.abs(playingTerminal[prop]-settledTerminal[prop])>.003)
+      throw new Error('INTRO_END_LIGHT_JUMP '+prop+': '+JSON.stringify({playingTerminal,settledTerminal}))
+  }
+  console.log('[visual-qa] INTRO_TERMINAL_CONTINUITY '+JSON.stringify({
+    playingTerminal,settledTerminal,playingBytes:playingShot.length,
+    settledBytes:settledShot.length
+  }))
   
   if (!allReady) throw new Error('Visual QA failed: required props did not mount')
   if (errors.length) throw new Error('Visual QA failed: browser errors: '+errors.slice(0,5).join('; '))

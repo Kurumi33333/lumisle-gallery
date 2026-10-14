@@ -4,6 +4,8 @@ import { Canvas } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
 import gsap from 'gsap'
 import { SceneStage } from './components/SceneStage'
+import { RenderPacer, FrameStatistics } from './components/RenderPacer'
+import { getRenderPolicy } from './utils/renderPolicy.js'
 import { useBookInteraction } from './hooks/useBookInteraction'
 import { useSceneStudio } from './hooks/useSceneStudio'
 import { useIntroAnimation } from './hooks/useIntroAnimation'
@@ -13,9 +15,83 @@ import { SceneStudioPanel } from './components/Controls/SceneStudioPanel'
 gsap.ticker.fps(60)
 
 const SHOW_STUDIO = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('studio') === '1'
+// Same-build visual & performance A/B: ?perf=classic restores the old renderer.
+const PERF_PARAMS = new URLSearchParams(window.location.search)
+const PERF_CLASSIC = PERF_PARAMS.get('perf') === 'classic'
+const PERF_COMPACT = window.matchMedia('(max-width: 768px)').matches
+const FPS_OVERRIDE = PERF_PARAMS.get('fps')
+const PROBE_SUN_OFF = PERF_PARAMS.get('sunShadow') === 'off'
+const PROBE_PROPS_OFF = PERF_PARAMS.get('props') === 'off'
+const PROBE_DPR_ONE = PERF_PARAMS.get('dpr') === '1'
 
 export default function App() {
   const intro = useIntroAnimation()
+  const renderPolicy = getRenderPolicy({
+    classic: PERF_CLASSIC,
+    introPlaying: intro.introState === 'playing',
+    compact: PERF_COMPACT,
+    fpsOverride: FPS_OVERRIDE,
+  })
+  useEffect(() => {
+    window.__LUMISLE_RENDER_POLICY__ = renderPolicy
+  }, [renderPolicy.mode, renderPolicy.fps, renderPolicy.dpr, renderPolicy.sunShadows])
+  // Lightweight, opt-in device-side performance readout, without causing
+  // React or R3F rerenders. Every A/B route uses the same source revision.
+  useEffect(() => {
+    if (PERF_PARAMS.get('probe') !== '1') return
+    const hud = document.createElement('pre')
+    hud.id = 'lumisle-gpu-probe'
+    hud.style.cssText = 'position:fixed;left:12px;top:12px;z-index:99999;margin:0;padding:10px 12px;max-width:min(90vw,380px);white-space:pre-wrap;border-radius:9px;background:#0e151be8;color:#d8f2e8;font:12px/1.5 Consolas,monospace;pointer-events:none'
+    document.body.appendChild(hud)
+    // Catch *stalls* rather than only averages. Long tasks capture JS/decoder
+    // blocking; the RAF gap counter also catches compositor/GPU frame misses.
+    const stalls = { longTasks: 0, longestTaskMs: 0, rafStalls: 0, worstRafGapMs: 0 }
+    let observer
+    try {
+      observer = new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) {
+          stalls.longTasks++
+          stalls.longestTaskMs = Math.max(stalls.longestTaskMs, entry.duration)
+        }
+      })
+      observer.observe({ entryTypes: ['longtask'] })
+    } catch {}
+    let rafId = 0
+    let previousRaf = 0
+    const observeGap = now => {
+      if (previousRaf > 0) {
+        const gap = now - previousRaf
+        if (gap > 100) {
+          stalls.rafStalls++
+          stalls.worstRafGapMs = Math.max(stalls.worstRafGapMs, gap)
+        }
+      }
+      previousRaf = now
+      rafId = requestAnimationFrame(observeGap)
+    }
+    rafId = requestAnimationFrame(observeGap)
+    window.__LUMISLE_STALLS__ = stalls
+    const refresh = () => {
+      const f = window.__LUMISLE_FRAME_STATS__ || {}
+      const n = (value, digits = 0) => Number.isFinite(value) ? Number(value).toFixed(digits) : '—'
+      hud.textContent = [
+        'LUMISLE · PERFORMANCE A/B',
+        '模式: ' + (PROBE_SUN_OFF ? '关太阳阴影 ' : '开太阳阴影 ') +
+          (PROBE_PROPS_OFF ? '关摆件' : '开摆件'),
+        '像素比: ' + n(f.pixelRatio, 2) + ' / 目标: ' + n(f.targetFps) + 'fps',
+        '实测: ' + n(f.measuredFps, 1) + 'fps',
+        '帧间隔 p50 / p95: ' + n(f.p50FrameMs, 1) + ' / ' + n(f.p95FrameMs, 1) + ' ms',
+        'Draw calls: ' + n(f.drawCalls) + ' / 三角面: ' + n(f.triangles),
+        '主线程长任务: ' + stalls.longTasks + '次 / 最长: ' + n(stalls.longestTaskMs, 0) + 'ms',
+        '画面停顿(>100ms): ' + stalls.rafStalls + '次 / 最长: ' + n(stalls.worstRafGapMs, 0) + 'ms',
+        '观察卡住时这两项是否突然增加'
+      ].join('\n')
+    }
+    refresh()
+    const id = setInterval(refresh, 750)
+    return () => { clearInterval(id); cancelAnimationFrame(rafId); observer?.disconnect(); hud.remove(); delete window.__LUMISLE_STALLS__ }
+  }, [])
+
   const [bookReady, setBookReady] = useState(false)
   const [propsReady, setPropsReady] = useState(false)
   const [sceneReady, setSceneReady] = useState(false)
@@ -115,6 +191,11 @@ export default function App() {
 
   const fpsFramesRef = useRef(0)
   const fpsTimeRef = useRef(performance.now())
+  // During cinematic playback metrics are read-only. Publishing React state
+  // every second re-rendered the entire R3F tree mid-page-turn; some material
+  // and light JSX props could briefly overwrite their frame-driven values.
+  const introPlayingRef = useRef(intro.introState === 'playing')
+  introPlayingRef.current = intro.introState === 'playing'
 
   useEffect(() => {
     // Browser-side codec benchmark: timings use performance.now() and keep the
@@ -154,6 +235,8 @@ export default function App() {
 
       const report = {
         ...window.__CODEC_BENCH__,
+        renderPolicy: window.__LUMISLE_RENDER_POLICY__,
+        actualFrameStats: window.__LUMISLE_FRAME_STATS__,
         elapsedMs: Math.round(performance.now()),
         loadedProps: window.__SCENE_PROPS_METRICS__ || {},
         resourceTransferMB,
@@ -209,11 +292,15 @@ export default function App() {
       const calculatedFps = Math.round(
         (fpsFramesRef.current * 1000) / (now - fpsTimeRef.current)
       )
-      setMetrics((m) => ({
-        ...m,
-        ...data,
-        fps: calculatedFps,
-      }))
+      // Publish after the cinematic only. Render-loop counters still reset
+      // at each 1s interval so the first settled FPS sample is fresh.
+      if (!introPlayingRef.current) {
+        setMetrics((m) => ({
+          ...m,
+          ...data,
+          fps: calculatedFps,
+        }))
+      }
       fpsFramesRef.current = 0
       fpsTimeRef.current = now
     }
@@ -289,8 +376,9 @@ export default function App() {
       }}
     >
       <Canvas
-        dpr={[1, 1.5]}
-        shadows
+        frameloop={renderPolicy.frameLoop}
+        dpr={PROBE_DPR_ONE ? 1 : (PERF_CLASSIC ? [1, 1.5] : renderPolicy.dpr)}
+        shadows={renderPolicy.sunShadows && !PROBE_SUN_OFF}
         camera={{ position: [0.000, 0.540, 0.880], fov: 19.805 }}
         gl={{
           antialias: true,
@@ -308,6 +396,8 @@ export default function App() {
           }
         }}
       >
+        {!PERF_CLASSIC && <RenderPacer fps={renderPolicy.fps} />}
+        <FrameStatistics targetFps={renderPolicy.fps} />
         <Suspense fallback={null}>
           <SceneStage
             flipProgress={flipProgress}
@@ -323,7 +413,24 @@ export default function App() {
             onMetricsUpdate={onMetricsUpdate}
             studio={studio}
             introAnimation={intro}
-            onBookReady={() => setBookReady(true)}
+            performanceMode={renderPolicy.mode}
+            disableSunShadows={PROBE_SUN_OFF}
+            disableProps={PROBE_PROPS_OFF}
+            onPropsReady={() => {
+              if (window.__CODEC_BENCH__ && !window.__CODEC_BENCH__.propsReadyMs) {
+                window.__CODEC_BENCH__.propsReadyMs = Math.round(performance.now())
+              }
+              setPropsReady(true)
+            }}
+            onBookReady={() => {
+              if (window.__CODEC_BENCH__ && !window.__CODEC_BENCH__.bookRigMountedMs) {
+                window.__CODEC_BENCH__.bookRigMountedMs = Math.round(performance.now())
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                  window.__CODEC_BENCH__.bookPostPaintMs = Math.round(performance.now())
+                }))
+              }
+              setBookReady(true)
+            }}
           />
         </Suspense>
       </Canvas>

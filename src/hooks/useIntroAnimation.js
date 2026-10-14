@@ -34,8 +34,13 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   const lightFactorRef = useRef({ val: 0.4 })
   const coverOpenRef = useRef({ val: 0 })
   const flipCascadeRef = useRef({ val: 0 })
+  // The presented sheet's progress follows the target without skipping large
+  // intervals when WebGL frames stall. Only the book render loop writes it.
+  const displayedCascadeRef = useRef({ val: 0 })
 
   const timelineRef = useRef(null)
+  // -1 = not armed; 0..2 = genuine Three/R3F frames after final photo.
+  const terminalRenderFramesRef = useRef(-1)
   const skipRequestedRef = useRef(false)
   const hasStartedRef = useRef(false)
   const sceneReadyRef = useRef(false)
@@ -45,6 +50,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
   // Skip animation immediately. Cancel deferred on-ready animation start too.
   const skipIntro = useCallback(() => {
+    terminalRenderFramesRef.current = -1
     skipRequestedRef.current = true
     hasStartedRef.current = true
     if (timelineRef.current) {
@@ -55,6 +61,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     lightFactorRef.current.val = 1.0
     coverOpenRef.current.val = 1.0
     flipCascadeRef.current.val = 3.0
+    displayedCascadeRef.current.val = 3.0
     setActiveModel('open')
     setUiOpacity(1)
     setIntroState('completed')
@@ -78,6 +85,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
   // Play / Replay opening cinematic animation
   const playIntro = useCallback(() => {
+    terminalRenderFramesRef.current = -1
     skipRequestedRef.current = false
     if (timelineRef.current) {
       timelineRef.current.kill()
@@ -89,6 +97,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     lightFactorRef.current.val = 0.4
     coverOpenRef.current.val = 0.0
     flipCascadeRef.current.val = 0.0
+    displayedCascadeRef.current.val = 0.0
     setActiveModel('open')
     setUiOpacity(0)
     setIntroState('playing')
@@ -99,14 +108,15 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
     const tl = gsap.timeline({
       onComplete: () => {
-        // Commit the final pose before the state switches to interactive rendering.
+        // The terminal book/photos/light should be rendered while the scene
+        // is STILL in cinematic mode, before React reconciles completed mode.
+        // Previously the leaf was hidden in the same tick that it landed,
+        // revealing a stale under-sheet for a single rendered frame.
         coverOpenRef.current.val = 1.0
         flipCascadeRef.current.val = 3.0
-        poseRef.current = { ...TARGET_BOOK_POSE }
-        burstRef.current.val = 0
         lightFactorRef.current.val = 1.0
-        setUiOpacity(1)
-        setIntroState('completed')
+        poseRef.current = { ...TARGET_BOOK_POSE }
+        terminalRenderFramesRef.current = 0
       },
     })
     timelineRef.current = tl
@@ -195,13 +205,28 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     )
   }, [])
 
-  // Both prerequisites are required. Starting with placeholder textures causes
-  // photo swaps in the middle of the cinematic on slow first visits.
-  const tryStartIntro = useCallback(() => {
-    if (!sceneReadyRef.current || !introPagesReadyRef.current ||
-        hasStartedRef.current || skipRequestedRef.current) return
-    hasStartedRef.current = true
-    requestAnimationFrame(() => {
+  // Called from R3F useFrame, not window.requestAnimationFrame: with demand
+  // rendering at 30 fps two browser callbacks may not include even one WebGL
+  // render. Wait for TWO true renderer passes at the final photo/pose before
+  // committing the alternate React tree on the following renderer tick.
+  const acknowledgeTerminalFrame = useCallback(() => {
+    if (terminalRenderFramesRef.current < 0 || skipRequestedRef.current) return
+    // Never complete while a slow GPU is still drawing the second or third
+    // sheet. In that case GSAP has reached 3 but WebGL hasn't presented it.
+    if (displayedCascadeRef.current.val < 3 - 1e-5) return
+    terminalRenderFramesRef.current++
+    if (terminalRenderFramesRef.current >= 3) {
+      terminalRenderFramesRef.current = -1
+      setIntroState('completed')
+      setUiOpacity(1)
+    }
+  }, [])
+
+  // Start animation only after 3D canvas and assets are fully loaded and painted
+  const onSceneReady = useCallback(() => {
+    if (!hasStartedRef.current) {
+      hasStartedRef.current = true
+      // Double rAF ensures the first frame with the closed book is fully painted to the screen
       requestAnimationFrame(() => {
         if (!skipRequestedRef.current) playIntro()
       })
@@ -211,6 +236,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   // Asset readiness owns cinematic start. Never replay an unfinished intro
   // after an arbitrary timeout while photos or GLTF dependencies are loading.
   useEffect(() => () => {
+    terminalRenderFramesRef.current = -1
     timelineRef.current?.kill()
   }, [])
 
@@ -222,11 +248,12 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     lightFactorRef,
     coverOpenRef,
     flipCascadeRef,
+    displayedCascadeRef,
     uiOpacity,
     playIntro,
     skipIntro,
     onSceneReady,
-    onIntroPagesReady,
+    acknowledgeTerminalFrame,
     getLivePose: () => poseRef.current,
   }
 }

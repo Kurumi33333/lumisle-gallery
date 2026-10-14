@@ -3,7 +3,9 @@ import * as THREE from 'three'
 import { useThree, useFrame } from '@react-three/fiber'
 import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
-import { DeferredSceneProps } from './DeferredSceneProps'
+import { RelicStudioReflections } from './RelicStudioReflections'
+import { ScenePropsV2 } from './ScenePropsV2'
+import { introGlowIntensity, settledGlowIntensity } from '../utils/introLighting.js'
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
@@ -16,6 +18,7 @@ const BASE_VFOV = 19.805 // Degrees, 58mm lens on 36x20.25mm 16:9 gate
  * Supports interactive camera optical zoom.
  */
 const MATTE_DESK = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('desk') !== 'classic'
+const RELIC_LOOK = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('look') === 'relic'
 
 export function ResponsiveMasterCamera({ orbitEnabled = false, cameraZoom = 1.0 }) {
   const { camera, size } = useThree()
@@ -98,6 +101,9 @@ function FloatingMagicBookRig({
     bookPose?.scale,
   ])
 
+  // Root pose must be committed BEFORE book page stacks and paper bones.
+  // Negative useFrame priority preserves R3F's own renderer and sorts updates.
+  // -3 book world pose -> -2 intro spread + static photo -> 0 skinned bones.
   // Real-time animation loop
   useFrame((state) => {
     if (!breathingRigRef.current || !baseRigRef.current) return
@@ -130,8 +136,7 @@ function FloatingMagicBookRig({
           Math.max(0.015, p.position.y - 0.05),
           p.position.z
         )
-        const riseRatio = Math.max(0, Math.min(1, ((pose.posY ?? 18) - 18) / (133.6 - 18)))
-        glowLightRef.current.intensity = 0.15 + riseRatio * 0.45 + burst * 0.5
+        glowLightRef.current.intensity = introGlowIntensity(pose.posY ?? 18, burst)
       }
       return
     }
@@ -170,7 +175,7 @@ function FloatingMagicBookRig({
           Math.max(0.015, baseRigRef.current.position.y - 0.05),
           baseRigRef.current.position.z
         )
-        glowLightRef.current.intensity = 0.40 + (primaryBreath * 0.5 + 0.5) * 0.25 * easeFactor
+        glowLightRef.current.intensity = settledGlowIntensity(bookPose?.posY ?? 94)
       }
     } else {
       breathingRigRef.current.position.set(0, 0, 0)
@@ -181,17 +186,22 @@ function FloatingMagicBookRig({
           Math.max(0.015, baseRigRef.current.position.y - 0.05),
           baseRigRef.current.position.z
         )
-        glowLightRef.current.intensity = 0.12
+        // The endpoint must match the last frame of the opening sequence:
+        // the old 0.12 cut caused book/photographs to dim on completion.
+        glowLightRef.current.intensity = settledGlowIntensity(bookPose?.posY ?? 94)
       }
     }
-  })
+  }, -3)
 
   return (
     <>
       <pointLight
+        name="BookGlowLight"
         ref={glowLightRef}
         position={[0, 0.02, 0]}
-        intensity={0.12}
+        intensity={introAnimation?.introState === 'playing'
+          ? introGlowIntensity(introAnimation?.poseRef?.current?.posY ?? 18, 0)
+          : settledGlowIntensity(bookPose?.posY ?? 94)}
         color="#ffe2ba"
         distance={0.45}
         decay={2}
@@ -273,6 +283,9 @@ export function SceneStage({
   // Comprehensive Studio System
   studio,
   introAnimation,
+  performanceMode = 'classic',
+  disableSunShadows = false,
+  disableProps = false,
   onBookReady,
 }) {
   const { gl } = useThree()
@@ -297,7 +310,7 @@ export function SceneStage({
   const candleRigRef = useRef()
   const plantRigRef = useRef()
   const keyLightRigRef = useRef()
-  const mainSunLightRef = useRef()
+  const keySunRef = useRef()
 
   // The main book is available as soon as the rig mounts. Its opening
   // cinematic has a separate gate: pages 3-8 must actually be decoded.
@@ -316,22 +329,44 @@ export function SceneStage({
     else introAnimation?.skipIntro?.()
   }, [bookRigNode, introAssetsStatus, introAnimation?.onSceneReady, introAnimation?.skipIntro])
 
-  // Load nonessential tabletop props only after the book itself is ready.
+  // On the performance path prioritize the entire opening book timeline,
+  // before decoding five decorative GLBs or compiling their PBR textures.
+  // Classic A/B retains the previous simultaneous fetch order.
   const [loadProps, setLoadProps] = useState(false)
   useEffect(() => {
-    if (!bookRigNode) return
-    const timer = setTimeout(() => setLoadProps(true), 600)
+    if (!bookRigNode || loadProps || disableProps) return
+    if (performanceMode !== 'classic' && introAnimation?.introState === 'playing') return
+    const delay = performanceMode === 'classic' ? 0 : 250
+    const timer = setTimeout(() => setLoadProps(true), delay)
     return () => clearTimeout(timer)
-  }, [bookRigNode])
+  }, [bookRigNode, loadProps, disableProps, performanceMode, introAnimation?.introState])
 
-  // Real-time Tone Mapping Exposure sync
+  // Keep the shadow pipeline stable for the entire animation. Switching
+  // WebGLRenderer.shadowMap.enabled at the 4s boundary flashed the whole
+  // lighting rig when the previous experiment re-enabled the 1024px map.
+  // Balanced mode uses a permanent smaller shadow map to reduce GPU cost
+  // without an on/off transition or shader recompilation at intro completion.
   useEffect(() => {
-    if (gl) {
-      gl.toneMappingExposure = lighting.exposure ?? 1.18
-      gl.shadowMap.enabled = true
-      gl.shadowMap.type = THREE.PCFSoftShadowMap
-    }
-  }, [gl, lighting.exposure])
+    if (!gl) return
+    gl.toneMappingExposure = lighting.exposure ?? 1.18
+    // Same-load shadow-off experiment. Never toggle dynamically mid-cinematic.
+    gl.shadowMap.enabled = !disableSunShadows
+    gl.shadowMap.type = THREE.PCFSoftShadowMap
+  }, [gl, lighting.exposure, disableSunShadows])
+
+  // GSAP writes lightFactorRef every tick; JSX only commits on React updates.
+  // Sample the live ref immediately before each 3D render, including replay
+  // and completion, so brightness follows one continuous curve.
+  useFrame(() => {
+    if (!keySunRef.current) return
+    keySunRef.current.intensity = (lighting.keyLightIntensity ?? 3.5) *
+      (introAnimation?.lightFactorRef?.current?.val ??
+        introAnimation?.keyLightFactor ?? 1.0)
+  })
+  // Use genuine Three renderer frames for the terminal photo/pose latch.
+  useFrame(() => {
+    introAnimation?.acknowledgeTerminalFrame?.()
+  })
 
   // Synchronize non-book objects poses when not dragging gizmo
   useEffect(() => {
@@ -427,6 +462,9 @@ export function SceneStage({
         orbitEnabled={viewport.orbitEnabled}
         cameraZoom={viewport.cameraZoom ?? 1.0}
       />
+      {/* Reflection environment is a one-time baked PMREM; no added live lights
+          or extra per-frame shadow/draw passes. Baseline and atelier untouched. */}
+      {RELIC_LOOK && <RelicStudioReflections />}
 
       {/* Free 360° Orbit Camera (when enabled by user in HUD panel) */}
       {viewport.orbitEnabled && (
@@ -449,7 +487,8 @@ export function SceneStage({
       {/* ========================================================= */}
       {/* 1. Key Sun Light (Warm diagonal window sunlight beam) */}
       <directionalLight
-        ref={mainSunLightRef}
+        name="CinematicKeySun"
+        ref={keySunRef}
         position={[
           (objects.keyLight?.posX ?? -1400) / 1000,
           (objects.keyLight?.posY ?? 1750) / 1000,
@@ -457,8 +496,8 @@ export function SceneStage({
         ]}
         intensity={lighting.keyLightIntensity ?? 3.5}
         color={lighting.keyLightColor ?? '#fff0db'}
-        castShadow
-        shadow-mapSize={[1024, 1024]}
+        castShadow={!disableSunShadows}
+        shadow-mapSize={performanceMode === 'classic' ? [1024, 1024] : [512, 512]}
         shadow-camera-near={0.5}
         shadow-camera-far={4.5}
         shadow-camera-left={-0.75}
@@ -507,27 +546,14 @@ export function SceneStage({
       {/* Soft warm contact shadows under floating book on desk */}
       <ContactShadows
         position={[
-          introAnimation?.introState === 'playing'
-            ? ((introAnimation.poseRef?.current?.posX ?? 12.3) / 1000)
-            : (objects.book?.posX ?? 12.3) / 1000,
-          0.001,
-          introAnimation?.introState === 'playing'
-            ? ((introAnimation.poseRef?.current?.posZ ?? 183.1) / 1000)
-            : (objects.book?.posZ ?? 183.1) / 1000,
+          (objects.book?.posX ?? 12.3) / 1000, 0.001,
+          (objects.book?.posZ ?? 183.1) / 1000,
         ]}
-        opacity={
-          introAnimation?.introState === 'playing'
-            ? Math.max(0.35, (lighting.shadowOpacity ?? 0.46) * (1.1 - (((introAnimation.poseRef?.current?.posY ?? 18) - 18) / 200)))
-            : (lighting.shadowOpacity ?? 0.46)
-        }
+        opacity={lighting.shadowOpacity ?? 0.46}
         scale={1.2}
         resolution={256}
-        frames={introAnimation?.introState === 'completed' ? 2 : 1}
-        blur={
-          introAnimation?.introState === 'playing'
-            ? 1.0 + ((((introAnimation.poseRef?.current?.posY ?? 18) - 18) / 115) * 1.5)
-            : (lighting.shadowBlur ?? 2.0)
-        }
+        frames={2}
+        blur={lighting.shadowBlur ?? 2.0}
         far={0.45}
         color="#2a180c"
       />
@@ -571,8 +597,8 @@ export function SceneStage({
 
       {/* Defer the 22MB props model until the main book is mounted. */}
       <Suspense fallback={null}>
-        {loadProps && (
-          <DeferredSceneProps
+        {loadProps && !disableProps && (
+          <ScenePropsV2
             cameraRigRef={cameraRigRef}
             bookStackRigRef={bookStackRigRef}
             penLetterRigRef={penLetterRigRef}

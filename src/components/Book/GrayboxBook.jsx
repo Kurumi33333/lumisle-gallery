@@ -1,9 +1,11 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react'
 import * as THREE from 'three'
 import { useTexture, useGLTF } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { SkinnedDynamicPage } from './SkinnedDynamicPage'
 import { getSpreadTextures, TOTAL_PAGES } from '../../data/albumData'
+import { getIntroPageFrame } from '../../utils/introPageFrame.js'
+import { advanceIntroCascade } from '../../utils/introCascadeMotion.js'
 import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import {
   PAGE_WIDTH, PAGE_LENGTH, COVER_THICKNESS, TOTAL_BLOCK_THICKNESS,
@@ -30,6 +32,8 @@ const grimoireAsset = (name) => CODEC === 'combo'
 // exact original high-detail maps (no geometry or material parameter changes).
 const LEATHER_DETAIL = (typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('leather') === '2k') ? '2k' : '1k'
+const RELIC_LOOK = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('look') === 'relic'
 if (CODEC === 'draco') useGLTF.setDecoderPath('/draco/')
 if (typeof window !== 'undefined') {
   window.__CODEC_BENCH__ = { codec: CODEC, navigationStart: performance.timeOrigin }
@@ -52,6 +56,10 @@ const WING_TILT = 0.11
  */
 const CURVED_PAPER = typeof window === 'undefined' ||
   new URLSearchParams(window.location.search).get('paper') !== 'flat'
+// Same-build A/B for the exact dropped-render-frame hypothesis.
+// ?introMotion=classic reads raw GSAP progress and may visibly skip pages.
+const INTRO_MOTION_CLASSIC = typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('introMotion') === 'classic'
 
 
 // Crown, bound stack and turning leaf derive their physical shape from one
@@ -104,9 +112,20 @@ export function GrayboxBook({
   // Independent authored JPEG textures remain available as original comparison.
   const album01 = useMemo(() => reframeFirstSpread(authoredAlbum01), [authoredAlbum01])
   const album02 = useMemo(() => reframeFirstSpread(authoredAlbum02), [authoredAlbum02])
+  const gl = useThree(state => state.gl)
   const [extraPages, setExtraPages] = useState({})
+  const [introLoadState, setIntroLoadState] = useState('loading')
   const introStatusCallbackRef = useRef(onIntroAssetsStatus)
   introStatusCallbackRef.current = onIntroAssetsStatus
+
+  // Signal readiness only AFTER React committed the page texture objects.
+  // Previously setExtraPages() and onSceneReady() ran back-to-back, allowing
+  // the first animated frame to use album01/02 fallbacks for pages 3..8.
+  useEffect(() => {
+    if (introLoadState !== 'loading') {
+      introStatusCallbackRef.current?.(introLoadState)
+    }
+  }, [introLoadState, extraPages])
 
   useEffect(() => {
     // The cinematic actually shows pages 3-8. Fetch them on book mount,
@@ -117,7 +136,7 @@ export function GrayboxBook({
     const signalStatus = (status) => {
       if (cancelled || completed) return
       completed = true
-      introStatusCallbackRef.current?.(status)
+      setIntroLoadState(status)
     }
     // A failed or stalled CDN image must not leave the closed cover forever.
     const guard = setTimeout(() => {
@@ -148,11 +167,25 @@ export function GrayboxBook({
       const available = Object.fromEntries(results
         .filter((result) => result.status === 'fulfilled')
         .map((result) => [result.value.number, result.value.texture]))
-      setExtraPages(available)
-      if (!complete) {
-        console.error('[album] Intro photo loading failed; bypassing page cascade instead of displaying incorrect photos.')
+      // Upload ALL intro photos before showing a single animated paper.
+      // CPU image decoding alone is insufficient: the first material swap
+      // would otherwise trigger texture upload mid-flight (a visible hitch).
+      let gpuReady = complete
+      if (complete) {
+        try {
+          for (const texture of [album01, album02, ...Object.values(available)]) {
+            gl.initTexture(texture)
+          }
+        } catch (error) {
+          console.error('[album] Unable to prewarm intro photos on GPU:', error)
+          gpuReady = false
+        }
       }
-      signalStatus(complete ? 'ready' : 'error')
+      setExtraPages(available)
+      if (!gpuReady) {
+        console.error('[album] Photo loading or GPU upload failed; bypassing page cascade.')
+      }
+      signalStatus(gpuReady ? 'ready' : 'error')
     })
 
     return () => {
@@ -160,7 +193,7 @@ export function GrayboxBook({
       clearTimeout(guard)
       for (const texture of loaded) texture.dispose()
     }
-  }, [])
+  }, [gl, album01, album02])
 
   // While later spreads are loading, preserve a valid texture object in every
   // mesh material. The correct images replace the temporary maps on arrival.
@@ -230,7 +263,10 @@ export function GrayboxBook({
             child.material = child.material.clone()
             child.material.roughness = THREE.MathUtils.clamp(child.material.roughness ?? 0.45, 0.25, 0.70)
             child.material.metalness = THREE.MathUtils.clamp(child.material.metalness ?? 0.40, 0.15, 0.95)
-            child.material.envMapIntensity = 1.35
+            // Embossed brass and gilding share the original authored PBR
+            // metalness/roughness textures. Add reflection contrast; DO NOT
+            // replace those maps, add geometry, or rebuild the sculpt.
+            child.material.envMapIntensity = RELIC_LOOK ? 1.95 : 1.35
           }
         }
       })
@@ -304,12 +340,12 @@ export function GrayboxBook({
     return new THREE.MeshStandardMaterial({
       map: leatherDiff,
       normalMap: leatherNor,
-      normalScale: new THREE.Vector2(0.78, 0.78),
+      normalScale: new THREE.Vector2(RELIC_LOOK ? 0.98 : 0.78, RELIC_LOOK ? 0.98 : 0.78),
       roughnessMap: leatherRough,
-      color: '#261309', // Deep royal antique grimoire leather
-      roughness: 0.46,
+      color: RELIC_LOOK ? '#352016' : '#261309', // preserve warm worn leather rather than pure black
+      roughness: RELIC_LOOK ? 0.60 : 0.46,
       metalness: 0.08,
-      envMapIntensity: 1.15,
+      envMapIntensity: RELIC_LOOK ? 0.64 : 1.15,
     })
   }, [leatherDiff, leatherNor, leatherRough])
 
@@ -329,7 +365,7 @@ export function GrayboxBook({
       map: gildedDeckleEdge,
       roughness: 0.84,
       metalness: 0.04,
-      envMapIntensity: 0.95,
+      envMapIntensity: RELIC_LOOK ? 0.45 : 0.95,
     })
   }, [gildedDeckleEdge])
 
@@ -354,6 +390,7 @@ export function GrayboxBook({
       color: '#f4e9db',
       roughness: 0.94,
       metalness: 0.0,
+      envMapIntensity: RELIC_LOOK ? 0.20 : 1,
     })
   }, [album01])
 
@@ -363,6 +400,7 @@ export function GrayboxBook({
       color: '#f4e9db',
       roughness: 0.94,
       metalness: 0.0,
+      envMapIntensity: RELIC_LOOK ? 0.20 : 1,
     })
   }, [album02])
 
@@ -442,7 +480,15 @@ export function GrayboxBook({
     let f = 4.0
     if (isIntro) {
       c = introAnimation.coverOpenRef?.current?.val ?? 1.0
-      f = introAnimation.flipCascadeRef?.current?.val ?? 4.0
+      const target = introAnimation.flipCascadeRef?.current?.val ?? 0
+      const previous = introAnimation.displayedCascadeRef?.current?.val ?? 0
+      // Critical: GSAP runs by wall time but our WebGL scene may present
+      // only 5-15fps during shader/model compilation. Reading the raw target
+      // would then teleport 1-2 photo sheets in a single displayed frame.
+      // Never advance the visible leaf more than ~14% per render.
+      f = INTRO_MOTION_CLASSIC ? target : advanceIntroCascade(previous, target)
+      if (introAnimation.displayedCascadeRef?.current)
+        introAnimation.displayedCascadeRef.current.val = f
     }
 
     // 1. Cover Opening Kinematics (0° closed on right -> 167° open on left)
@@ -477,21 +523,28 @@ export function GrayboxBook({
     // Three actual leaf transfers, not four forward turns that couldn't
     // possibly land on spread 1. Side materials reveal the newly uncovered
     // static sheet while the moving leaf carries the outgoing photograph.
-    const introCoverOpen = cEase >= 0.92
+    // The right page stack is exposed as the back board begins opening.
+    // The left page stack is attached to the front board and becomes
+    // front-facing once it swings past roughly 90 degrees. Previously both
+    // stacks were hard-hidden until 92% of the cover easing curve, creating a
+    // large all-black leather spread in the middle of the opening cinematic.
+    const introRightPageExposed = cEase >= 0.15
+    const introCoverOpen = cEase >= 0.50
     const p1 = THREE.MathUtils.clamp(f, 0, 1)
     const p2 = THREE.MathUtils.clamp(f - 1, 0, 1)
     const p3 = THREE.MathUtils.clamp(f - 2, 0, 1)
     slot1ProgRef.current = p1
     slot2ProgRef.current = p2
     slot3ProgRef.current = p3
+    const introPageFrame = getIntroPageFrame(f, introCoverOpen)
     if (slot1GroupRef.current) {
-      slot1GroupRef.current.visible = isIntro && introCoverOpen && f >= 0.01 && f <= 1.005
+      slot1GroupRef.current.visible = isIntro && introPageFrame.slot === 1
     }
     if (slot2GroupRef.current) {
-      slot2GroupRef.current.visible = isIntro && introCoverOpen && f >= 1.00 && f <= 2.005
+      slot2GroupRef.current.visible = isIntro && introPageFrame.slot === 2
     }
     if (slot3GroupRef.current) {
-      slot3GroupRef.current.visible = isIntro && introCoverOpen && f >= 2.00 && f <= 3.0
+      slot3GroupRef.current.visible = isIntro && introPageFrame.slot === 3
     }
 
     const motionP = THREE.MathUtils.clamp(flipProgressRef?.current ?? flipProgress, 0, 1)
@@ -516,7 +569,7 @@ export function GrayboxBook({
     }
     if (rightPaperRef.current) {
       rightPaperRef.current.position.y = COVER_THICK / 2 + frameRightThick + 0.0005
-      rightPaperRef.current.visible = !isIntro || introCoverOpen
+      rightPaperRef.current.visible = !isIntro || introRightPageExposed
     }
 
     // 3. Dynamic Stack Heights & Reveal Textures during Intro
@@ -529,24 +582,24 @@ export function GrayboxBook({
       }
 
       if (rightBlockMeshRef.current) {
-        rightBlockMeshRef.current.visible = introCoverOpen
+        rightBlockMeshRef.current.visible = introRightPageExposed
         rightBlockMeshRef.current.scale.y = frameRightThick
         rightBlockMeshRef.current.position.y = COVER_THICK / 2 + frameRightThick / 2
       }
 
       // Static under-pages change only when the turning leaf hides them.
       // Slot1 7/8 -> 5/6; slot2 5/6 -> 3/4; slot3 3/4 -> 1/2.
-      const introLeftTex = f < 0.01 ? album07
-        : f < 1 ? album05 : f < 2 ? album03 : album01
-      const introRightTex = f < 1 ? album08
-        : f < 2 ? album06 : f < 3 ? album04 : album02
+      const photoByNumber = [null, album01, album02, album03,
+        album04, album05, album06, album07, album08]
+      const introLeftTex = photoByNumber[introPageFrame.leftPage]
+      const introRightTex = photoByNumber[introPageFrame.rightPage]
       if (leftTopMat.map !== introLeftTex) {
         leftTopMat.map = introLeftTex
-        leftTopMat.needsUpdate = true
+        // The map is always non-null, so this does not change the shader variant.
       }
       if (rightTopMat.map !== introRightTex) {
         rightTopMat.map = introRightTex
-        rightTopMat.needsUpdate = true
+        // Texture uniform change only: no shader recompilation per photo.
       }
     } else {
       if (leftBlockMeshRef.current) {
@@ -561,14 +614,31 @@ export function GrayboxBook({
       }
       if (leftTopMat.map !== leftSurfaceTex) {
         leftTopMat.map = leftSurfaceTex
-        leftTopMat.needsUpdate = true
+        // The map is always non-null, so this does not change the shader variant.
       }
       if (rightTopMat.map !== rightSurfaceTex) {
         rightTopMat.map = rightSurfaceTex
-        rightTopMat.needsUpdate = true
+        // Texture uniform change only: no shader recompilation per photo.
       }
     }
-  })
+    // QA only: capture the *presented* photo/leaf state as one parent pass.
+    // This catches a per-frame material/bone desync missed by checking only
+    // terminal texture IDs after the entire cinematic.
+    if (typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('qa') === '1') {
+      window.__INTRO_FRAME_ATOMIC__ = {
+        phase: isIntro ? 'playing' : 'completed',
+        f: isIntro ? f : 3,
+        activeSlot: isIntro ? introPageFrame.slot : 0,
+        leftPage: isIntro ? introPageFrame.leftPage : 1,
+        rightPage: isIntro ? introPageFrame.rightPage : 2,
+        leftTextureId: leftTopMat.map?.uuid,
+        rightTextureId: rightTopMat.map?.uuid,
+        leftExpectedId: albumTextures[(isIntro ? introPageFrame.leftPage : 1) - 1]?.uuid,
+        rightExpectedId: albumTextures[(isIntro ? introPageFrame.rightPage : 2) - 1]?.uuid,
+      }
+    }
+  }, -2)
 
   return (
     <group name="HeroMagicGrimoireAlbum" position={[0, 0, 0]} rotation={[0, -0.044, 0]}>
