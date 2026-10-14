@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { useThree, useFrame } from '@react-three/fiber'
 import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
+import { DeferredSceneProps } from './DeferredSceneProps'
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
@@ -221,7 +222,6 @@ export function SceneStage({
   studio,
   introAnimation,
   onBookReady,
-  onPropsReady,
 }) {
   const { gl } = useThree()
 
@@ -249,18 +249,17 @@ export function SceneStage({
   // Notify introAnimation that 3D canvas and SceneStage have mounted and are ready to render
   const sceneReadySentRef = useRef(false)
   useEffect(() => {
-    if (!bookRigNode || sceneReadySentRef.current) return
-    sceneReadySentRef.current = true
+    if (!bookRigNode) return
     introAnimation?.onSceneReady?.()
     onBookReady?.()
   }, [bookRigNode, introAnimation?.onSceneReady, onBookReady])
 
-  // Book-only Suspense resolves first. As soon as the book is mounted,
-  // start background GLTF requests on the same turn instead of adding
-  // 600ms (and then several more seconds in ScenePropsV2) of idle time.
+  // Load nonessential tabletop props only after the book itself is ready.
   const [loadProps, setLoadProps] = useState(false)
   useEffect(() => {
-    if (bookRigNode) setLoadProps(true)
+    if (!bookRigNode) return
+    const timer = setTimeout(() => setLoadProps(true), 600)
+    return () => clearTimeout(timer)
   }, [bookRigNode])
 
   // Real-time Tone Mapping Exposure sync
@@ -546,15 +545,13 @@ export function SceneStage({
       {/* Defer the 22MB props model until the main book is mounted. */}
       <Suspense fallback={null}>
         {loadProps && (
-          <ScenePropsV2
+          <DeferredSceneProps
             cameraRigRef={cameraRigRef}
             bookStackRigRef={bookStackRigRef}
             penLetterRigRef={penLetterRigRef}
             candleRigRef={candleRigRef}
             plantRigRef={plantRigRef}
             setSelectedTarget={setSelectedTarget}
-            objects={objects}
-            onPropsReady={onPropsReady}
           />
         )}
       </Suspense>

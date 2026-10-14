@@ -15,54 +15,6 @@ gsap.ticker.fps(60)
 export default function App() {
   const intro = useIntroAnimation()
   const [bookReady, setBookReady] = useState(false)
-  const [propsReady, setPropsReady] = useState(false)
-  const [sceneReady, setSceneReady] = useState(false)
-  const { active: assetLoading, progress: assetProgress, loaded: assetLoaded, total: assetTotal } = useProgress()
-  // Expose an explicit progress state that does not promise byte accuracy.
-  useEffect(() => {
-    window.__LUMISLE_LOAD_STATE__ = {
-      bookReady, propsReady, sceneReady,
-      loaded: assetLoaded, total: assetTotal,
-      elapsedMs: Math.round(performance.now())
-    }
-  }, [bookReady, propsReady, sceneReady, assetLoaded, assetTotal])
-  const loadingPhase = !bookReady ? '正在加载魔法书' : '正在加载桌面装饰'
-  // Resource counts are discoverable while GLTFLoader resolves dependent files.
-  // Use two real load phases, weighted by task criticality. Unlike a simulated
-  // timer, the bar only moves as Three's LoadingManager reports completion.
-  const [bookPhaseLoaded, setBookPhaseLoaded] = useState(null)
-  const [displayPercent, setDisplayPercent] = useState(0)
-  useEffect(() => {
-    if (bookReady && bookPhaseLoaded === null) setBookPhaseLoaded(assetLoaded)
-  }, [bookReady, bookPhaseLoaded, assetLoaded])
-  const rawPhasePercent = !bookReady
-    ? Math.min(59, Math.floor(assetProgress * 0.59))
-    : bookPhaseLoaded === null ? 60 :
-      Math.min(98, 60 + Math.floor(38 * Math.max(0, assetLoaded - bookPhaseLoaded) /
-        Math.max(1, assetTotal - bookPhaseLoaded)))
-  useEffect(() => {
-    setDisplayPercent((previous) => Math.max(previous, sceneReady ? 100 : rawPhasePercent))
-  }, [sceneReady, rawPhasePercent])
-  const assetPercent = sceneReady ? 100 : displayPercent
-  const [slowLoad, setSlowLoad] = useState(false)
-  useEffect(() => {
-    if (!sceneReady) return
-    window.__LUMISLE_SCENE_READY__ = true
-    window.dispatchEvent(new Event('lumisle-scene-ready'))
-  }, [sceneReady])
-  useEffect(() => {
-    if (sceneReady) return
-    const timer = setTimeout(() => setSlowLoad(true), 12000)
-    return () => clearTimeout(timer)
-  }, [sceneReady])
-  useEffect(() => {
-    if (!bookReady || !propsReady || sceneReady) return
-    // Wait for a committed GPU frame before revealing the fully populated scene.
-    const a = requestAnimationFrame(() => {
-      requestAnimationFrame(() => setSceneReady(true))
-    })
-    return () => cancelAnimationFrame(a)
-  }, [bookReady, propsReady, sceneReady])
 
   const {
     page,
@@ -318,56 +270,22 @@ export default function App() {
             onMetricsUpdate={onMetricsUpdate}
             studio={studio}
             introAnimation={intro}
-            onPropsReady={() => {
-              if (window.__CODEC_BENCH__ && !window.__CODEC_BENCH__.propsReadyMs) {
-                window.__CODEC_BENCH__.propsReadyMs = Math.round(performance.now())
-              }
-              setPropsReady(true)
-            }}
-            onBookReady={() => {
-              if (window.__CODEC_BENCH__ && !window.__CODEC_BENCH__.bookRigMountedMs) {
-                window.__CODEC_BENCH__.bookRigMountedMs = Math.round(performance.now())
-                requestAnimationFrame(() => requestAnimationFrame(() => {
-                  window.__CODEC_BENCH__.bookPostPaintMs = Math.round(performance.now())
-                }))
-              }
-              setBookReady(true)
-            }}
+            onBookReady={() => setBookReady(true)}
           />
         </Suspense>
       </Canvas>
 
-      {/* Both hero and all five props must be mounted before the visual reveal. */}
+      {/* A deliberately lightweight first paint while the detailed 3D book loads. */}
       <div
-        className={`scene-loading-screen${sceneReady ? ' is-ready' : ''}`}
+        className={`scene-loading-screen${bookReady ? ' is-ready' : ''}`}
         aria-live="polite"
-        aria-hidden={sceneReady}
+        aria-hidden={bookReady}
       >
         <span className="scene-loading-ornament" aria-hidden="true">✦</span>
         <span className="scene-loading-title">Lumisle Gallery</span>
         <span className="scene-loading-rule" aria-hidden="true" />
-        <span className="scene-loading-subtitle">{loadingPhase}</span>
-        <div
-          className="scene-loading-track"
-          role="progressbar"
-          aria-label="当前阶段资源加载进度"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={sceneReady ? 100 : assetPercent}
-        >
-          <span
-            className="scene-loading-fill"
-            style={{ width: `${sceneReady ? 100 : assetPercent}%` }}
-          />
-        </div>
-        <span className="scene-loading-count">
-          {sceneReady ? '场景已就绪' :
-            assetLoading ? `已完成资源 ${assetLoaded}/${assetTotal} · ${assetPercent}%` :
-            bookReady ? '正在初始化场景与材质…' : '正在初始化 3D 引擎…'}
-        </span>
-        {slowLoad && !sceneReady && (
-          <span className="scene-loading-hint">资源加载比预期慢，正在继续等待。可检查网络连接。</span>
-        )}
+        <span className="scene-loading-subtitle">正在准备魔法书 · Preparing the grimoire</span>
+        <span className="scene-loading-motion" aria-hidden="true" />
       </div>
 
       {/* Floating HUD Panel for Multi-Object 3D Gizmos & Studio Lighting */}

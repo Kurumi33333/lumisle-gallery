@@ -78,43 +78,34 @@ export function GrayboxBook({
   ])
 
   const [extraPages, setExtraPages] = useState({})
-
-  // All four intro turns show pages 1–8. Fetch 3–8 immediately, in parallel,
-  // and hold the cinematic until the real textures are available. Never swap
-  // a placeholder for a real photograph during a visible flip.
   useEffect(() => {
     let cancelled = false
-    const loader = new THREE.TextureLoader()
-    for (const number of [3, 4, 5, 6, 7, 8]) {
-      const path = `/textures/album/page_${String(number).padStart(2, '0')}.jpg`
-      loader.load(path, (texture) => {
-        if (cancelled) { texture.dispose(); return }
-        texture.colorSpace = THREE.SRGBColorSpace
-        texture.generateMipmaps = true
-        texture.minFilter = THREE.LinearMipmapLinearFilter
-        texture.magFilter = THREE.LinearFilter
-        texture.anisotropy = 8
-        setExtraPages((previous) => ({ ...previous, [number]: texture }))
-      }, undefined, (error) => {
-        if (cancelled) return
-        console.warn('Album intro texture failed:', path, error)
-        // Keep the introduction usable even if an individual asset is missing.
-        // A fixed fallback is preferable to swapping maps mid-animation.
-        setExtraPages((previous) => ({
-          ...previous,
-          [number]: number % 2 ? album01 : album02,
-        }))
-      })
+    // Defer full album hydration: the first spread is usable immediately.
+    const timer = setTimeout(() => {
+      const loader = new THREE.TextureLoader()
+      for (let number = 3; number <= 8; number++) {
+        const path = `/textures/album/page_${String(number).padStart(2, '0')}.jpg`
+        loader.load(path, (texture) => {
+          if (cancelled) { texture.dispose(); return }
+          texture.colorSpace = THREE.SRGBColorSpace
+          texture.generateMipmaps = true
+          texture.minFilter = THREE.LinearMipmapLinearFilter
+          texture.magFilter = THREE.LinearFilter
+          texture.anisotropy = 16
+          setExtraPages((current) => ({ ...current, [number]: texture }))
+        }, undefined, (error) => {
+          console.warn('Deferred album texture failed:', path, error)
+        })
+      }
+    }, 900)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
     }
-    return () => { cancelled = true }
-  }, [album01, album02])
+  }, [])
 
-  useEffect(() => {
-    if ([3, 4, 5, 6, 7, 8].every((number) => extraPages[number])) {
-      introAnimation?.onIntroPagesReady?.()
-    }
-  }, [extraPages, introAnimation?.onIntroPagesReady])
-
+  // While later spreads are loading, preserve a valid texture object in every
+  // mesh material. The correct images replace the temporary maps on arrival.
   const album03 = extraPages[3] || album01
   const album04 = extraPages[4] || album02
   const album05 = extraPages[5] || album01
