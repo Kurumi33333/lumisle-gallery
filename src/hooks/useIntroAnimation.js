@@ -1,3 +1,4 @@
+import { selectedBookRotation } from '../utils/bookStraightening.js'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import gsap from 'gsap'
 
@@ -5,9 +6,7 @@ export const TARGET_BOOK_POSE = {
   posX: 12.3,
   posY: 94.0,
   posZ: 82.0,
-  rotX: 34.0,
-  rotY: -4.5,
-  rotZ: -2.2,
+  ...selectedBookRotation(typeof window === 'undefined' ? '' : window.location.search),
   scale: 0.59,
   breathingEnabled: false,
 }
