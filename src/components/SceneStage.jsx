@@ -13,10 +13,14 @@ import { HEIRLOOM_PASS, heirloomCameraScale } from '../utils/heirloomPage.js'
 
 const OBLIQUE_CAMERA_ACTIVE = typeof window !== 'undefined' && isObliqueCamera(window.location.search)
 const FRONT_CAMERA_ACTIVE = typeof window !== 'undefined' && isFrontCamera(window.location.search)
+import { CinematicPostFX } from './CinematicPostFX'
 import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE, P2_BOUNCE, P2_KICKER } from '../utils/p1Lighting.js'
+import { cinematicMoodEnabled, cinematicDofEnabled, MOOD_BOUNCE, MOOD_KICKER, MOOD_SHADOW } from '../utils/cinematicMood.js'
 
 const P1_LIGHT_ACTIVE = typeof window !== 'undefined' && lightingPassEnabled(window.location.search)
 const P2_LIGHT_ACTIVE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lightPass') === 'p2'
+const MOOD_ACTIVE = typeof window !== 'undefined' && cinematicMoodEnabled(window.location.search)
+const MOOD_DOF = typeof window !== 'undefined' && cinematicDofEnabled(window.location.search)
 
 // Master Camera Parameters (Locked Candidate B)
 const CAM_POS = [0.000, 0.540, 0.880]
@@ -524,7 +528,9 @@ export function SceneStage({
         intensity={lighting.keyLightIntensity ?? 3.5}
         color={lighting.keyLightColor ?? '#fff0db'}
         castShadow={!disableSunShadows}
-        shadow-mapSize={performanceMode === 'classic' ? [1024, 1024] : [512, 512]}
+        shadow-mapSize={performanceMode === 'classic' || MOOD_ACTIVE
+          ? [MOOD_SHADOW.mapSize, MOOD_SHADOW.mapSize]
+          : [512, 512]}
         shadow-camera-near={0.5}
         shadow-camera-far={4.5}
         shadow-camera-left={P1_LIGHT_ACTIVE ? -P1_SHADOW.cameraHalfExtent : -0.75}
@@ -566,16 +572,21 @@ export function SceneStage({
       {/* P1: one inexpensive unshadowed wood/gold bounce, no extra shadow pass. */}
       {P1_LIGHT_ACTIVE && <pointLight
         name="P1WarmTableBounce"
-        position={P2_LIGHT_ACTIVE ? P2_BOUNCE.position : P1_BOUNCE.position}
-        intensity={P2_LIGHT_ACTIVE ? P2_BOUNCE.intensity : P1_BOUNCE.intensity}
-        color={P2_LIGHT_ACTIVE ? P2_BOUNCE.color : P1_BOUNCE.color}
-        distance={P2_LIGHT_ACTIVE ? P2_BOUNCE.distance : P1_BOUNCE.distance}
-        decay={P2_LIGHT_ACTIVE ? P2_BOUNCE.decay : P1_BOUNCE.decay}
+        position={MOOD_ACTIVE ? MOOD_BOUNCE.position : (P2_LIGHT_ACTIVE ? P2_BOUNCE.position : P1_BOUNCE.position)}
+        intensity={MOOD_ACTIVE ? MOOD_BOUNCE.intensity : (P2_LIGHT_ACTIVE ? P2_BOUNCE.intensity : P1_BOUNCE.intensity)}
+        color={MOOD_ACTIVE ? MOOD_BOUNCE.color : (P2_LIGHT_ACTIVE ? P2_BOUNCE.color : P1_BOUNCE.color)}
+        distance={MOOD_ACTIVE ? MOOD_BOUNCE.distance : (P2_LIGHT_ACTIVE ? P2_BOUNCE.distance : P1_BOUNCE.distance)}
+        decay={MOOD_ACTIVE ? MOOD_BOUNCE.decay : (P2_LIGHT_ACTIVE ? P2_BOUNCE.decay : P1_BOUNCE.decay)}
       />}
 
-      {P2_LIGHT_ACTIVE && <pointLight name="P2SculptKicker" position={P2_KICKER.position}
-        intensity={P2_KICKER.intensity} color={P2_KICKER.color}
-        distance={P2_KICKER.distance} decay={P2_KICKER.decay} />}
+      {/* Mood: own cheap unshadowed kicker; never piggybacks on P2 activation. */}
+      {MOOD_ACTIVE && <pointLight name="MoodSculptKicker"
+        position={MOOD_KICKER.position} intensity={MOOD_KICKER.intensity}
+        color={MOOD_KICKER.color} distance={MOOD_KICKER.distance} decay={MOOD_KICKER.decay} />}
+
+      {(P2_LIGHT_ACTIVE && !MOOD_ACTIVE) && <pointLight name="P2SculptKicker"
+        position={P2_KICKER.position} intensity={P2_KICKER.intensity}
+        color={P2_KICKER.color} distance={P2_KICKER.distance} decay={P2_KICKER.decay} />}
       {/* ========================================================= */}
       {/* SCENE SURFACES & SHADOWS */}
       {/* ========================================================= */}
@@ -592,7 +603,7 @@ export function SceneStage({
         ]}
         opacity={lighting.shadowOpacity ?? 0.46}
         scale={1.2}
-        resolution={256}
+        resolution={MOOD_ACTIVE ? MOOD_SHADOW.contactShadowsResolution : 256}
         frames={2}
         blur={lighting.shadowBlur ?? 2.0}
         far={0.45}
@@ -668,6 +679,12 @@ export function SceneStage({
           </mesh>
         )}
       </group>
+
+      {/* ========================================================= */}
+      {/* CINEMATIC ATMOSPHERE (opt-in ?moodPass=cinematic) */}
+      {/* Must stay last: the composer owns the final render pass. */}
+      {/* ========================================================= */}
+      {MOOD_ACTIVE && <CinematicPostFX dof={MOOD_DOF} />}
 
       {/* ========================================================= */}
       {/* UNIFIED 3D TRANSFORM GIZMO */}

@@ -1,10 +1,13 @@
 import { selectedBookRotation } from '../utils/bookStraightening.js'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { lightingPassEnabled, P1_KEY_POSITION_MM, P1_LIGHTING_PRESET, P2_KEY_POSITION_MM, P2_LIGHTING_PRESET } from '../utils/p1Lighting.js'
+import { cinematicMoodEnabled, MOOD_LIGHTING } from '../utils/cinematicMood.js'
 
 const LIGHT_PASS = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('lightPass')
 const P1_LIGHT_ACTIVE = lightingPassEnabled(typeof window === 'undefined' ? '' : window.location.search)
 const P2_LIGHT_ACTIVE = LIGHT_PASS === 'p2'
+// Cinematic mood layers on top of whatever light study is active.
+const MOOD_ACTIVE = typeof window !== 'undefined' && cinematicMoodEnabled(window.location.search)
 
 const CINEMATIC_LIGHT = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('lighting') !== 'classic'
 // Strictly opt-in light study. The unflagged URL is byte-for-byte the frozen
@@ -101,6 +104,7 @@ export const INITIAL_STUDIO_CONFIG = {
     shadowBlur: HERO_LOOK ? 2.0 : RELIC_LOOK ? 2.15 : ATELIER_LOOK ? 2.3 : 1.8,
     ...(P1_LIGHT_ACTIVE ? P1_LIGHTING_PRESET : {}),
     ...(P2_LIGHT_ACTIVE ? P2_LIGHTING_PRESET : {}),
+    ...(MOOD_ACTIVE ? MOOD_LIGHTING : {}),
   },
 
   // Viewport Settings
