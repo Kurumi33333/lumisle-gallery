@@ -1,12 +1,7 @@
 name: Runtime Preview Screenshots
 
 on:
-  push:
-    branches:
-      - preview/runtime-screenshot
-  pull_request:
-    branches:
-      - main
+  workflow_dispatch: # Manual only. Actions quota protection.
 
 permissions:
   contents: read
