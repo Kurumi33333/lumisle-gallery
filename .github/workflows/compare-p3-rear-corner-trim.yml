@@ -1,9 +1,7 @@
 name: Screenshot actual P3 closed-corner sculpt correction
 on:
-  push:
-    branches: [qa/p3-corner-trim-before-after]
-  pull_request:
-    branches: [fix/p3-rear-corner-closed-trim]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:

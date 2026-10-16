@@ -1,9 +1,7 @@
 name: Blender P3 local corner rebuild and geometry validation
 on:
-  push:
-    branches: [visual/p3-corner-blender-rebuild]
-  pull_request:
-    branches: [fix/p3-closed-shell-alignment]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:

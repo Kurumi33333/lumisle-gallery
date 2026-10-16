@@ -1,12 +1,7 @@
 name: Compare live P1 and P2 WebGL renders (book-only fast path)
 on:
-  push:
-    branches:
-      - visual/qa-p1-p2-screenshots
-  pull_request:
-    branches:
-      - visual/p2-relic-material-reflections
-  workflow_dispatch:
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: write
 jobs:

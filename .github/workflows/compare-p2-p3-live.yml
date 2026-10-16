@@ -1,12 +1,7 @@
 name: Final P3.1 Hero UI and model screenshot (book-only)
 on:
-  push:
-    branches:
-      - visual/qa-p2-p3-screenshots
-  pull_request:
-    branches:
-      - visual/p3-hero-composition
-  workflow_dispatch:
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:

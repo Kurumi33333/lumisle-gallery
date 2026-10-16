@@ -1,9 +1,7 @@
 name: Identify front-and-spine contributor to protruding grimoire corner
 on:
-  push:
-    branches: [qa/p3-rear-corner-face-picking]
-  pull_request:
-    branches: [fix/p3-closed-shell-alignment]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:
