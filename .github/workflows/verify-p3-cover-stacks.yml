@@ -1,0 +1,81 @@
+name: P3 fixed-cover frames visual acceptance
+on:
+  workflow_dispatch: # Manual only. Actions quota protection.
+
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install WebGL Chromium
+        run: |
+          npm install --no-save playwright@1.55.1
+          npx playwright install --with-deps chromium
+      - name: Compare two frozen frames against physical stack rules
+        timeout-minutes: 14
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs')
+          const {chromium}=require('playwright')
+          const outdir='qa/cover-frame-capture'
+          fs.mkdirSync(outdir,{recursive:true})
+          ;(async()=>{
+            const browser=await chromium.launch({headless:true,args:[
+              '--no-sandbox','--enable-webgl','--enable-unsafe-swiftshader',
+              '--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage'
+            ]})
+            const page=await browser.newPage({viewport:{width:960,height:600},deviceScaleFactor:1})
+            page.on('pageerror',e=>console.log('JS_ERROR',String(e)))
+            const url='https://a36ea28a.lumisle-gallery.pages.dev/?codec=meshopt&props=off&fps=24&dpr=1&look=hero&qa=stages'
+            console.log('START',url)
+            await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000})
+            // Crucially pass null as the arg: third parameter contains timeout.
+            await page.waitForFunction(()=>
+              !!window.__TEST_STAGE__?.playIntro &&
+              !!window.__LUMISLE_LOAD_STATE__?.bookReady,
+              null,{timeout:180000,polling:750})
+            await page.evaluate(()=>{
+              window.__TEST_STAGE__.playIntro()
+              window.__DEBUG_INTRO_TL__?.pause(0)
+            })
+            await page.waitForFunction(()=>window.__TEST_STAGE__?.getIntroState?.()==='playing',
+              null,{timeout:90000,polling:1000})
+            const record={}
+            for(const stage of [
+              {name:'half-open',t:1.70,lo:.44,hi:.56},
+              {name:'late-open',t:1.86,lo:.90,hi:.97},
+            ]){
+              await page.evaluate(t=>window.__DEBUG_INTRO_TL__.pause(t),stage.t)
+              await page.waitForFunction(({lo,hi})=>{
+                const f=window.__LUMISLE_COVER_FRAME__
+                return f?.intro && f.ease>=lo && f.ease<=hi
+              },{lo:stage.lo,hi:stage.hi},{timeout:150000,polling:1000})
+              await page.waitForTimeout(400)
+              const f=await page.evaluate(()=>window.__LUMISLE_COVER_FRAME__)
+              console.log('FRAME',stage.name,JSON.stringify(f))
+              if(f.visibleLeftStack!==true||f.visibleRightStack!==true||
+                 f.visibleFirstLeaf!==false||f.frontCoverCastShadow!==false){
+                throw Error('BAD_PHYSICAL_STAGE:'+JSON.stringify(f))
+              }
+              const img=await page.screenshot({path:outdir+'/'+stage.name+'.jpg',
+                type:'jpeg',quality:85,timeout:120000})
+              console.log('SCREENSHOT',stage.name,img.length)
+              if(img.length<15000)throw Error('SUSPICIOUS_EMPTY_FRAME')
+              record[stage.name]=f
+            }
+            fs.writeFileSync(outdir+'/diagnostics.json',JSON.stringify(record,null,2))
+            await browser.close()
+          })().catch(e=>{console.error('QA_ERROR',e);process.exitCode=1})
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p3-attached-cover-frames
+          path: qa/cover-frame-capture
+          if-no-files-found: warn
