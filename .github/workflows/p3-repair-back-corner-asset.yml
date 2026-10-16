@@ -1,13 +1,7 @@
 name: Repair and validate authored back-cover GLB
 on:
-  push:
-    branches: [fix/p3-model-corner-surgery]
-    paths:
-      - 'scripts/repair-rear-corner-glb.py'
-      - '.github/workflows/p3-repair-back-corner-asset.yml'
-  pull_request:
-    branches: [fix/p3-closed-shell-alignment]
-  workflow_dispatch:
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: write
 jobs:
