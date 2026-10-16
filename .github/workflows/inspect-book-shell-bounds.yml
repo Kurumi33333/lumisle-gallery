@@ -1,9 +1,7 @@
 name: Diagnose closed grimoire GLB assembly
 on:
-  push:
-    branches: [diagnostics/p3-closed-assembly]
-  pull_request:
-    branches: [fix/p3-intro-cover-leaf-sync]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:
