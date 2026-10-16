@@ -1,9 +1,7 @@
 name: Audit raw rear GLB corner geometry for Blender-style surgery
 on:
-  push:
-    branches: [fix/p3-model-corner-surgery]
-  pull_request:
-    branches: [fix/p3-closed-shell-alignment]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:
