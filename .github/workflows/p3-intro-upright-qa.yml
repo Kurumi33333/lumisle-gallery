@@ -1,9 +1,7 @@
 name: P3 cinematic upright-cover WebGL regression
 on:
-  push:
-    branches: [qa/p3-intro-upright-frame]
-  pull_request:
-    branches: [fix/p3-intro-cover-leaf-sync]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:
