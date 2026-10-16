@@ -1,9 +1,7 @@
 name: P3 lower-left shell corner component isolation
 on:
-  push:
-    branches: [qa/p3-lower-corner-part-isolation]
-  pull_request:
-    branches: [fix/p3-closed-shell-alignment]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:
