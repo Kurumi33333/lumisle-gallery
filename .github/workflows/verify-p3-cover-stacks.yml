@@ -1,9 +1,7 @@
 name: P3 fixed-cover frames visual acceptance
 on:
-  push:
-    branches: [qa/p3-attached-stacks-stage]
-  pull_request:
-    branches: [fix/p3-intro-cover-leaf-sync]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:

@@ -1,9 +1,7 @@
 name: Verify rear GLB raw vs Meshopt triangle mapping
 on:
-  push:
-    branches: [qa/p3-rear-corner-face-picking]
-  pull_request:
-    branches: [fix/p3-closed-shell-alignment]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:

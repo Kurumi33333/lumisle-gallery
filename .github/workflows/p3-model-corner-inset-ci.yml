@@ -1,12 +1,7 @@
 name: Build and validate physical lower rear corner inset GLB
 on:
-  push:
-    branches: [fix/p3-corner-geometry-inset]
-    paths:
-      - 'scripts/inset-rear-grimoire-corner.py'
-      - '.github/workflows/p3-model-corner-inset-ci.yml'
-  pull_request:
-    branches: [fix/p3-closed-shell-alignment]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: write
 jobs:

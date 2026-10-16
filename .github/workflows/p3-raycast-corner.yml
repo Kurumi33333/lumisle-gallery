@@ -1,9 +1,7 @@
 name: Identify visible leftover corner gold by true runtime raycasting
 on:
-  push:
-    branches: [qa/p3-corner-raycast-live]
-  pull_request:
-    branches: [fix/p3-closed-shell-alignment]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:

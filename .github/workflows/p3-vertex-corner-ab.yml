@@ -1,9 +1,7 @@
 name: P3 vertex-scult closed gold A/B screenshots
 on:
-  push:
-    branches: [qa/p3-corner-vertex-sculpt-ab]
-  pull_request:
-    branches: [visual/p3-corner-vertex-sculpt-preview]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:
