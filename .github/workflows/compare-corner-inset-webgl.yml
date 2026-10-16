@@ -1,9 +1,7 @@
 name: Screenshot actual P3 rear hinge-corner true geometry fairing (inset)
 on:
-  push:
-    branches: [qa/p3-inset-real-webgl]
-  pull_request:
-    branches: [fix/p3-corner-geometry-inset]
+  workflow_dispatch: # Manual only. Actions quota protection.
+
 permissions:
   contents: read
 jobs:
