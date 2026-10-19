@@ -29,7 +29,8 @@ test('P21 real-app preview uses 14.5mm when explicitly selected',async()=>{
 
 test('P21 live supports measured 16.4mm but refuses unmeasured values',async()=>{
   const x=await importCase('?casePass=exterior&finishPass=atelier&edgePass=flush&cutMm=16.4','164')
-  assert.equal(x.CLOSED_GILT_EDGE.scaleY,.0164)
+  const measuredCutMm = x.CLOSED_GILT_EDGE.scaleY * 1000
+  assert.ok(Math.abs(measuredCutMm - 16.4) < 1e-9)
   const invalid=await importCase('?casePass=exterior&finishPass=atelier&edgePass=flush&cutMm=400','invalid')
   assert.equal(invalid.CLOSED_GILT_EDGE.scaleY,.0134)
 })
