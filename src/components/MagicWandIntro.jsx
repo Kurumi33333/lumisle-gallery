@@ -5,9 +5,9 @@ import {
   WAND_CIRCLE, WAND_BODY, circlePoint, trailBrightness,
 } from '../utils/wandIntro.js'
 
-const TRAIL_POINTS = 260
+const TRAIL_POINTS = 520
 const SPARK_COUNT = 56
-const HOT = new THREE.Color(3.2, 2.1, 0.9) // >1: survives tone mapping into bloom
+const HOT = new THREE.Color(2.4, 1.6, 0.7) // >1: survives tone mapping into bloom
 const COOL = new THREE.Color(1.6, 0.9, 0.35)
 
 function makeGlowTexture() {
@@ -128,12 +128,12 @@ export function MagicWandIntro({ introAnimation }) {
     }
     if (tipLightRef.current) {
       tipLightRef.current.position.set(tip[0], tip[1] + 0.02, tip[2])
-      tipLightRef.current.intensity = appear * (0.25 + 0.55 * (draw > 0 && draw < 1 ? 1 : 0.4))
+      tipLightRef.current.intensity = appear * (0.06 + 0.12 * (draw > 0 && draw < 1 ? 1 : 0.4))
     }
     if (tipGlowRef.current) {
       tipGlowRef.current.position.set(tip[0], tip[1], tip[2])
       const pulse = 1 + 0.15 * Math.sin(time * 18)
-      tipGlowRef.current.scale.setScalar(0.05 * pulse * appear)
+      tipGlowRef.current.scale.setScalar(0.028 * pulse * appear)
       tipGlowRef.current.material.opacity = appear
     }
 
@@ -153,13 +153,13 @@ export function MagicWandIntro({ introAnimation }) {
     <group name="MagicWandIntro">
       <points geometry={trailGeometry} renderOrder={3} frustumCulled={false}>
         <pointsMaterial
-          map={glow} vertexColors size={0.02} sizeAttenuation transparent
+          map={glow} vertexColors size={0.016} sizeAttenuation transparent
           depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false}
         />
       </points>
       <points geometry={sparkGeometry} renderOrder={3} frustumCulled={false}>
         <pointsMaterial
-          map={glow} vertexColors size={0.011} sizeAttenuation transparent
+          map={glow} vertexColors size={0.016} sizeAttenuation transparent
           depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false}
         />
       </points>
@@ -172,9 +172,9 @@ export function MagicWandIntro({ introAnimation }) {
           depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
 
-      <pointLight ref={tipLightRef} color="#ffc27a" intensity={0} distance={0.9} decay={2} />
+      <pointLight ref={tipLightRef} color="#ffc27a" intensity={0} distance={0.4} decay={2} />
       <sprite ref={tipGlowRef} renderOrder={4}>
-        <spriteMaterial map={glow} color={new THREE.Color(3.4, 2.4, 1.1)} transparent opacity={0}
+        <spriteMaterial map={glow} color={new THREE.Color(2.2, 1.5, 0.7)} transparent opacity={0}
           depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </sprite>
 
@@ -183,22 +183,22 @@ export function MagicWandIntro({ introAnimation }) {
         <group quaternion={wandQuaternion}>
           {/* tapered shaft: thin end at the tip (local -Y), handle at +Y */}
           <mesh position={[0, WAND_BODY.length / 2, 0]} castShadow>
-            <cylinderGeometry args={[0.0042, 0.0016, WAND_BODY.length, 16]} />
-            <meshStandardMaterial color="#2a190e" roughness={0.45} metalness={0.05}
+            <cylinderGeometry args={[0.0058, 0.0022, WAND_BODY.length, 16]} />
+            <meshStandardMaterial color="#4a2c18" roughness={0.45} metalness={0.05}
               transparent userData={{ wand: true }} />
           </mesh>
           <mesh position={[0, 0.007, 0]}>
-            <cylinderGeometry args={[0.0021, 0.0019, 0.014, 16]} />
+            <cylinderGeometry args={[0.0029, 0.0026, 0.014, 16]} />
             <meshStandardMaterial color="#d8b25a" roughness={0.3} metalness={0.9}
               transparent userData={{ wand: true }} />
           </mesh>
           <mesh position={[0, WAND_BODY.length * 0.72, 0]}>
-            <cylinderGeometry args={[0.0043, 0.0043, 0.006, 16]} />
+            <cylinderGeometry args={[0.0059, 0.0059, 0.006, 16]} />
             <meshStandardMaterial color="#d8b25a" roughness={0.3} metalness={0.9}
               transparent userData={{ wand: true }} />
           </mesh>
           <mesh position={[0, WAND_BODY.length + 0.0015, 0]}>
-            <sphereGeometry args={[0.0049, 16, 12]} />
+            <sphereGeometry args={[0.0068, 16, 12]} />
             <meshStandardMaterial color="#d8b25a" roughness={0.3} metalness={0.9}
               transparent userData={{ wand: true }} />
           </mesh>

@@ -30,10 +30,12 @@ export function wandBookOffset(enabled = true) {
   return enabled ? WAND_TIMELINE.bookOffset : 0
 }
 
-// The circle lies on the desk plane around the resting closed album.
+// The summoning circle lies on the desk plane under the spot the album will
+// float up to (the resting album sits low in frame, so the circle is centred
+// on the screen where the open book ends up rather than around the closed one).
 export const WAND_CIRCLE = Object.freeze({
-  centre: Object.freeze([0.0123, 0.05, 0.18]),
-  radius: 0.15,
+  centre: Object.freeze([0.0123, 0.03, 0.03]),
+  radius: 0.125,
   // Angle the stroke starts at (radians, measured in the XZ plane).
   startAngle: Math.PI * 0.85,
 })
