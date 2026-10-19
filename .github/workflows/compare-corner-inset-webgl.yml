@@ -1,0 +1,84 @@
+name: Screenshot actual P3 rear hinge-corner true geometry fairing (inset)
+on:
+  workflow_dispatch: # Manual only. Actions quota protection.
+
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install WebGL Chromium
+        run: |
+          npm install --no-save playwright@1.55.1
+          npx playwright install --with-deps chromium
+      - name: Capture old and surgically trimmed closed rear hardware
+        timeout-minutes: 14
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs')
+          const {chromium}=require('playwright')
+          const output='qa/p3-corner-inset'
+          fs.mkdirSync(output,{recursive:true})
+          ;(async()=>{
+            const browser=await chromium.launch({headless:true,args:[
+              '--no-sandbox','--enable-webgl','--enable-unsafe-swiftshader',
+              '--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage'
+            ]})
+            const report={}
+            for(const [label,host] of [
+              ['before','https://970bf260.lumisle-gallery.pages.dev'],
+              ['inset','https://e315a63d.lumisle-gallery.pages.dev']
+            ]){
+              const page=await browser.newPage({viewport:{width:960,height:740},deviceScaleFactor:1})
+              const errors=[]
+              page.on('pageerror',e=>errors.push(String(e)))
+              await page.goto(host+'/?codec=meshopt&look=hero&props=off&qa=1&fps=24&dpr=1',
+                {waitUntil:'domcontentloaded',timeout:90000})
+              await page.waitForFunction(()=>window.__LUMISLE_LOAD_STATE__?.bookReady &&
+                window.__TEST_STAGE__?.getIntroState?.()==='completed',
+                null,{timeout:180000,polling:800})
+              await page.evaluate(()=>{
+                const ctl=window.__TEST_STAGE__
+                ctl.playIntro()
+                window.__DEBUG_INTRO_TL__.pause(0)
+                Object.assign(ctl.intro.poseRef.current,{
+                  posX:12.3,posY:94,posZ:82,rotX:34,rotY:-4.5,rotZ:-2.2,scale:.59
+                })
+                ctl.intro.coverOpenRef.current.val=0
+                ctl.intro.flipCascadeRef.current.val=0
+                ctl.intro.displayedCascadeRef.current.val=0
+              })
+              await page.waitForFunction(()=>window.__TEST_STAGE__?.getIntroState?.()==='playing' &&
+                window.__CLOSED_SHELL_ALIGNMENT__?.coverEase===0,
+                null,{timeout:100000,polling:800})
+              await page.waitForTimeout(650)
+              const diag=await page.evaluate(()=>({
+                stage:window.__LUMISLE_COVER_FRAME__,
+                shell:window.__CLOSED_SHELL_ALIGNMENT__,
+                photo:window.__INTRO_FRAME_ATOMIC__,
+                load:window.__LUMISLE_LOAD_STATE__,
+              }))
+              const bytes=await page.screenshot({path:output+'/'+label+'.jpg',
+                type:'jpeg',quality:88,timeout:100000})
+              if(bytes.length<20000) throw Error('Empty screenshot '+label)
+              if(errors.length)throw Error('Browser JS errors: '+errors.join(' / '))
+              report[label]={bytes:bytes.length,diag,errors}
+              console.log('CLOSED_SHOT',label,bytes.length,JSON.stringify(diag))
+              await page.close()
+            }
+            fs.writeFileSync(output+'/diagnostics.json',JSON.stringify(report,null,2))
+            await browser.close()
+          })().catch(e=>{console.error('QA_FAILED',e);process.exitCode=1})
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p3-corner-inset-qa
+          path: qa/p3-corner-inset
+          if-no-files-found: warn
