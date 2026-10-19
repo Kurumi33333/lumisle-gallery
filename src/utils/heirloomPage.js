@@ -20,7 +20,7 @@ export function heirloomCameraScale(aspect=16/9){
   const a=Number.isFinite(aspect)&&aspect>0?aspect:16/9
   const t=Math.max(0,Math.min(1,(a-1.30)/.45))
   const smooth=t*t*(3-2*t)
-  return .74+.36*smooth
+  return .74+.07*smooth
 }
 
 const textureCache=new WeakMap()

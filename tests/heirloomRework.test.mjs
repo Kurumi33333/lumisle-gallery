@@ -27,9 +27,9 @@ test('the source page texture is never mutated by the renderer utility in Node',
   assert.equal(createHeirloomPage(input,1),input)
 })
 
-test('P6 camera keeps book below headings on 4:3 and expands only on widescreen',()=>{
+test('camera keeps the book clear of headings and props in frame on 4:3 and 16:9',()=>{
   assert.ok(heirloomCameraScale(470/350)<.88)
   assert.ok(heirloomCameraScale(1100/790)<.91)
-  assert.ok(heirloomCameraScale(16/9)>1.05)
+  assert.ok(heirloomCameraScale(16/9)>.78 && heirloomCameraScale(16/9)<.85) // book stays clear of the header and pager, props stay in frame
   assert.ok(heirloomCameraScale(9/16)<=.83)
 })
