@@ -31,7 +31,7 @@ export function studioLookEnabled(search = '') {
 export const STUDIO_ENVIRONMENT = Object.freeze({
   file: '/textures/hdri/ferndale_studio_08_2k.hdr',
   // Reflections only; the dominant light stays the shadow-casting key.
-  intensity: 0.36,
+  intensity: 0.55,
   // Turns the HDRI's brightest softbox towards the key side of the book.
   rotationY: 0.9,
 })
@@ -45,7 +45,7 @@ export const STUDIO_LIGHTING = Object.freeze({
 
   // Cool, faint fill: just enough to keep the shadow side from clipping to
   // black, and to give a warm/cool split across the leather.
-  fillLightIntensity: 0.14,
+  fillLightIntensity: 0.3,
   fillLightColor: '#a9c1e6',
   fillLightPos: [1.6, 0.9, -0.3],
 

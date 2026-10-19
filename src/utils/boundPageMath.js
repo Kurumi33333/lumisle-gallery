@@ -17,14 +17,18 @@ const smoothstep = (start, end, u) => {
 }
 
 // u=0 is the stitched gutter; u=1 is the outer paper cut.
-// Both end slopes approach zero, preventing a kink where the leaf meets the
-// binding or the side-deckle. This height is used for static + animated pages.
+// A bound sheet leaves the gutter at its lowest point, climbs steeply out of
+// the binding to a crest about a fifth of the way across, then relaxes to the
+// outer deckle with a near-zero slope. The earlier profile put a ridge ON the
+// gutter instead, which read as two flat boards separated by a bar.
+// This height is used for static + animated pages.
 export function restingPageLift(u) {
   const t = saturate(u)
-  const binding = 0.0015 * Math.exp(-Math.pow(t / 0.19, 2))
+  const rise = 1 - Math.exp(-t / 0.12)
+  const crest = 0.0095 * rise * Math.exp(-t / 0.35) * (1 - smoothstep(0.45, 1, t))
   const fibreBow = 0.00058 * Math.pow(Math.sin(Math.PI * t), 2)
   const looseOuterCut = 0.00042 * smoothstep(0.78, 1, t)
-  return binding + fibreBow + looseOuterCut
+  return crest + fibreBow + looseOuterCut
 }
 
 // Tangent in radians (a small-angle derivative dy/dx) for the 32-bone page.

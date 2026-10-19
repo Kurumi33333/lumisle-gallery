@@ -25,12 +25,18 @@ test('same gutter anchor as the rotated static page on both wings', () => {
   }
 })
 
-test('resting photo is non-flat but smooth and stays within physical paper limits', () => {
+test('resting photo leaves the gutter at its lowest point, crests, then relaxes smoothly', () => {
   assert.ok(PAGE_WIDTH>0 && PAGE_LENGTH>0)
   const samples=Array.from({length:1001},(_,i)=>restingPageLift(i/1000))
   assert.ok(Math.min(...samples)>=0)
-  assert.ok(Math.max(...samples)<.002)
-  assert.ok(Math.abs(restingPageSlope(0))<0.001)
+  assert.equal(restingPageLift(0),0)
+  // Visible bow, but still within what a thin album block can physically hold.
+  const crest=Math.max(...samples)
+  assert.ok(crest>.003 && crest<.008)
+  // The crest sits near the binding, not at the outer cut.
+  assert.ok(samples.indexOf(crest)/1000<.35)
+  // Climbs out of the binding; settles flat at the deckle.
+  assert.ok(restingPageSlope(0)>0 && restingPageSlope(0)<.4)
   assert.ok(Math.abs(restingPageSlope(1))<0.001)
   for(let u=0;u<=1;u+=.02)assert.ok(Number.isFinite(restingPageSlope(u)))
 })
