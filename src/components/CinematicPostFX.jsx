@@ -1,5 +1,5 @@
 import React from 'react'
-import { EffectComposer, Bloom, Vignette, Noise, DepthOfField, N8AO } from '@react-three/postprocessing'
+import { EffectComposer, Bloom, Vignette, Noise, DepthOfField, N8AO, SMAA, BrightnessContrast, HueSaturation } from '@react-three/postprocessing'
 import { BlendFunction } from 'postprocessing'
 import { MOOD_POSTFX } from '../utils/cinematicMood.js'
 import { STUDIO_POSTFX } from '../utils/studioLook.js'
@@ -28,7 +28,6 @@ function StudioPostFX() {
         distanceFalloff={ao.distanceFalloff}
         intensity={ao.intensity}
         quality={ao.quality}
-        halfRes
       />
       <Bloom
         intensity={STUDIO_POSTFX.bloomIntensity}
@@ -37,8 +36,11 @@ function StudioPostFX() {
         radius={STUDIO_POSTFX.bloomRadius}
         mipmapBlur
       />
+      <BrightnessContrast brightness={STUDIO_POSTFX.brightness} contrast={STUDIO_POSTFX.contrast} />
+      <HueSaturation hue={0} saturation={STUDIO_POSTFX.saturation} />
       <Vignette offset={STUDIO_POSTFX.vignetteOffset} darkness={STUDIO_POSTFX.vignetteDarkness} />
       <Noise opacity={STUDIO_POSTFX.grainOpacity} premultiply blendFunction={BlendFunction.SOFT_LIGHT} />
+      <SMAA />
     </EffectComposer>
   )
 }

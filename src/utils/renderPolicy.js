@@ -8,7 +8,9 @@ export function getRenderPolicy({classic=false,introPlaying=false,compact=false,
     mode:'balanced',
     frameLoop:'demand',
     fps:target,
-    dpr:compact ? 1 : 1.25,
+    // Desktop renders at least 1.25x (supersampling on 1x screens) and up to the
+    // device ratio capped at 2x; never changes at intro completion.
+    dpr:compact ? 1 : [1.25, 2],
     sunShadows:true,
     deferProps:introPlaying
   }

@@ -37,11 +37,11 @@ export const STUDIO_ENVIRONMENT = Object.freeze({
 })
 
 export const STUDIO_LIGHTING = Object.freeze({
-  exposure: 0.95,
+  exposure: 0.9,
 
   // Warm low sun from the upper left, the only strong, shadow-casting light.
-  keyLightIntensity: 3.3,
-  keyLightColor: '#ffe0bf',
+  keyLightIntensity: 3.0,
+  keyLightColor: '#ffeedd',
 
   // Cool, faint fill: just enough to keep the shadow side from clipping to
   // black, and to give a warm/cool split across the leather.
@@ -104,10 +104,10 @@ export const STUDIO_DESK_POOL = Object.freeze({
 
 export const STUDIO_POSTFX = Object.freeze({
   ao: Object.freeze({
-    aoRadius: 0.07,
-    distanceFalloff: 0.55,
-    intensity: 3.2,
-    quality: 'medium',
+    aoRadius: 0.055,
+    distanceFalloff: 0.9,
+    intensity: 2.2,
+    quality: 'high',
   }),
   bloomIntensity: 0.28,
   bloomThreshold: 0.95,
@@ -116,4 +116,8 @@ export const STUDIO_POSTFX = Object.freeze({
   vignetteOffset: 0.28,
   vignetteDarkness: 0.42,
   grainOpacity: 0.022,
+  // Grade: a touch more contrast, slightly less orange.
+  brightness: -0.01,
+  contrast: 0.1,
+  saturation: -0.06,
 })
