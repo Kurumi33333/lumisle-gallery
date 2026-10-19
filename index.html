@@ -14,4 +14,27 @@
     history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash)
   } catch (e) { /* never block boot */ }
 })()
+// Start the first-screen downloads now instead of after the JS bundle has
+// parsed and React has mounted. Only for the default asset set: an explicit
+// ?codec= / ?leather= choice loads different files, so preloading would waste
+// bandwidth. Request modes match the loaders (fetch: same-origin cors; images:
+// crossorigin=anonymous), so the preloaded response is reused, not refetched.
+;(function () {
+  try {
+    var q = new URLSearchParams(location.search)
+    if (q.has('codec') || q.has('leather') || q.get('perf') === 'classic') return
+    var add = function (href, as, type) {
+      var l = document.createElement('link')
+      l.rel = 'preload'; l.href = href; l.as = as; l.crossOrigin = 'anonymous'
+      if (type) l.type = type
+      document.head.appendChild(l)
+    }
+    ;['front', 'back', 'spine'].forEach(function (n) {
+      add('/models/variants/grimoire_clean_' + n + '.meshopt.glb', 'fetch', 'model/gltf-binary')
+    })
+    ;['/textures/album/page_01.jpg', '/textures/album/page_02.jpg', '/textures/album/gilded_deckle_edge.jpg',
+      '/textures/pbr_leather/leather_diff_1k.jpg', '/textures/pbr_leather/leather_nor_gl_1k.jpg',
+      '/textures/pbr_leather/leather_rough_1k.jpg'].forEach(function (u) { add(u, 'image') })
+  } catch (e) { /* never block boot */ }
+})()
 </script></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
