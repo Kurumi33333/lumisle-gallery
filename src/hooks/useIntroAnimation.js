@@ -1,6 +1,10 @@
 import { selectedBookRotation } from '../utils/bookStraightening.js'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import gsap from 'gsap'
+import { WAND_TIMELINE, wandIntroEnabled, wandBookOffset } from '../utils/wandIntro.js'
+
+const WAND_ENABLED = typeof window === 'undefined' || wandIntroEnabled(window.location.search)
+const WAND_REST = Object.freeze({ appear: 0, draw: 0, ring: 1, shock: 0 })
 
 export const TARGET_BOOK_POSE = {
   posX: 12.3,
@@ -36,6 +40,8 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   // The presented sheet's progress follows the target without skipping large
   // intervals when WebGL frames stall. Only the book render loop writes it.
   const displayedCascadeRef = useRef({ val: 0 })
+  // Wand opening: appear / draw / ring / shock, each 0..1, read by MagicWandIntro.
+  const wandRef = useRef({ ...WAND_REST })
 
   const timelineRef = useRef(null)
   // -1 = not armed; 0..2 = genuine Three/R3F frames after final photo.
@@ -61,6 +67,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     coverOpenRef.current.val = 1.0
     flipCascadeRef.current.val = 3.0
     displayedCascadeRef.current.val = 3.0
+    wandRef.current = { ...WAND_REST }
     setActiveModel('open')
     setUiOpacity(1)
     setIntroState('completed')
@@ -97,6 +104,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     coverOpenRef.current.val = 0.0
     flipCascadeRef.current.val = 0.0
     displayedCascadeRef.current.val = 0.0
+    wandRef.current = { ...WAND_REST }
     setActiveModel('open')
     setUiOpacity(0)
     setIntroState('playing')
@@ -125,8 +133,23 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       window.__DEBUG_INTRO_TL__ = tl
     }
 
+    // Stage 0: a wand draws a glowing circle around the closed album, a flash
+    // rolls outward, and only then does the original opening below begin.
+    const OFF = wandBookOffset(WAND_ENABLED)
+    if (WAND_ENABLED) {
+      const w = WAND_TIMELINE
+      const wand = wandRef.current
+      tl.to(wand, { appear: 1, duration: w.appearFor, ease: 'power2.out' }, w.appearAt)
+      tl.to(wand, { draw: 1, duration: w.drawFor, ease: 'power1.inOut' }, w.drawAt)
+      tl.to(wand, { shock: 1, duration: w.flashFor, ease: 'power2.out' }, w.flashAt)
+      tl.to(burstRef.current, { val: 1, duration: 0.18, ease: 'power2.out' }, w.flashAt)
+      tl.to(burstRef.current, { val: 0, duration: 0.75, ease: 'power2.in' }, w.flashAt + 0.18)
+      tl.to(wand, { appear: 0, duration: w.leaveFor, ease: 'power2.in' }, w.leaveAt)
+      tl.to(wand, { ring: 0, duration: w.ringFadeFor, ease: 'power1.in' }, w.ringFadeAt)
+    }
+
     // Stage 1: Resting on table (0.0s -> 0.3s)
-    tl.to({}, { duration: 0.3 })
+    tl.to({}, { duration: 0.3 + OFF })
 
     // Stage 2: Gentle Anti-Gravity Levitation & 3D Tilt (0.3s -> 1.7s)
     tl.to(
@@ -140,7 +163,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         duration: 1.4,
         ease: 'power2.out',
       },
-      0.3
+      0.3 + OFF
     )
 
     // Warm daylight gently illuminates floating grimoire
@@ -151,7 +174,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         duration: 1.4,
         ease: 'power1.inOut',
       },
-      0.3
+      0.3 + OFF
     )
 
     // Stage 3: Authentic Physical Cover Opening (1.2s -> 2.2s)
@@ -163,7 +186,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         duration: 1.0,
         ease: 'power2.inOut',
       },
-      1.2
+      1.2 + OFF
     )
 
     // Stage 4: Paper riffling waits for the opening cover to settle.
@@ -176,7 +199,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         duration: 1.9,
         ease: 'power1.inOut',
       },
-      2.1
+      2.1 + OFF
     )
 
     // Stage 5: UI Reveal after the paper cascade (3.1s -> 3.85s)
@@ -190,7 +213,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         ease: 'power2.out',
         onStart: () => setUiOpacity(1),
       },
-      3.1
+      3.1 + OFF
     )
 
     tl.to(
@@ -200,7 +223,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         duration: 0.4,
         ease: 'power1.out',
       },
-      3.25
+      3.25 + OFF
     )
   }, [])
 
@@ -252,6 +275,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     coverOpenRef,
     flipCascadeRef,
     displayedCascadeRef,
+    wandRef,
     uiOpacity,
     playIntro,
     skipIntro,

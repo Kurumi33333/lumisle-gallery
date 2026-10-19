@@ -15,6 +15,7 @@ const OBLIQUE_CAMERA_ACTIVE = typeof window !== 'undefined' && isObliqueCamera(w
 const FRONT_CAMERA_ACTIVE = typeof window !== 'undefined' && isFrontCamera(window.location.search)
 import { CinematicPostFX } from './CinematicPostFX'
 import { ArcaneFX } from './ArcaneFX'
+import { MagicWandIntro } from './MagicWandIntro'
 import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE, P2_BOUNCE, P2_KICKER } from '../utils/p1Lighting.js'
 import { cinematicMoodEnabled, cinematicDofEnabled, MOOD_BOUNCE, MOOD_KICKER, MOOD_SHADOW } from '../utils/cinematicMood.js'
 
@@ -742,6 +743,9 @@ export function SceneStage({
           bloomOnly={MAGIC_ACTIVE && !MOOD_ACTIVE && !STUDIO_ACTIVE} />
       )}
       {MAGIC_ACTIVE && <ArcaneFX />}
+      {introAnimation?.introState === 'playing' && introAnimation?.wandRef && (
+        <MagicWandIntro introAnimation={introAnimation} />
+      )}
 
       {/* ========================================================= */}
       {/* UNIFIED 3D TRANSFORM GIZMO */}
