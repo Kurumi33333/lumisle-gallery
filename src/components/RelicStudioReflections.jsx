@@ -2,7 +2,10 @@ import { useEffect } from 'react'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
 import { patinaEnabled } from '../utils/heroPatina.js'
+import { studioLookEnabled } from '../utils/studioLook.js'
 
+// The studio look brings its own HDRI environment; don't stack two.
+const STUDIO_ACTIVE = typeof window !== 'undefined' && studioLookEnabled(window.location.search)
 const PATINA_ACTIVE = typeof window !== 'undefined' && patinaEnabled(window.location.search)
 
 /**
@@ -114,6 +117,7 @@ export function RelicStudioReflections() {
   const { gl, scene, invalidate } = useThree()
 
   useEffect(() => {
+    if (STUDIO_ACTIVE) return undefined
     const equirect = createReflectionTexture()
     if (!equirect) return undefined
 

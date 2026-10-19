@@ -1,7 +1,7 @@
 import React, { Suspense, useMemo, useEffect, useRef, useState, useCallback } from 'react'
 import * as THREE from 'three'
 import { useThree, useFrame } from '@react-three/fiber'
-import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls } from '@react-three/drei'
+import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls, Environment } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
 import { RelicStudioReflections } from './RelicStudioReflections'
 import { ScenePropsV2 } from './ScenePropsV2'
@@ -22,6 +22,11 @@ const P1_LIGHT_ACTIVE = typeof window !== 'undefined' && lightingPassEnabled(win
 const P2_LIGHT_ACTIVE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lightPass') === 'p2'
 const MOOD_ACTIVE = typeof window !== 'undefined' && cinematicMoodEnabled(window.location.search)
 const MOOD_DOF = typeof window !== 'undefined' && cinematicDofEnabled(window.location.search)
+import {
+  studioLookEnabled, STUDIO_ENVIRONMENT, STUDIO_SHADOW, STUDIO_CONTACT, STUDIO_DESK_POOL,
+} from '../utils/studioLook.js'
+
+const STUDIO_ACTIVE = typeof window !== 'undefined' && studioLookEnabled(window.location.search)
 const MAGIC_ACTIVE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('magicPass') === '1'
 
 // Master Camera Parameters (Locked Candidate B)
@@ -296,6 +301,37 @@ function DeskSurface({ lighting }) {
   )
 }
 
+/**
+ * Radial pool of light on the desk: a black overlay, clear under the book and
+ * darker towards the edges, so the book is the brightest thing in frame.
+ */
+function DeskLightPool() {
+  const texture = useMemo(() => {
+    const size = 512
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = size
+    const ctx = canvas.getContext('2d')
+    const half = size / 2
+    const g = ctx.createRadialGradient(half, half, half * STUDIO_DESK_POOL.innerRadius, half, half, half)
+    g.addColorStop(0, `rgba(8,5,3,${STUDIO_DESK_POOL.innerOpacity})`)
+    g.addColorStop(0.45, `rgba(8,5,3,${STUDIO_DESK_POOL.outerOpacity * 0.35})`)
+    g.addColorStop(1, `rgba(8,5,3,${STUDIO_DESK_POOL.outerOpacity})`)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, size, size)
+    const t = new THREE.CanvasTexture(canvas)
+    t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }, [])
+  useEffect(() => () => texture.dispose(), [texture])
+  const [cx, cy, cz] = STUDIO_DESK_POOL.centre
+  return (
+    <mesh position={[cx, cy, cz]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+      <planeGeometry args={[STUDIO_DESK_POOL.size, STUDIO_DESK_POOL.size]} />
+      <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  )
+}
+
 function DeskFallback({ lighting }) {
   return (
     <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -498,6 +534,17 @@ export function SceneStage({
       {/* Reflection environment is a one-time baked PMREM; no added live lights
           or extra per-frame shadow/draw passes. Baseline and atelier untouched. */}
       {RELIC_LOOK && <RelicStudioReflections />}
+      {/* Studio look: one real HDRI for reflections/soft base light. Its own
+          Suspense boundary so the 6MB .hdr never delays the first book. */}
+      {STUDIO_ACTIVE && (
+        <Suspense fallback={null}>
+          <Environment
+            files={STUDIO_ENVIRONMENT.file}
+            environmentIntensity={STUDIO_ENVIRONMENT.intensity}
+            environmentRotation={[0, STUDIO_ENVIRONMENT.rotationY, 0]}
+          />
+        </Suspense>
+      )}
 
       {/* Free 360° Orbit Camera (when enabled by user in HUD panel) */}
       {viewport.orbitEnabled && (
@@ -530,18 +577,20 @@ export function SceneStage({
         intensity={lighting.keyLightIntensity ?? 3.5}
         color={lighting.keyLightColor ?? '#fff0db'}
         castShadow={!disableSunShadows}
-        shadow-mapSize={performanceMode === 'classic' || MOOD_ACTIVE
-          ? [MOOD_SHADOW.mapSize, MOOD_SHADOW.mapSize]
-          : [512, 512]}
+        shadow-mapSize={STUDIO_ACTIVE && performanceMode === 'classic'
+          ? [STUDIO_SHADOW.mapSize, STUDIO_SHADOW.mapSize]
+          : performanceMode === 'classic' || MOOD_ACTIVE
+            ? [MOOD_SHADOW.mapSize, MOOD_SHADOW.mapSize]
+            : [STUDIO_ACTIVE ? 1024 : 512, STUDIO_ACTIVE ? 1024 : 512]}
         shadow-camera-near={0.5}
         shadow-camera-far={4.5}
-        shadow-camera-left={P1_LIGHT_ACTIVE ? -P1_SHADOW.cameraHalfExtent : -0.75}
-        shadow-camera-right={P1_LIGHT_ACTIVE ? P1_SHADOW.cameraHalfExtent : 0.75}
-        shadow-camera-top={P1_LIGHT_ACTIVE ? P1_SHADOW.cameraHalfExtent : 0.75}
-        shadow-camera-bottom={P1_LIGHT_ACTIVE ? -P1_SHADOW.cameraHalfExtent : -0.75}
-        shadow-bias={P1_LIGHT_ACTIVE ? P1_SHADOW.bias : -0.00012}
-        shadow-normalBias={P1_LIGHT_ACTIVE ? P1_SHADOW.normalBias : 0}
-        shadow-radius={P1_LIGHT_ACTIVE ? P1_SHADOW.radius : 2.0}
+        shadow-camera-left={STUDIO_ACTIVE ? -STUDIO_SHADOW.halfExtent : P1_LIGHT_ACTIVE ? -P1_SHADOW.cameraHalfExtent : -0.75}
+        shadow-camera-right={STUDIO_ACTIVE ? STUDIO_SHADOW.halfExtent : P1_LIGHT_ACTIVE ? P1_SHADOW.cameraHalfExtent : 0.75}
+        shadow-camera-top={STUDIO_ACTIVE ? STUDIO_SHADOW.halfExtent : P1_LIGHT_ACTIVE ? P1_SHADOW.cameraHalfExtent : 0.75}
+        shadow-camera-bottom={STUDIO_ACTIVE ? -STUDIO_SHADOW.halfExtent : P1_LIGHT_ACTIVE ? -P1_SHADOW.cameraHalfExtent : -0.75}
+        shadow-bias={STUDIO_ACTIVE ? STUDIO_SHADOW.bias : P1_LIGHT_ACTIVE ? P1_SHADOW.bias : -0.00012}
+        shadow-normalBias={STUDIO_ACTIVE ? STUDIO_SHADOW.normalBias : P1_LIGHT_ACTIVE ? P1_SHADOW.normalBias : 0}
+        shadow-radius={STUDIO_ACTIVE ? STUDIO_SHADOW.radius : P1_LIGHT_ACTIVE ? P1_SHADOW.radius : 2.0}
       />
 
       {/* 2. Side Warm Fill Light */}
@@ -574,6 +623,7 @@ export function SceneStage({
       {/* P1: one inexpensive unshadowed wood/gold bounce, no extra shadow pass. */}
       {P1_LIGHT_ACTIVE && <pointLight
         name="P1WarmTableBounce"
+        visible={!STUDIO_ACTIVE}
         position={MOOD_ACTIVE ? MOOD_BOUNCE.position : (P2_LIGHT_ACTIVE ? P2_BOUNCE.position : P1_BOUNCE.position)}
         intensity={MOOD_ACTIVE ? MOOD_BOUNCE.intensity : (P2_LIGHT_ACTIVE ? P2_BOUNCE.intensity : P1_BOUNCE.intensity)}
         color={MOOD_ACTIVE ? MOOD_BOUNCE.color : (P2_LIGHT_ACTIVE ? P2_BOUNCE.color : P1_BOUNCE.color)}
@@ -596,6 +646,7 @@ export function SceneStage({
       <Suspense fallback={<DeskFallback lighting={lighting} />}>
         <DeskSurface lighting={lighting} />
       </Suspense>
+      {STUDIO_ACTIVE && <DeskLightPool />}
 
       {/* Soft warm contact shadows under floating book on desk */}
       <ContactShadows
@@ -603,12 +654,12 @@ export function SceneStage({
           (objects.book?.posX ?? 12.3) / 1000, 0.001,
           (objects.book?.posZ ?? 183.1) / 1000,
         ]}
-        opacity={lighting.shadowOpacity ?? 0.46}
-        scale={1.2}
-        resolution={MOOD_ACTIVE ? MOOD_SHADOW.contactShadowsResolution : 256}
-        frames={2}
-        blur={lighting.shadowBlur ?? 2.0}
-        far={0.45}
+        opacity={STUDIO_ACTIVE ? STUDIO_CONTACT.opacity : (lighting.shadowOpacity ?? 0.46)}
+        scale={STUDIO_ACTIVE ? STUDIO_CONTACT.scale : 1.2}
+        resolution={STUDIO_ACTIVE ? STUDIO_CONTACT.resolution : MOOD_ACTIVE ? MOOD_SHADOW.contactShadowsResolution : 256}
+        frames={STUDIO_ACTIVE ? Infinity : 2}
+        blur={STUDIO_ACTIVE ? STUDIO_CONTACT.blur : (lighting.shadowBlur ?? 2.0)}
+        far={STUDIO_ACTIVE ? STUDIO_CONTACT.far : 0.45}
         color="#2a180c"
       />
 
@@ -686,8 +737,9 @@ export function SceneStage({
       {/* CINEMATIC ATMOSPHERE / ARCANE BLOOM */}
       {/* Must stay last: the composer owns the final render pass. */}
       {/* ========================================================= */}
-      {(MOOD_ACTIVE || MAGIC_ACTIVE) && (
-        <CinematicPostFX dof={MOOD_DOF} bloomOnly={MAGIC_ACTIVE && !MOOD_ACTIVE} />
+      {(MOOD_ACTIVE || MAGIC_ACTIVE || STUDIO_ACTIVE) && (
+        <CinematicPostFX dof={MOOD_DOF} studio={STUDIO_ACTIVE && !MOOD_ACTIVE}
+          bloomOnly={MAGIC_ACTIVE && !MOOD_ACTIVE && !STUDIO_ACTIVE} />
       )}
       {MAGIC_ACTIVE && <ArcaneFX />}
 

@@ -1,7 +1,8 @@
 import React from 'react'
-import { EffectComposer, Bloom, Vignette, Noise, DepthOfField } from '@react-three/postprocessing'
+import { EffectComposer, Bloom, Vignette, Noise, DepthOfField, N8AO } from '@react-three/postprocessing'
 import { BlendFunction } from 'postprocessing'
 import { MOOD_POSTFX } from '../utils/cinematicMood.js'
+import { STUDIO_POSTFX } from '../utils/studioLook.js'
 
 /**
  * Cinematic atmosphere chain.
@@ -14,7 +15,36 @@ import { MOOD_POSTFX } from '../utils/cinematicMood.js'
  * multisampling is required: once a composer is attached the WebGL canvas
  * antialias flag stops applying, and the gold tooling edges alias badly.
  */
-export function CinematicPostFX({ dof = false, bloomOnly = false }) {
+/**
+ * Default studio chain: ambient occlusion first (so bloom and grain sit on the
+ * finished, grounded image), then bloom, vignette and grain.
+ */
+function StudioPostFX() {
+  const ao = STUDIO_POSTFX.ao
+  return (
+    <EffectComposer disableNormalPass multisampling={0}>
+      <N8AO
+        aoRadius={ao.aoRadius}
+        distanceFalloff={ao.distanceFalloff}
+        intensity={ao.intensity}
+        quality={ao.quality}
+        halfRes
+      />
+      <Bloom
+        intensity={STUDIO_POSTFX.bloomIntensity}
+        luminanceThreshold={STUDIO_POSTFX.bloomThreshold}
+        luminanceSmoothing={STUDIO_POSTFX.bloomSmoothing}
+        radius={STUDIO_POSTFX.bloomRadius}
+        mipmapBlur
+      />
+      <Vignette offset={STUDIO_POSTFX.vignetteOffset} darkness={STUDIO_POSTFX.vignetteDarkness} />
+      <Noise opacity={STUDIO_POSTFX.grainOpacity} premultiply blendFunction={BlendFunction.SOFT_LIGHT} />
+    </EffectComposer>
+  )
+}
+
+export function CinematicPostFX({ dof = false, bloomOnly = false, studio = false }) {
+  if (studio) return <StudioPostFX />
   const bloom = (
     <Bloom
       intensity={MOOD_POSTFX.bloomIntensity}
