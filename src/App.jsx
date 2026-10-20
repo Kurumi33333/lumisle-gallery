@@ -366,11 +366,6 @@ export default function App() {
   return (
     <div
       className={`app${HERO_LOOK ? ' app-hero' : ''}${sceneReady ? '' : ' app-scene-pending'}`}
-      onClick={() => {
-        if (intro.introState === 'playing') {
-          intro.skipIntro()
-        }
-      }}
     >
       <Canvas
         frameloop={renderPolicy.frameLoop}
@@ -471,13 +466,6 @@ export default function App() {
       )}
 
       <div className="grain" />
-
-      {/* Cinematic Intro Skip Prompt */}
-      {intro.introState === 'playing' && (
-        <div className="intro-skip-hint">
-          点击屏幕任意处跳过开场 • Click to skip
-        </div>
-      )}
 
       {/* Preserve existing UI headers untouched per instructions */}
       <header className="heroCopy">

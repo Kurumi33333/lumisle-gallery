@@ -83,11 +83,6 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       duration: 0.2,
       overwrite: 'auto',
     })
-    gsap.to('.intro-skip-hint', {
-      opacity: 0,
-      duration: 0.1,
-      overwrite: 'auto',
-    })
   }, [])
 
   // Play / Replay opening cinematic animation
@@ -112,7 +107,6 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
 
     // Initial UI hidden
     gsap.set(['.heroCopy', '.meta', '.pager'], { opacity: 0, y: 8 })
-    gsap.set('.intro-skip-hint', { opacity: 1 })
 
     const tl = gsap.timeline({
       onComplete: () => {
@@ -208,11 +202,6 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       M.uiAt + OFF
     )
 
-    tl.to(
-      '.intro-skip-hint',
-      { opacity: 0, duration: M.hintFadeFor, ease: M.hintEase },
-      M.hintFadeAt + OFF
-    )
   }, [])
 
   // Called from R3F useFrame, not window.requestAnimationFrame: with demand
