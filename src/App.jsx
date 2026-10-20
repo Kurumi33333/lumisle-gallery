@@ -170,7 +170,7 @@ export default function App() {
     minPage: 1,
     maxPage: 47,
     step: 2,
-    flipDuration: 650,
+    flipDuration: 900,
     enabled: intro.introState !== 'playing',
   })
 

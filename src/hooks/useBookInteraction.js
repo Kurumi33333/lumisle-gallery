@@ -7,7 +7,7 @@ import * as THREE from 'three'
  * Physical Tactile Interaction Controller for Lumisle Gallery book flipping.
  * Features:
  *  - Interactive Drag-to-Peel with spring completion (>0.38 progress or fling velocity)
- *  - Click-to-Flip with authentic 600ms cubic paper curve
+ *  - Click-to-Flip, one unhurried leaf turn (easing lives in the page kinematics)
  *  - Corner Hover Tease: distance-based dynamic 3D peel lifting on right bottom corner
  *  - Rapid Click Buffering: queues flips clicked during late animation (>0.7)
  *  - Full R3F mesh event handlers and global pointer drag capture
@@ -235,21 +235,21 @@ export function useBookInteraction({
       setCornerTease(0.0)
 
       let startTime = null
-      // Rapid flipping duration: 360ms if user has queued flips waiting, normal flipDuration (650ms) if leisure single flip
-      const duration = flipQueueRef.current.length > 0 ? 360 : flipDuration
+      // Queued clicks run faster so rapid flipping stays snappy; a single
+      // flip takes the full, unhurried duration (a paper leaf takes ~0.9s).
+      const duration = flipQueueRef.current.length > 0 ? 520 : flipDuration
 
       const step = (now) => {
         if (startTime === null) startTime = now
         const elapsed = now - startTime
         const rawT = Math.min(1.0, elapsed / duration)
 
-        // Paper turn ease curve (accelerates off table, glides across apex, eases gently into stack)
-        const easedT =
-          rawT < 0.5
-            ? 4 * rawT * rawT * rawT
-            : 1 - Math.pow(-2 * rawT + 2, 3) / 2
-
-        setMotionProgress(easedT)
+        // Progress is deliberately LINEAR in time. SkinnedDynamicPage already
+        // eases the root rotation (flipRotationProgress is a smoothstep) and
+        // drives the curl and hinge lift with sin(pi*p); also easing here
+        // doubled it, so the leaf idled for the first and last quarter and
+        // then whipped across the spine in the middle 250ms.
+        setMotionProgress(rawT)
 
         if (rawT < 1.0) {
           animFrameRef.current = requestAnimationFrame(step)
