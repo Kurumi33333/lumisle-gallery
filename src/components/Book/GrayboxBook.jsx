@@ -452,11 +452,11 @@ export function GrayboxBook({
   const minThick = MIN_BLOCK_THICKNESS
   const usableThick = TOTAL_BLOCK_THICK - 2 * minThick
 
-  const baseRatio = Math.max(0, Math.min(1.0, (currentPage - 1) / (TOTAL_PAGES - 1)))
+  const baseRatio = Math.max(0, Math.min(1.0, (currentPage - 1) / (TOTAL_PAGES - 2)))
   const targetPage = flipDirection > 0
     ? Math.min(TOTAL_PAGES, currentPage + 2)
     : Math.max(1, currentPage - 2)
-  const targetRatio = Math.max(0, Math.min(1.0, (targetPage - 1) / (TOTAL_PAGES - 1)))
+  const targetRatio = Math.max(0, Math.min(1.0, (targetPage - 1) / (TOTAL_PAGES - 2)))
 
   const activeRatio = useMemo(() => {
     if (!isFlipping && !isDragging && flipProgress < 0.0001) {
@@ -852,7 +852,7 @@ export function GrayboxBook({
     const motionP = THREE.MathUtils.clamp(flipProgressRef?.current ?? flipProgress, 0, 1)
     // While the opening riffle turns backward through authored spreads 8..1,
     // the paper mass moves from the left stack to the right stack.
-    const introRatio = (6 / (TOTAL_PAGES - 1)) * Math.max(0, 1 - f / 3.0)
+    const introRatio = (6 / (TOTAL_PAGES - 2)) * Math.max(0, 1 - f / 3.0)
     const frameRatio = isIntro
       ? introRatio
       : baseRatio + (targetRatio - baseRatio) * motionP

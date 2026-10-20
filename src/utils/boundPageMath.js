@@ -10,7 +10,9 @@ export const WING_PIVOT_X = 0.010
 // open spread has a narrow crease (about 4 mm at album scale) instead of a
 // 13 mm slot with the hinge plate visible.
 export const INNER_BLOCK_MARGIN = -0.0065
-export const MIN_BLOCK_THICKNESS = 0.003
+// A side with nothing left to turn holds only its fixed end sheet (page 1 on
+// the left, the last page on the right): a sliver, not a 3 mm block of paper.
+export const MIN_BLOCK_THICKNESS = 0.0008
 export const TOTAL_BLOCK_THICKNESS = 0.024
 
 const saturate = (x) => Math.min(1, Math.max(0, x))
@@ -62,8 +64,8 @@ export function pageGutterAnchor(side, thickness, wingTilt) {
 export function blockThicknessPair(pageIndex, totalPages, progress = 0, direction = 1) {
   const min = MIN_BLOCK_THICKNESS
   const usable = TOTAL_BLOCK_THICKNESS - 2 * min
-  const ratio = saturate((pageIndex - 1) / (totalPages - 1))
-  const target = saturate((pageIndex + (direction >= 0 ? 2 : -2) - 1) / (totalPages - 1))
+  const ratio = saturate((pageIndex - 1) / (totalPages - 2))
+  const target = saturate((pageIndex + (direction >= 0 ? 2 : -2) - 1) / (totalPages - 2))
   const blend = ratio + (target - ratio) * saturate(progress)
   return { left: min + usable * blend, right: min + usable * (1 - blend) }
 }
