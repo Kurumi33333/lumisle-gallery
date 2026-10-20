@@ -119,7 +119,7 @@ export const STUDIO_POSTFX = Object.freeze({
   vignetteDarkness: 0.5,
   grainOpacity: 0.022,
   // Grade: a touch more contrast, slightly less orange.
-  brightness: -0.01,
+  brightness: 0,
   contrast: 0.1,
   saturation: -0.06,
 })
