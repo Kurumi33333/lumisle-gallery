@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState, useEffect } from 'react'
+import React, { useMemo, useRef, useState, useEffect, useLayoutEffect } from 'react'
 import * as THREE from 'three'
 import { useTexture, useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -101,6 +101,7 @@ export function GrayboxBook({
   isFlipping = false,
   isDragging = false,
   flipDirection = 1, // 1 = forward (1->2), -1 = backward
+  cornerTeaseRef,
   cornerTease = 0,   // 0 to 1 hover corner lift factor
   currentPage = 1,   // Base page index
   onFlip,            // Interactive page click handler
@@ -363,14 +364,14 @@ export function GrayboxBook({
       frontCoverMesh: (() => {
         const scene=tunePart(frontCoverGltf.scene)
         if(EXTERIOR_PASS && typeof window!=='undefined') {
-          window.__P8_FRONT_CARVE__=carveAuthoredCoverScene(scene,'front',{clearSideBands:FILIGREE_PASS})
+          window.__P8_FRONT_CARVE__=carveAuthoredCoverScene(scene,'front',{clearSideBands:FILIGREE_PASS,clearEndBands:Number(new URLSearchParams(location.search).get('endband')??0.06)})
         }
         return scene
       })(),
       backCoverMesh: (() => {
         const scene=tunePart(backCoverGltf.scene)
         if(EXTERIOR_PASS && typeof window!=='undefined') {
-          window.__P8_BACK_CARVE__=carveAuthoredCoverScene(scene,'back',{clearSideBands:FILIGREE_PASS})
+          window.__P8_BACK_CARVE__=carveAuthoredCoverScene(scene,'back',{clearSideBands:FILIGREE_PASS,clearEndBands:Number(new URLSearchParams(location.search).get('endband')??0.06)})
         }
         return scene
       })(),
@@ -451,11 +452,11 @@ export function GrayboxBook({
   const minThick = MIN_BLOCK_THICKNESS
   const usableThick = TOTAL_BLOCK_THICK - 2 * minThick
 
-  const baseRatio = Math.max(0, Math.min(1.0, (currentPage - 1) / (TOTAL_PAGES - 1)))
+  const baseRatio = Math.max(0, Math.min(1.0, (currentPage - 1) / (TOTAL_PAGES - 2)))
   const targetPage = flipDirection > 0
     ? Math.min(TOTAL_PAGES, currentPage + 2)
     : Math.max(1, currentPage - 2)
-  const targetRatio = Math.max(0, Math.min(1.0, (targetPage - 1) / (TOTAL_PAGES - 1)))
+  const targetRatio = Math.max(0, Math.min(1.0, (targetPage - 1) / (TOTAL_PAGES - 2)))
 
   const activeRatio = useMemo(() => {
     if (!isFlipping && !isDragging && flipProgress < 0.0001) {
@@ -531,6 +532,17 @@ export function GrayboxBook({
     }
     return resolveTexture(currentRightTex)
   }, [isFlipping, isDragging, flipDirection, targetRightTex, currentRightTex, resolveTexture])
+
+  // Until the leaf has visibly lifted, the surface it is about to reveal keeps
+  // the spread it still shows: the leaf's first drawn frame lands one tick
+  // after the commit, and the revealed photo must not pop in ahead of it.
+  const leftHoldTex = useMemo(() => resolveTexture(currentLeftTex), [currentLeftTex, resolveTexture])
+  const rightHoldTex = useMemo(() => resolveTexture(currentRightTex), [currentRightTex, resolveTexture])
+  const LIFT_REVEAL_AT = 0.03
+  const LAND_SWAP_AT = 0.88
+  const landLatchRef = useRef({ on: false, page: 0 })
+  const leftLandTex = useMemo(() => resolveTexture(targetLeftTex), [targetLeftTex, resolveTexture])
+  const rightLandTex = useMemo(() => resolveTexture(targetRightTex), [targetRightTex, resolveTexture])
 
   const leftTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
@@ -662,6 +674,19 @@ export function GrayboxBook({
     ]
   }, [paperDeckleMaterial, rightTopMat])
 
+  // Bind the resting page surfaces in the SAME commit that shows/hides the
+  // turning leaf. Doing it later in useFrame left the old spread visible for a
+  // few frames after the leaf landed (A, then B), which read as page content
+  // flickering at the end of every flip.
+  useLayoutEffect(() => {
+    if (introAnimation?.introState === 'playing') return
+    // While a leaf is in the air the per-frame pass below owns the maps.
+    if (isFlipping || isDragging) return
+    leftTopMat.map = leftSurfaceTex
+    rightTopMat.map = rightSurfaceTex
+  }, [leftTopMat, rightTopMat, leftSurfaceTex, rightSurfaceTex,
+      isFlipping, isDragging, introAnimation?.introState])
+
   const dynamicPageVisible =
     isFlipping ||
     isDragging ||
@@ -731,7 +756,9 @@ export function GrayboxBook({
 
     // 1. Cover Opening Kinematics (0° closed on right -> 167° open on left)
     const cClamped = THREE.MathUtils.clamp(c, 0, 1)
-    const cEase = cClamped < 0.5 ? 4 * cClamped * cClamped * cClamped : 1 - Math.pow(-2 * cClamped + 2, 3) / 2
+    // gsap already eases coverOpenRef; a second cubic here squeezed the middle
+    // ~70deg of the swing into a few frames, so use the value directly.
+    const cEase = cClamped
     const coverStage = introCoverVisibility(cEase)
     // The closed metal board may shadow the desk. As it swings upright,
     // disable its enormous photographic cast shadow until nearly settled.
@@ -780,14 +807,18 @@ export function GrayboxBook({
       closedBackCoverMesh.visible = !original
     }
     if (closedSpineRef.current) {
-      closedSpineRef.current.visible = cEase < 0.15
+      // Rounded spine sinks into the gutter instead of popping out at 0.15.
+      const sink = THREE.MathUtils.clamp((cEase - 0.04) / 0.3, 0, 1)
+      const k = 1 - sink * sink * (3 - 2 * sink)
+      closedSpineRef.current.visible = cEase < 0.36
+      closedSpineRef.current.scale.set(0.25 + 0.75 * k, 0.25 + 0.75 * k, 1)
     }
     if (closedGiltPaperRef.current) {
       closedGiltPaperRef.current.visible =
         cEase < CLOSED_GILT_EDGE.startHiddenAboveEase
     }
     if (openGutterRef.current) {
-      openGutterRef.current.visible = cEase >= 0.15
+      openGutterRef.current.visible = cEase >= 0.04
     }
     if (leftLinerRef.current) {
       leftLinerRef.current.visible = coverStage.leftStack
@@ -827,7 +858,7 @@ export function GrayboxBook({
     const motionP = THREE.MathUtils.clamp(flipProgressRef?.current ?? flipProgress, 0, 1)
     // While the opening riffle turns backward through authored spreads 8..1,
     // the paper mass moves from the left stack to the right stack.
-    const introRatio = (6 / (TOTAL_PAGES - 1)) * Math.max(0, 1 - f / 3.0)
+    const introRatio = (6 / (TOTAL_PAGES - 2)) * Math.max(0, 1 - f / 3.0)
     const frameRatio = isIntro
       ? introRatio
       : baseRatio + (targetRatio - baseRatio) * motionP
@@ -889,12 +920,28 @@ export function GrayboxBook({
         rightBlockMeshRef.current.scale.y = frameRightThick
         rightBlockMeshRef.current.position.y = COVER_THICK / 2 + frameRightThick / 2
       }
-      if (leftTopMat.map !== leftSurfaceTex) {
-        leftTopMat.map = leftSurfaceTex
+      const moving = isFlipping || isDragging
+      const lifted = motionP > LIFT_REVEAL_AT
+      // The landing side switches to the leaf's own photo just before touchdown:
+      // the leaf settles under the bound crown for the last frames, and the old
+      // spread must not show through there (A flashing before B).
+      const landing = motionP > LAND_SWAP_AT
+      // Once the landing photo is down it stays down until the new page has
+      // committed, even if the 60fps progress ref is zeroed a tick earlier.
+      const latch = landLatchRef.current
+      if (!moving || latch.page !== currentPage) latch.on = false
+      if (moving && landing) { latch.on = true; latch.page = currentPage }
+      const landed = landing || latch.on
+      const wantLeft = moving && flipDirection < 0 && !lifted && !latch.on ? leftHoldTex
+        : moving && flipDirection > 0 && landed ? leftLandTex : leftSurfaceTex
+      const wantRight = moving && flipDirection > 0 && !lifted && !latch.on ? rightHoldTex
+        : moving && flipDirection < 0 && landed ? rightLandTex : rightSurfaceTex
+      if (leftTopMat.map !== wantLeft) {
+        leftTopMat.map = wantLeft
         // The map is always non-null, so this does not change the shader variant.
       }
-      if (rightTopMat.map !== rightSurfaceTex) {
-        rightTopMat.map = rightSurfaceTex
+      if (rightTopMat.map !== wantRight) {
+        rightTopMat.map = wantRight
         // Texture uniform change only: no shader recompilation per photo.
       }
     }
@@ -1374,6 +1421,7 @@ export function GrayboxBook({
         leftHeight={dynamicLeftHeight}
         rightHeight={dynamicRightHeight}
         cornerTease={cornerTease}
+        cornerTeaseRef={cornerTeaseRef}
         castShadow={false}
         receiveShadow
       />

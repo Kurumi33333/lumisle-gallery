@@ -18,15 +18,16 @@ export const MOTION = Object.freeze({
     hoverAt: 0.3, hoverFor: 1.7, hoverEase: 'power3.out',
     lightFor: 1.7, lightEase: 'sine.inOut',
     // The cover starts while the album is still rising, then swings open.
-    coverAt: 1.0, coverFor: 1.5, coverEase: 'power2.inOut',
+    coverAt: 1.0, coverFor: 1.9, coverEase: 'power2.inOut',
     // Leaves turn at the same ~0.8s cadence as a click flip.
-    cascadeAt: 2.5, cascadeFor: 2.4, cascadeEase: 'none',
-    uiAt: 4.0, uiFor: 0.9, uiStagger: 0.12, uiEase: 'expo.out',
+    cascadeAt: 2.9, cascadeFor: 2.4, cascadeEase: 'none',
+    uiAt: 4.4, uiFor: 0.9, uiStagger: 0.12, uiEase: 'expo.out',
     hintFadeAt: 3.9, hintFadeFor: 0.5, hintEase: 'sine.out',
   }),
   wand: Object.freeze({
     appearEase: 'power3.out',
     drawEase: 'sine.inOut',
+    sigilEase: 'power2.out',
     flashEase: 'expo.out',
     burstUpEase: 'expo.out',
     burstDownEase: 'power2.in',

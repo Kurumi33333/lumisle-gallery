@@ -294,6 +294,28 @@ body,
   transform-origin: center;
   animation: book-loading-glow 1.2s ease-in-out infinite alternate;
 }
+.scene-loading-bar {
+  display: block;
+  margin-top: 11px;
+  width: min(180px, 40vw);
+  height: 2px;
+  background: rgba(211, 180, 138, 0.18);
+  overflow: hidden;
+}
+.scene-loading-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #b99b76, #ecd4ad);
+  transform-origin: left center;
+  transform: scaleX(var(--load-pct, 0));
+  transition: transform 260ms ease-out;
+}
+.scene-loading-percent {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: #c5aa88;
+  font-variant-numeric: tabular-nums;
+}
 @keyframes book-loading-glow {
   0% { opacity: 0.3; transform: scaleX(0.72); }
   100% { opacity: 1; transform: scaleX(1); }

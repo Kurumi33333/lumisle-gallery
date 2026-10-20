@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { OliveSprigs } from './OliveSprigs'
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
+import { loadGate, compileForComposer } from '../utils/loadGate.js'
 
 /**
  * ScenePropsV2 — independent PBR props, native 1K material sets, grounded poses.
@@ -77,16 +78,56 @@ function buildAssetPivot(scene, selection, orient, fitAxis, targetSize) {
   model.traverse((object) => {
     if (!object.isMesh) return
     object.castShadow = true
-    object.receiveShadow = true
+    // The camera body self-shadows into a hatched acne pattern under the key
+    // (bright/dark stripes on its underside); it is too small to need it.
+    object.receiveShadow = object.material?.name !== 'Camera_01_body'
+    // The authored flame is an opaque black card with a flame photo on it.
+    // Lit, the black card catches the key light and reads as a grey square;
+    // additive and unlit, only the flame itself remains.
+    if (object.material?.name === 'brass_candleholders_flame') {
+      object.material = new THREE.MeshBasicMaterial({
+        name: 'brass_candleholders_flame',
+        map: object.material.map,
+        side: THREE.DoubleSide,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      })
+      object.castShadow = false
+      object.receiveShadow = false
+      return
+    }
     // Preserve GLTF PBR materials, baseColor, roughness, alpha and textures.
     for (const mat of (Array.isArray(object.material) ? object.material : [object.material])) {
       if (!mat) continue
+      // A mirror-smooth GGX lobe under the studio key/HDRI blows out to flat
+      // white patches (camera strap, lens, flame holder); keep a floor.
+      if (mat.roughness !== undefined) {
+        mat.roughness = Math.max(mat.roughness, MIN_PROP_ROUGHNESS)
+      }
       for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
         if (mat[key]) mat[key].anisotropy = Math.min(8, mat[key].anisotropy || 8)
       }
     }
   })
   return oriented
+}
+
+const MIN_PROP_ROUGHNESS = 0.3
+// Material.clone() does not carry onBeforeCompile, so this runs on the clones.
+function guardPropShader(mat) {
+  if (mat.roughness === undefined || mat.isMeshBasicMaterial) return
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      // roughness is a multiplier of the roughnessMap; floor the product too.
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+ roughnessFactor = max(roughnessFactor, ${MIN_PROP_ROUGHNESS.toFixed(3)});`
+      )
+  }
+  mat.customProgramCacheKey = () => 'guard' + MIN_PROP_ROUGHNESS
 }
 
 const REVEAL_MS = 650
@@ -114,11 +155,12 @@ function usePropReveal(object) {
         ? node.material.map((m) => m.clone())
         : node.material.clone()
       for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+        guardPropShader(mat)
         fades.push({ mat, transparent: mat.transparent, opacity: mat.opacity })
-        mat.transparent = true
-        mat.opacity = 0
       }
     })
+    const restoreShadow = []
+    object.traverse((node) => { if (node.isMesh) restoreShadow.push(node) })
     const current = state.current
     current.fades = fades
     current.startedAt = 0
@@ -126,18 +168,41 @@ function usePropReveal(object) {
     object.visible = false
 
     let cancelled = false
+    let unsubscribe = null
+    loadGate.propPending()
     const reveal = () => {
       if (cancelled) return
       object.visible = true
-      current.startedAt = performance.now()
+      // Revealed behind the loading screen: no fade needed. Late arrivals
+      // (after the gate opened) still fade in so they never pop.
+      if (current.lateReveal) {
+        // Only a prop that arrives after the opening fades in (one recompile
+        // for the transparent variant); the normal path reveals untouched.
+        for (const { mat } of fades) { mat.transparent = true; mat.opacity = 0; mat.needsUpdate = true }
+        current.startedAt = performance.now()
+      } else {
+        for (const node of restoreShadow) node.castShadow = node.userData.revealCastShadow
+        current.done = true
+      }
       invalidate()
     }
-    const compile = gl.compileAsync
-      ? gl.compileAsync(object, camera, scene).catch(() => {})
-      : Promise.resolve()
-    Promise.race([compile, new Promise((r) => setTimeout(r, REVEAL_COMPILE_TIMEOUT_MS))]).then(reveal)
+    // Compiled and ready: hold hidden until the whole scene is ready together.
+    const settled = () => {
+      if (cancelled) return
+      current.lateReveal = loadGate.isOpen()
+      loadGate.propSettled()
+      if (loadGate.isOpen()) { reveal(); return }
+      unsubscribe = loadGate.subscribe(() => {
+        if (!loadGate.isOpen()) return
+        unsubscribe?.(); unsubscribe = null
+        reveal()
+      })
+    }
+    const compile = compileForComposer(gl, object, camera, scene)
+    Promise.race([compile, new Promise((r) => setTimeout(r, REVEAL_COMPILE_TIMEOUT_MS))]).then(settled)
     return () => {
       cancelled = true
+      unsubscribe?.()
       for (const { mat } of fades) mat.dispose()
     }
   }, [object, gl, camera, scene, invalidate])
@@ -180,6 +245,15 @@ function PBRAsset({ asset, names, orient = [0, 0, 0], fitAxis = 'maxHorizontal',
   return <primitive object={object} />
 }
 
+// Counts a prop as outstanding while its GLB/textures are still loading.
+function PropPending() {
+  useEffect(() => {
+    loadGate.propPending()
+    return () => loadGate.propSettled()
+  }, [])
+  return null
+}
+
 function StudioRig({ target, reference, pose, onPick, children }) {
   return (
     <group
@@ -193,7 +267,7 @@ function StudioRig({ target, reference, pose, onPick, children }) {
     >
       {/* Own boundary: each prop appears as soon as it is ready instead of
           the whole set waiting for the slowest GLB. */}
-      <Suspense fallback={null}>{children}</Suspense>
+      <Suspense fallback={<PropPending />}>{children}</Suspense>
     </group>
   )
 }
@@ -304,6 +378,7 @@ function OliveVase() {
 
 function AllPropsMounted({ onPropsReady }) {
   useEffect(() => {
+    loadGate.propsMounted()
     onPropsReady?.()
     if (window.__CODEC_BENCH__) {
       window.__CODEC_BENCH__.allPropsCommittedMs = Math.round(performance.now())

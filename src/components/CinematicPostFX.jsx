@@ -19,16 +19,19 @@ import { STUDIO_POSTFX } from '../utils/studioLook.js'
  * Default studio chain: ambient occlusion first (so bloom and grain sit on the
  * finished, grounded image), then bloom, vignette and grain.
  */
+// N8AO is opt-in (?ao=1): at full resolution it costs ~5 ms/frame and leaves
+// white/red speckle along depth edges (under the book, beside the camera).
+const AO_ENABLED = typeof location !== 'undefined' && new URLSearchParams(location.search).get('ao') === '1'
 function StudioPostFX() {
   const ao = STUDIO_POSTFX.ao
   return (
     <EffectComposer disableNormalPass multisampling={0}>
-      <N8AO
+      {AO_ENABLED && <N8AO
         aoRadius={ao.aoRadius}
         distanceFalloff={ao.distanceFalloff}
         intensity={ao.intensity}
         quality={ao.quality}
-      />
+      />}
       <Bloom
         intensity={STUDIO_POSTFX.bloomIntensity}
         luminanceThreshold={STUDIO_POSTFX.bloomThreshold}

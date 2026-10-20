@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { flushSync } from 'react-dom'
 import * as THREE from 'three'
 import { MOTION } from '../utils/motion.js'
 
@@ -114,7 +115,17 @@ export function useBookInteraction({
   const setCornerTease = useCallback((val) => {
     const clamped = Math.max(0, Math.min(1.0, val))
     cornerTeaseRef.current = clamped
+    teaseVisibleRef.current = clamped > 0.001
     setCornerTeaseState(clamped)
+  }, [])
+
+  const teaseVisibleRef = useRef(false)
+  const publishTeaseEdge = useCallback((val) => {
+    const visible = val > 0.001
+    if (visible !== teaseVisibleRef.current) {
+      teaseVisibleRef.current = visible
+      setCornerTeaseState(visible ? Math.max(val, 0.002) : 0)
+    }
   }, [])
 
   // Navigation limits
@@ -147,10 +158,12 @@ export function useBookInteraction({
           next = 0.0
         }
         cornerTeaseRef.current = next
-        setCornerTeaseState(next)
+        // The curl itself is read from the ref every frame; React only needs to
+        // know when the dynamic leaf must be mounted (0 <-> >0).
+        publishTeaseEdge(next)
       } else if (current !== target) {
         cornerTeaseRef.current = target
-        setCornerTeaseState(target)
+        publishTeaseEdge(target)
       }
 
       teaseAnimFrameRef.current = requestAnimationFrame(stepTease)
@@ -235,15 +248,17 @@ export function useBookInteraction({
       targetCornerTeaseRef.current = 0.0
       setCornerTease(0.0)
 
-      let startTime = null
-      // Queued clicks run faster so rapid flipping stays snappy; a single
-      // flip takes the full, unhurried duration (a paper leaf takes ~0.9s).
-      const duration = flipQueueRef.current.length > 0 ? MOTION.flip.queuedMs : flipDuration
+      let last = null
+      let rawT = 0
 
       const step = (now) => {
-        if (startTime === null) startTime = now
-        const elapsed = now - startTime
-        const rawT = Math.min(1.0, elapsed / duration)
+        // Integrate progress per frame so the speed can change mid-flip: the
+        // moment further clicks are waiting, the leaf in the air speeds up
+        // instead of finishing its slow turn first.
+        const dt = last === null ? 0 : Math.min(64, now - last)
+        last = now
+        const duration = flipQueueRef.current.length > 0 ? MOTION.flip.queuedMs : flipDuration
+        rawT = Math.min(1.0, rawT + dt / duration)
 
         // Progress is deliberately LINEAR in time. SkinnedDynamicPage already
         // eases the root rotation (flipRotationProgress is a smoothstep) and
@@ -273,9 +288,19 @@ export function useBookInteraction({
    */
   const handleFlipComplete = useCallback(
     (dir) => {
-      // 1. Synchronously advance page
-      setPage((p) => (dir > 0 ? Math.min(maxPage, p + step) : Math.max(minPage, p - step)))
-      setFlipProgress(0.0)
+      // 1. Commit the new page and the reset progress together, and only then
+      // zero the 60fps ref. The leaf keeps its landed pose (identical to the
+      // new resting page) until the static surfaces carry the new spread, so
+      // the old spread is never exposed for a frame.
+      flushSync(() => {
+        setPage((p) => (dir > 0 ? Math.min(maxPage, p + step) : Math.max(minPage, p - step)))
+        setFlipProgressState(0.0)
+        if (flipQueueRef.current.length === 0) {
+          setIsFlippingState(false)
+          setIsDraggingState(false)
+        }
+      })
+      flipProgressRef.current = 0.0
 
       // 2. Process queued rapid clicks
       if (flipQueueRef.current.length > 0) {
@@ -709,6 +734,7 @@ export function useBookInteraction({
     isDragging,
     flipDirection,
     cornerTease,
+    cornerTeaseRef,
 
     // Navigation limits
     canFlipNext,

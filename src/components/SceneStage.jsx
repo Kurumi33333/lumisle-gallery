@@ -1,19 +1,22 @@
 import React, { Suspense, useMemo, useEffect, useRef, useState, useCallback } from 'react'
 import * as THREE from 'three'
 import { useThree, useFrame } from '@react-three/fiber'
-import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls, Environment } from '@react-three/drei'
+import { Bvh, useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls, Environment } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
+import { createLeafProbe } from './Book/SkinnedDynamicPage'
 import { RelicStudioReflections } from './RelicStudioReflections'
 import { ScenePropsV2 } from './ScenePropsV2'
 import { introGlowIntensity, settledGlowIntensity } from '../utils/introLighting.js'
 import { heroFraming } from '../utils/heroComposition.js'
 import { isObliqueCamera, obliqueFraming, OBLIQUE_CAMERA } from '../utils/obliqueFraming.js'
 import { isFrontCamera, frontFraming, FRONT_CAMERA } from '../utils/frontFraming.js'
+import { loadGate, useLoadGate, compileForComposer } from '../utils/loadGate.js'
 import { HEIRLOOM_PASS, heirloomCameraScale } from '../utils/heirloomPage.js'
 
 const OBLIQUE_CAMERA_ACTIVE = typeof window !== 'undefined' && isObliqueCamera(window.location.search)
 const FRONT_CAMERA_ACTIVE = typeof window !== 'undefined' && isFrontCamera(window.location.search)
 import { CinematicPostFX } from './CinematicPostFX'
+import { StudioAtmosphere } from './StudioAtmosphere'
 import { ArcaneFX } from './ArcaneFX'
 import { MagicWandIntro } from './MagicWandIntro'
 import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE, P2_BOUNCE, P2_KICKER } from '../utils/p1Lighting.js'
@@ -41,6 +44,9 @@ const BASE_VFOV = 19.805 // Degrees, 58mm lens on 36x20.25mm 16:9 gate
  * Supports interactive camera optical zoom.
  */
 const MATTE_DESK = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('desk') !== 'classic'
+// Offline-rendered desk plate (Blender Cycles) behind the realtime book. ?plate=0 restores the live desk and props.
+const PLATE_BG = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('plate') !== '0'
+const PLATE_ASPECT = 16 / 9
 const HERO_LOOK = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('look') === 'hero'
 const RELIC_LOOK = typeof window !== 'undefined' && ['relic', 'hero'].includes(new URLSearchParams(window.location.search).get('look'))
 
@@ -333,6 +339,55 @@ function DeskLightPool() {
   )
 }
 
+/**
+ * The plate is rendered from the master camera, so it hangs on the camera and
+ * "covers" the view at any aspect. A ShadowMaterial plane on the desk lets the
+ * realtime book still cast its shadow onto the pre-rendered wood.
+ */
+function PlateBackdrop() {
+  const tex = useTexture('/textures/desk_plate.webp')
+  const front = useRef()
+  const back = useRef()
+  const { camera, scene } = useThree()
+  useMemo(() => { tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8 }, [tex])
+  const DIST = 20
+  useFrame(() => {
+    const f = front.current, bk = back.current
+    if (!f || !bk) return
+    if (camera.parent !== scene) scene.add(camera)
+    if (f.parent !== camera) { camera.add(f); camera.add(bk) }
+    const h = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / (camera.zoom || 1)
+    const w = h * camera.aspect
+    // The camera locks its horizontal FOV, which is the plate's own, so the plate
+    // always fits the width. Taller screens get a dark wood-toned fill behind it.
+    f.scale.set(w, w / PLATE_ASPECT, 1)
+    const cover = Math.max(w / PLATE_ASPECT, h)
+    bk.scale.set(cover * PLATE_ASPECT * 1.15, cover * 1.15, 1)
+  })
+  useEffect(() => () => { for (const m of [front.current, back.current]) m?.parent?.remove(m) }, [])
+  return (
+    <>
+      <mesh ref={back} position={[0, 0, -DIST - 0.01]} renderOrder={-1001} frustumCulled={false}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial color="#2e180d" toneMapped={false} depthWrite={false} depthTest={false} />
+      </mesh>
+      <mesh ref={front} position={[0, 0, -DIST]} renderOrder={-1000} frustumCulled={false}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial map={tex} toneMapped={false} depthWrite={false} depthTest={false} />
+      </mesh>
+    </>
+  )
+}
+
+function PlateShadowCatcher() {
+  return (
+    <mesh position={[0, 0.0006, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <planeGeometry args={[5, 5]} />
+      <shadowMaterial transparent opacity={0.42} color="#1a0d05" />
+    </mesh>
+  )
+}
+
 function DeskFallback({ lighting }) {
   return (
     <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -343,6 +398,51 @@ function DeskFallback({ lighting }) {
   )
 }
 
+// Marks a gate source ready once its Suspense sibling has resolved.
+function GateReady({ name }) {
+  useEffect(() => { loadGate.mark(name) }, [name])
+  return null
+}
+
+// After every asset is in, compile the whole scene (HDRI-lit materials, lights,
+// shadows) off the critical path so the first revealed frame and the cover-open
+// moment never pay for shader compilation.
+function GateWarmUp() {
+  const { gl, scene, camera, invalidate } = useThree()
+  const { ready } = useLoadGate()
+  const started = useRef(false)
+  const needed = ['book', 'env', 'desk', 'props']
+  const all = needed.every((n) => ready.includes(n))
+  useEffect(() => {
+    if (!all || started.current) return
+    started.current = true
+    let cancelled = false
+    const compile = compileForComposer(gl, scene, camera, scene)
+    Promise.race([compile, new Promise((r) => setTimeout(r, 4000))]).then(() => {
+      if (cancelled) return
+      // The turning leaf is invisible until its first turn, and its sheet
+      // shader would otherwise compile then (the cover-open hitch). Park a
+      // throwaway sheet that shares the leaf's program in the scene for a few
+      // frames, behind the loading screen, so every pass draws it once.
+      const probe = createLeafProbe(null)
+      probe.mesh.position.set(0, 0.02, 0.1)
+      scene.add(probe.mesh)
+      let frames = 0
+      const step = () => {
+        if (cancelled) return
+        invalidate()
+        if (++frames < 4) { requestAnimationFrame(step); return }
+        scene.remove(probe.mesh)
+        probe.dispose()
+        loadGate.mark('warm')
+      }
+      requestAnimationFrame(step)
+    })
+    return () => { cancelled = true }
+  }, [all, gl, scene, camera, invalidate])
+  return null
+}
+
 export function SceneStage({
   flipProgress = 0,
   flipProgressRef,
@@ -350,6 +450,7 @@ export function SceneStage({
   isDragging = false,
   flipDirection = 1,
   cornerTease = 0,
+  cornerTeaseRef,
   currentPage = 1,
   onFlip,
   rightBlockProps,
@@ -360,11 +461,12 @@ export function SceneStage({
   introAnimation,
   performanceMode = 'classic',
   disableSunShadows = false,
-  disableProps = false,
+  disableProps: disablePropsProp = false,
   onBookReady,
   onPropsReady,
 }) {
   const { gl } = useThree()
+  const disableProps = disablePropsProp || PLATE_BG
 
   const {
     selectedTarget = 'book',
@@ -387,6 +489,7 @@ export function SceneStage({
   const plantRigRef = useRef()
   const keyLightRigRef = useRef()
   const keySunRef = useRef()
+  const wandLightRef = useRef()
 
   // The main book is available as soon as the rig mounts. Its opening
   // cinematic has a separate gate: pages 3-8 must actually be decoded.
@@ -397,13 +500,22 @@ export function SceneStage({
     onBookReady?.()
   }, [bookRigNode, onBookReady])
 
+  useEffect(() => {
+    if (bookRigNode && introAssetsStatus !== 'loading') loadGate.mark('book')
+  }, [bookRigNode, introAssetsStatus])
+  useEffect(() => {
+    if (!STUDIO_ACTIVE) loadGate.mark('env')
+    if (disableProps) { loadGate.skipProps() }
+  }, [disableProps])
+  const { open: gateOpen } = useLoadGate()
+
   const introStartedRef = useRef(false)
   useEffect(() => {
-    if (!bookRigNode || introAssetsStatus === 'loading' || introStartedRef.current) return
+    if (!bookRigNode || introAssetsStatus === 'loading' || !gateOpen || introStartedRef.current) return
     introStartedRef.current = true
     if (introAssetsStatus === 'ready') introAnimation?.onSceneReady?.()
     else introAnimation?.skipIntro?.()
-  }, [bookRigNode, introAssetsStatus, introAnimation?.onSceneReady, introAnimation?.skipIntro])
+  }, [bookRigNode, introAssetsStatus, gateOpen, introAnimation?.onSceneReady, introAnimation?.skipIntro])
 
   // On the performance path prioritize the entire opening book timeline,
   // before decoding five decorative GLBs or compiling their PBR textures.
@@ -411,11 +523,11 @@ export function SceneStage({
   const [loadProps, setLoadProps] = useState(false)
   useEffect(() => {
     if (!bookRigNode || loadProps || disableProps) return
-    if (performanceMode !== 'classic' && introAnimation?.introState === 'playing') return
-    const delay = performanceMode === 'classic' ? 0 : 250
-    const timer = setTimeout(() => setLoadProps(true), delay)
+    // Props are part of the load gate now: fetch them right away, in parallel
+    // with the book's own photo preload, so the opening starts with everything.
+    const timer = setTimeout(() => setLoadProps(true), 0)
     return () => clearTimeout(timer)
-  }, [bookRigNode, loadProps, disableProps, performanceMode, introAnimation?.introState])
+  }, [bookRigNode, loadProps, disableProps])
 
   // Keep the shadow pipeline stable for the entire animation. Switching
   // WebGLRenderer.shadowMap.enabled at the 4s boundary flashed the whole
@@ -544,6 +656,7 @@ export function SceneStage({
             environmentIntensity={STUDIO_ENVIRONMENT.intensity}
             environmentRotation={[0, STUDIO_ENVIRONMENT.rotationY, 0]}
           />
+          <GateReady name="env" />
         </Suspense>
       )}
 
@@ -644,10 +757,21 @@ export function SceneStage({
       {/* SCENE SURFACES & SHADOWS */}
       {/* ========================================================= */}
       {/* Do not block the hero book on 2K desk map decoding. */}
+      {PLATE_BG ? (
+        <Suspense fallback={null}>
+          <PlateBackdrop />
+          <PlateShadowCatcher />
+          <GateReady name="desk" />
+        </Suspense>
+      ) : (
       <Suspense fallback={<DeskFallback lighting={lighting} />}>
         <DeskSurface lighting={lighting} />
+        <GateReady name="desk" />
       </Suspense>
-      {STUDIO_ACTIVE && <DeskLightPool />}
+      )}
+      <GateWarmUp />
+      {STUDIO_ACTIVE && !PLATE_BG && <DeskLightPool />}
+      {STUDIO_ACTIVE && performanceMode !== 'classic' && <StudioAtmosphere />}
 
       {/* Soft warm contact shadows under floating book on desk */}
       <ContactShadows
@@ -681,6 +805,7 @@ export function SceneStage({
             setSelectedTarget?.('book')
           }}
         >
+          <Bvh firstHitOnly>
           {/* Unified High-Definition 3D Grimoire Album: starts closed on desk, smoothly opens with cascading page riffle */}
           <GrayboxBook
             flipProgress={flipProgress}
@@ -689,6 +814,7 @@ export function SceneStage({
             isDragging={isDragging}
             flipDirection={flipDirection}
             cornerTease={cornerTease}
+            cornerTeaseRef={cornerTeaseRef}
             currentPage={currentPage}
             onFlip={onFlip}
             rightBlockProps={rightBlockProps}
@@ -696,6 +822,7 @@ export function SceneStage({
             introAnimation={introAnimation}
             onIntroAssetsStatus={setIntroAssetsStatus}
           />
+          </Bvh>
         </group>
       </FloatingMagicBookRig>
 
@@ -704,6 +831,7 @@ export function SceneStage({
       {/* Defer the 22MB props model until the main book is mounted. */}
       <Suspense fallback={null}>
         {loadProps && !disableProps && (
+          <Bvh firstHitOnly>
           <ScenePropsV2
             cameraRigRef={cameraRigRef}
             bookStackRigRef={bookStackRigRef}
@@ -714,6 +842,7 @@ export function SceneStage({
             objects={objects}
             onPropsReady={onPropsReady}
           />
+          </Bvh>
         )}
       </Suspense>
 
@@ -743,8 +872,10 @@ export function SceneStage({
           bloomOnly={MAGIC_ACTIVE && !MOOD_ACTIVE && !STUDIO_ACTIVE} />
       )}
       {MAGIC_ACTIVE && <ArcaneFX />}
+      {/* Permanent: light count must never change mid-session (full recompile). */}
+      <pointLight ref={wandLightRef} name="WandTipLight" color="#ffc27a" intensity={0} distance={0.4} decay={2} />
       {introAnimation?.introState === 'playing' && introAnimation?.wandRef && (
-        <MagicWandIntro introAnimation={introAnimation} />
+        <MagicWandIntro introAnimation={introAnimation} tipLightRef={wandLightRef} />
       )}
 
       {/* ========================================================= */}

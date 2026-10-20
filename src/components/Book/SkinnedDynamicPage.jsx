@@ -1,40 +1,217 @@
-import React, { useMemo, useRef, useEffect } from 'react'
+import React, { useMemo, useRef, useEffect, useLayoutEffect } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { flipRotationProgress } from '../../utils/flipKinematics.js'
-import { PAGE_WIDTH, PAGE_LENGTH, PAGE_THICKNESS, restingPageSlope } from '../../utils/boundPageMath.js'
-import { turningLeafTangent, turningLeafRoll } from '../../utils/turningLeafProfile.js'
+import { PAGE_WIDTH, PAGE_LENGTH, PAGE_THICKNESS } from '../../utils/boundPageMath.js'
 
-const NUM_BONES = 32
-const PAGE_W = PAGE_WIDTH
-const PAGE_H = PAGE_LENGTH
-const SEG_X = 48      // High-resolution subdivision along width for organic cotton flex
-const SEG_Z = 24      // High-resolution subdivision along length for smooth corner roll
+/**
+ * Turning leaf.
+ *
+ * The deformation is a port of cijjas/page-turn-book (MIT, Copyright (c) cijjas),
+ * itself based on the magazine at paper.design/mono: one flat sheet whose
+ * vertices are folded, curled and bent in the vertex shader, so the paper is
+ * never a rigid hinge-and-bones chain. See THIRD_PARTY_NOTICES.md.
+ *
+ * What differs from upstream: the sheet lives in the album's own gutter space
+ * (hinge anchors, wing tilt and resting-crown profile come from the book), the
+ * progress is supplied by useBookInteraction (or the intro timeline) instead
+ * of an internal tween, and the curl is a per-flip random corner roll rather
+ * than a pointer projection.
+ */
 const RELIC_LOOK = typeof window !== 'undefined' &&
   ['relic', 'hero'].includes(new URLSearchParams(window.location.search).get('look'))
 
-// ?curl=legacy isolates the former inward curl for visual A/B regression.
-const MOTION_SIGN = typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('curl') === 'legacy' ? 1 : -1
-// ?leafShape=classic isolates the old cylindrical silhouette for a same-build A/B.
-const LEAF_SHAPE = typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('leafShape') === 'classic'
-    ? 'classic' : 'swept'
+const PAGE_W = PAGE_WIDTH
+const ASPECT = PAGE_LENGTH / PAGE_WIDTH
+const HALF = ASPECT / 2
+const LEAF_LIFT = 0.0012
+const SEG_X = 64
+const SEG_Y = Math.round(SEG_X * ASPECT)
+
+// Upstream curl tuning (engine.js DEFAULT_CONFIG.curl / hover).
+const CURL = { angleMaxDeg: 45, curlArc: 0.88, curlArcJitter: 0.2, curlAngleJitter: 0.3, curlTiltJitterDeg: 6, cornerRollMax: 2.3, curveSmoothTime: 0.5 }
+const HOVER_PROGRESS = 0.03
+
+// Fitted to restingPageLift() so the leaf leaves and meets the bound sheets
+// without a step (values are in page widths; upstream's defaults are for a
+// loose magazine and sit far higher).
+const SHAPE = { liftMaxX: 0.15, liftMaxZ: 0.0216, liftDipX: 0.58, liftDipZ: 0.01, liftMidX: 0.72, liftMidZ: 0.00466, liftEdgeZ: 0.00202, wrinkle: 0.05 }
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const lerp = (a, b, t) => a + (b - a) * t
+
+const VERTEX = /* glsl */`
+  const float SHEET_ASPECT = ${ASPECT.toFixed(5)};
+  const float NORMAL_EPSILON = 0.03;
+  const float HALF_PI = 1.57079633;
+  uniform float LIFT_MAX_X, LIFT_MAX_Z, LIFT_DIP_X, LIFT_DIP_Z, LIFT_MID_X, LIFT_MID_Z, LIFT_EDGE_Z, DEFORM;
+  uniform float uFlipProgress, uWrinkleSide, uBendAngle, uDirection;
+  uniform vec2 uFold, uCurl, uFlipRotation;
+  attribute vec3 aNoise;
+
+  vec3 _sheetPosition(vec2 uv, float rawNoise) {
+    float flatX = uv.x;
+    float flatY = (uv.y - 0.5) * SHEET_ASPECT;
+    float wrinkle = mix(rawNoise, 1.0 - rawNoise, uFlipProgress) - 0.5;
+    wrinkle *= smoothstep(0.0, 0.35, uv.x) * DEFORM;
+
+    float lift;
+    if (uv.x <= LIFT_MAX_X) lift = LIFT_MAX_Z * sin(uv.x / LIFT_MAX_X * HALF_PI);
+    else if (uv.x <= LIFT_DIP_X) lift = mix(LIFT_MAX_Z, LIFT_DIP_Z, smoothstep(LIFT_MAX_X, LIFT_DIP_X, uv.x));
+    else if (uv.x <= LIFT_MID_X) lift = mix(LIFT_DIP_Z, LIFT_MID_Z, smoothstep(LIFT_DIP_X, LIFT_MID_X, uv.x));
+    else lift = mix(LIFT_MID_Z, LIFT_EDGE_Z, 1.0 - cos((uv.x - LIFT_MID_X) / (1.0 - LIFT_MID_X) * HALF_PI));
+
+    float localU =  flatX * uFold.x + flatY * uFold.y;
+    float localV = -flatX * uFold.y + flatY * uFold.x;
+    float beyond = max(0.0, localU - uCurl.x);
+    float angle = beyond / uCurl.y * uBendAngle;
+    float sinc = abs(angle) < 1e-4 ? 1.0 : sin(angle) / angle;
+    float versine = abs(angle) < 1e-4 ? 0.0 : (1.0 - cos(angle)) / angle;
+    float curledU = localU - beyond + beyond * sinc;
+    float pz = -uDirection * beyond * versine;
+    float px = curledU * uFold.x - localV * uFold.y;
+    float py = curledU * uFold.y + localV * uFold.x;
+
+    vec3 p = vec3(px * uFlipRotation.x - pz * uFlipRotation.y, py, px * uFlipRotation.y + pz * uFlipRotation.x);
+    p.z += lift + uWrinkleSide * wrinkle;
+    return p;
+  }
+  vec3 _sheetP;
+`
+
+const FRAGMENT = /* glsl */`
+  uniform sampler2D uBackMap;
+  uniform float PAPER_TRANSPARENCY;
+`
+
+let sheetGeometry = null
+function getSheetGeometry() {
+  if (sheetGeometry) return sheetGeometry
+  const geo = new THREE.PlaneGeometry(1, ASPECT, SEG_X, SEG_Y)
+  const uv = geo.attributes.uv
+  const count = uv.count
+  // Baked value-noise, so each vertex wrinkles the same way every frame.
+  const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) }
+  const value = (x, y) => {
+    const cx = Math.floor(x), cy = Math.floor(y), fx = x - cx, fy = y - cy
+    const bx = fx * fx * (3 - 2 * fx), by = fy * fy * (3 - 2 * fy)
+    return lerp(lerp(hash(cx, cy), hash(cx + 1, cy), bx), lerp(hash(cx, cy + 1), hash(cx + 1, cy + 1), bx), by)
+  }
+  const raw = (u, v) => {
+    let px = u / 1.2 + 614.98, py = (v - 0.5) * ASPECT / 1.2 + 357.42, sum = 0, amp = 0.5
+    for (let o = 0; o < 3; o++) { sum += amp * value(px, py); amp *= 0.5; px *= 2; py *= 2 }
+    return sum
+  }
+  const out = new Float32Array(count * 3)
+  const du = 0.03, dv = 0.03 / ASPECT
+  for (let i = 0; i < count; i++) {
+    const u = uv.getX(i), v = uv.getY(i)
+    out[i * 3] = raw(u, v); out[i * 3 + 1] = raw(u + du, v); out[i * 3 + 2] = raw(u, v + dv)
+  }
+  geo.setAttribute('aNoise', new THREE.BufferAttribute(out, 3))
+  sheetGeometry = geo
+  return geo
+}
+
+function createUniforms(backMap) {
+  return {
+    LIFT_MAX_X: { value: SHAPE.liftMaxX }, LIFT_MAX_Z: { value: SHAPE.liftMaxZ },
+    LIFT_DIP_X: { value: SHAPE.liftDipX }, LIFT_DIP_Z: { value: SHAPE.liftDipZ },
+    LIFT_MID_X: { value: SHAPE.liftMidX }, LIFT_MID_Z: { value: SHAPE.liftMidZ },
+    LIFT_EDGE_Z: { value: SHAPE.liftEdgeZ }, DEFORM: { value: SHAPE.wrinkle },
+    PAPER_TRANSPARENCY: { value: 0.04 },
+    uDirection: { value: 1 }, uFlipProgress: { value: 0 }, uWrinkleSide: { value: 0 }, uBendAngle: { value: 0 },
+    uFold: { value: new THREE.Vector2(1, 0) }, uCurl: { value: new THREE.Vector2(0, 1) },
+    uFlipRotation: { value: new THREE.Vector2(1, 0) },
+    uBackMap: { value: backMap || null },
+  }
+}
+
+function createSheetMaterial(frontTexture, uniforms) {
+  const mat = new THREE.MeshStandardMaterial({
+    map: frontTexture || null,
+    color: '#f4e9db', // same reflectance as the bound-photo crown
+    roughness: 0.94,
+    metalness: 0.0,
+    envMapIntensity: RELIC_LOOK ? 0.20 : 1,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  })
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms)
+    sh.vertexShader = VERTEX + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec2 du = vec2(NORMAL_EPSILON, NORMAL_EPSILON / SHEET_ASPECT);
+        vec3 p0 = _sheetPosition(uv, aNoise.x);
+        vec3 px = _sheetPosition(uv + vec2(du.x, 0.0), aNoise.y);
+        vec3 py = _sheetPosition(uv + vec2(0.0, du.y), aNoise.z);
+        objectNormal = normalize(cross(px - p0, py - p0));
+        _sheetP = p0;`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = _sheetP;')
+    sh.fragmentShader = FRAGMENT + sh.fragmentShader
+      .replace('#include <normal_fragment_begin>', `
+        vec3 normal = normalize(vNormal);
+        float faceDirection = normal.z >= 0.0 ? 1.0 : -1.0;
+        normal *= faceDirection;
+        vec3 nonPerturbedNormal = normal;`)
+      .replace('#include <map_fragment>', `
+        #ifdef USE_MAP
+          vec4 frontColor = texture2D(map, vMapUv);
+          vec4 backColor = texture2D(uBackMap, vec2(1.0 - vMapUv.x, vMapUv.y));
+          bool facing = gl_FrontFacing;
+          vec4 faceColor = facing ? frontColor : backColor;
+          vec4 otherColor = facing ? backColor : frontColor;
+          faceColor.rgb *= mix(vec3(1.0), otherColor.rgb, PAPER_TRANSPARENCY);
+          diffuseColor *= faceColor;
+        #endif`)
+  }
+  return mat
+}
 
 /**
- * SkinnedDynamicPage
- *
- * Physical simulation of heavy archival cotton paper (300gsm Hahnemühle / Somerset rag).
- * Employs a 32-bone skeletal forward kinematics chain with:
- *  - Dynamic Height Compensation: prevents Z-clipping and floating gaps between page stacks
- *  - Zero-Shift Gutter Tracking: root bone tracks precisely between left/right stack inner edges
- *  - Asymmetric Corner Peel Lead (p: 0 -> 0.28): outer corner lifts and rolls inward before spine rises
- *  - Catenary Arch & Dynamic S-Curve Traveling Wave during vertical transit
- *  - Gravity Draping (p > 0.45): paper mass causes trailing sheet to sag toward landing stack with gravity acceleration
- *  - Squeeze-film Air Cushion deceleration as paper settles onto opposite stack
- *  - Corner Tease Mode (p = 0, cornerTease > 0): tactile 3-6mm curl on bottom-right corner when hovered
- *  - Bidirectional Symmetry: identical mirroring for forward (+1) and backward (-1) flips
+ * A parked, throwaway sheet that shares the leaf's program, so the load gate
+ * can compile the real shader (the leaf itself is invisible until its first
+ * turn, and the renderer skips invisible objects when precompiling).
  */
+export function createLeafProbe(texture) {
+  // A map must be present, or the probe would compile the map-less variant.
+  if (!texture) {
+    texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+    texture.needsUpdate = true
+  }
+  const uniforms = createUniforms(texture)
+  const material = createSheetMaterial(texture, uniforms)
+  const mesh = new THREE.Mesh(getSheetGeometry(), material)
+  mesh.frustumCulled = false
+  mesh.scale.setScalar(0.001)
+  return {
+    mesh,
+    dispose() { material.dispose(); texture.dispose() },
+  }
+}
+
+const cornerRollLimit = (deg) => {
+  const a = Math.abs(deg) * Math.PI / 180
+  return CURL.cornerRollMax / (Math.PI * (Math.cos(a) / (1 - HALF * Math.sin(a))))
+}
+
+// Upstream cornerCurve(): the bottom outer corner rolls inward by a jittered amount.
+function cornerCurve(w, forward) {
+  const y = -0.42 + 0.25 * w.angle
+  const x = forward ? 0.92 : -0.92
+  let a = Math.atan2(y, x) * 180 / Math.PI
+  if (a > 90) a = 180 - a
+  if (a < -90) a = -180 - a
+  const dist = Math.hypot(x, y)
+  const deg = clamp(-(a / 90) * CURL.angleMaxDeg * dist * (1 - w.angle * CURL.curlAngleJitter) + w.tilt * CURL.curlTiltJitterDeg, -CURL.angleMaxDeg, CURL.angleMaxDeg)
+  return { curlArc: Math.min(CURL.curlArc * (1 - w.arc * CURL.curlArcJitter), cornerRollLimit(deg)), curlAngleDeg: deg }
+}
+
+// The sheet is deformed on the GPU, so a CPU raycast would test the flat plane
+// (11k triangles) on every pointer event for nothing; the page blocks take the hits.
+const NO_RAYCAST = () => null
+
 export function SkinnedDynamicPage({
   progress = 0,       // 0 to 1
   progressRef,        // Optional ref for 60fps GPU animation
@@ -45,354 +222,135 @@ export function SkinnedDynamicPage({
   frontTexture,
   backTexture,
   visible = true,
-  leftHeight = 0.0268,  // Elevation of left page block (e.g. 0.0268m)
-  rightHeight = 0.0268, // Elevation of right page block (e.g. 0.0268m)
+  leftHeight = 0.0268,  // Elevation of left page block
+  rightHeight = 0.0268, // Elevation of right page block
   gutterOffset = 0.010, // 10mm gutter offset from spine centerline
+  cornerTeaseRef,
   cornerTease = 0,    // 0 to 1: subtle hover lift of corner while idle
-  castShadow = false, // Deliberately disable large, razor-edged sun shadow on photo page.
+  castShadow = false,
   receiveShadow = true,
 }) {
-  const meshRef = useRef()
   const groupRef = useRef()
-  const bonesRef = useRef([])
+  const meshRef = useRef()
+  const state = useRef({
+    wobble: { arc: 0.5, angle: 0.5, tilt: 0 },
+    curve: { curlArc: 0, curlAngleDeg: 0 },
+    target: { curlArc: 0, curlAngleDeg: 0 },
+    lastP: 0,
+    lastDir: 0,
+    lastNow: 0,
+    ready: false,
+  })
 
-  // Heavy archival cotton paper materials (ultra-matte, velvety fiber finish)
-  const frontMat = useMemo(() => {
-    return new THREE.MeshStandardMaterial({
-      map: frontTexture || null,
-      color: '#f4e9db', // same reflectance as static bound-photo crown
-      roughness: 0.94,
-      metalness: 0.0,
-      envMapIntensity: RELIC_LOOK ? 0.20 : 1,
-      side: THREE.FrontSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    })
-  }, [])
+  const uniforms = useMemo(() => createUniforms(backTexture), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const material = useMemo(() => createSheetMaterial(frontTexture, uniforms), []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const backMat = useMemo(() => {
-    return new THREE.MeshStandardMaterial({
-      map: backTexture || null,
-      color: '#f4e9db', // same reflectance as static bound-photo crown
-      roughness: 0.94,
-      metalness: 0.0,
-      envMapIntensity: RELIC_LOOK ? 0.20 : 1,
-      side: THREE.FrontSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    })
-  }, [])
-
-  // Real 0.3mm paper cuts remain visible when the turning leaf is edge-on.
-  const edgeMat = useMemo(() => new THREE.MeshStandardMaterial({
-    color: '#e8decf',
-    roughness: 0.97,
-    metalness: 0,
-    side: THREE.FrontSide,
-  }), [])
-
-  // Keep textures in sync without rebuilding geometry or skeletal hierarchy
-  useEffect(() => {
-    if (frontTexture && frontMat.map !== frontTexture) {
-      const hadMap = !!frontMat.map
-      frontMat.map = frontTexture
-      // A non-null texture -> another texture only changes the sampler uniform.
-      if (!hadMap) frontMat.needsUpdate = true
+  // Keep textures in sync without rebuilding the material. Layout effects: they
+  // must land in the same commit that shows the leaf, otherwise a queued flip
+  // lifts off for a frame with the previous photos.
+  useLayoutEffect(() => {
+    if (frontTexture && material.map !== frontTexture) {
+      const hadMap = !!material.map
+      material.map = frontTexture
+      if (!hadMap) material.needsUpdate = true
     }
-  }, [frontTexture, frontMat])
+  }, [frontTexture, material])
 
-  useEffect(() => {
-    if (backTexture && backMat.map !== backTexture) {
-      const hadMap = !!backMat.map
-      backMat.map = backTexture
-      if (!hadMap) backMat.needsUpdate = true
-    }
-  }, [backTexture, backMat])
+  useLayoutEffect(() => {
+    if (backTexture) uniforms.uBackMap.value = backTexture
+  }, [backTexture, uniforms])
 
-  // Construct 32-bone skeletal chain and two-sided skinned geometry once
-  const { skinnedMesh, bones } = useMemo(() => {
-    // 1. Create 32-bone linear hierarchy along X
-    const boneSpacing = PAGE_W / (NUM_BONES - 1)
-    const boneList = []
-    let currentParent = null
+  useEffect(() => () => { material.dispose() }, [material])
 
-    for (let i = 0; i < NUM_BONES; i++) {
-      const bone = new THREE.Bone()
-      bone.name = `PageBone_${i}`
-      if (i === 0) {
-        bone.position.set(0, 0, 0)
-      } else {
-        bone.position.set(boneSpacing, 0, 0)
-        currentParent.add(bone)
-      }
-      boneList.push(bone)
-      currentParent = bone
-    }
-
-    // 2. Build custom two-sided BufferGeometry with dual-bone skinning
-    const positions = []
-    const normals = []
-    const uvs = []
-    const skinIndices = []
-    const skinWeights = []
-    const indices = []
-
-    const nx = SEG_X
-    const nz = SEG_Z
-    const numVertsPerSide = (nx + 1) * (nz + 1)
-
-    // Skin weight helper along X
-    const getWeights = (x) => {
-      const t = Math.max(0, Math.min(1, x / PAGE_W))
-      const boneFloat = t * (NUM_BONES - 1)
-      const b0 = Math.floor(boneFloat)
-      const b1 = Math.min(NUM_BONES - 1, b0 + 1)
-      const w1 = boneFloat - b0
-      const w0 = 1.0 - w1
-      return { b0, b1, w0, w1 }
-    }
-
-    // Thickness offset for heavy 300gsm paper (0.3mm total thickness)
-    const halfThick = PAGE_THICKNESS / 2 // 0.15mm
-
-    // --- FRONT SIDE (Top face, normal +Y, offset +halfThick) ---
-    for (let iz = 0; iz <= nz; iz++) {
-      const z = (iz / nz - 0.5) * PAGE_H
-      const v = 1.0 - iz / nz
-      for (let ix = 0; ix <= nx; ix++) {
-        const x = (ix / nx) * PAGE_W
-        const u = ix / nx
-        positions.push(x, halfThick, z)
-        normals.push(0, 1, 0)
-        uvs.push(u, v)
-
-        const { b0, b1, w0, w1 } = getWeights(x)
-        skinIndices.push(b0, b1, 0, 0)
-        skinWeights.push(w0, w1, 0, 0)
-      }
-    }
-
-    // Front face indices (CCW winding viewed from +Y)
-    for (let iz = 0; iz < nz; iz++) {
-      for (let ix = 0; ix < nx; ix++) {
-        const a = iz * (nx + 1) + ix
-        const b = a + 1
-        const c = (iz + 1) * (nx + 1) + ix
-        const d = c + 1
-        indices.push(a, c, b)
-        indices.push(b, c, d)
-      }
-    }
-    const frontIndexCount = indices.length
-
-    // --- BACK SIDE (Bottom face, normal -Y, offset -halfThick) ---
-    // Horizontal UV is mirrored (1 - u) so when flipped 180° onto left block it reads left-to-right!
-    for (let iz = 0; iz <= nz; iz++) {
-      const z = (iz / nz - 0.5) * PAGE_H
-      const v = 1.0 - iz / nz
-      for (let ix = 0; ix <= nx; ix++) {
-        const x = (ix / nx) * PAGE_W
-        const u = 1.0 - (ix / nx) // Mirrored UV for back face
-        positions.push(x, -halfThick, z)
-        normals.push(0, -1, 0)
-        uvs.push(u, v)
-
-        const { b0, b1, w0, w1 } = getWeights(x)
-        skinIndices.push(b0, b1, 0, 0)
-        skinWeights.push(w0, w1, 0, 0)
-      }
-    }
-
-    // Back face indices (CCW winding viewed from -Y)
-    for (let iz = 0; iz < nz; iz++) {
-      for (let ix = 0; ix < nx; ix++) {
-        const a = numVertsPerSide + iz * (nx + 1) + ix
-        const b = a + 1
-        const c = numVertsPerSide + (iz + 1) * (nx + 1) + ix
-        const d = c + 1
-        indices.push(a, b, c)
-        indices.push(b, d, c)
-      }
-    }
-    const backIndexCount = indices.length - frontIndexCount
-
-    // Seal all four exposed cuts between the front and back faces.
-    // The ribbons use the exact same bone weights as their neighboring
-    // face vertices; they curl with the page instead of remaining rigid.
-    const edgeIndexStart = indices.length
-    const addEdgeSegment = (x0, z0, x1, z1, nx, nz, u0, u1) => {
-      const start = positions.length / 3
-      const corners = [
-        [x0, halfThick, z0, u0, 1],
-        [x0, -halfThick, z0, u0, 0],
-        [x1, halfThick, z1, u1, 1],
-        [x1, -halfThick, z1, u1, 0],
-      ]
-      for (const [x, y, z, u, v] of corners) {
-        positions.push(x, y, z)
-        normals.push(nx, 0, nz)
-        uvs.push(u, v)
-        const { b0, b1, w0, w1 } = getWeights(x)
-        skinIndices.push(b0, b1, 0, 0)
-        skinWeights.push(w0, w1, 0, 0)
-      }
-      indices.push(start, start + 1, start + 2)
-      indices.push(start + 1, start + 3, start + 2)
-    }
-
-    for (let ix = 0; ix < nx; ix++) {
-      const x0 = PAGE_W * ix / nx
-      const x1 = PAGE_W * (ix + 1) / nx
-      addEdgeSegment(x0, PAGE_H / 2, x1, PAGE_H / 2, 0, 1, ix / nx, (ix + 1) / nx)
-      addEdgeSegment(x1, -PAGE_H / 2, x0, -PAGE_H / 2, 0, -1, ix / nx, (ix + 1) / nx)
-    }
-    for (let iz = 0; iz < nz; iz++) {
-      const z0 = -PAGE_H / 2 + PAGE_H * iz / nz
-      const z1 = -PAGE_H / 2 + PAGE_H * (iz + 1) / nz
-      addEdgeSegment(PAGE_W, z1, PAGE_W, z0, 1, 0, iz / nz, (iz + 1) / nz)
-      addEdgeSegment(0, z0, 0, z1, -1, 0, iz / nz, (iz + 1) / nz)
-    }
-    const edgeIndexCount = indices.length - edgeIndexStart
-
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4))
-    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4))
-    geo.setIndex(indices)
-
-    // Material groups: Group 0 = frontMat, Group 1 = backMat
-    geo.addGroup(0, frontIndexCount, 0)
-    geo.addGroup(frontIndexCount, backIndexCount, 1)
-    geo.addGroup(edgeIndexStart, edgeIndexCount, 2)
-
-    // 3. Create Skeleton and SkinnedMesh
-    const skeleton = new THREE.Skeleton(boneList)
-    const mesh = new THREE.SkinnedMesh(geo, [frontMat, backMat, edgeMat])
-    mesh.add(boneList[0]) // Root bone must be child of mesh
-    mesh.bind(skeleton)
-    mesh.castShadow = castShadow
-    mesh.receiveShadow = receiveShadow
-
-    return { skinnedMesh: mesh, bones: boneList }
-  }, [frontMat, backMat, edgeMat, castShadow, receiveShadow])
-
-  // SkinnedMesh is mounted via <primitive>: R3F does not own its lifecycle.
-  // Release one geometry, skeleton and the three leaf materials per slot.
-  useEffect(() => () => {
-    skinnedMesh.geometry.dispose()
-    skinnedMesh.skeleton?.dispose()
-    frontMat.dispose()
-    backMat.dispose()
-    edgeMat.dispose()
-  }, [skinnedMesh, frontMat, backMat, edgeMat])
-
-  // Cache bones for useFrame updates
-  bonesRef.current = bones
-
-  // Update physical kinematics each frame
   useFrame(() => {
     // Parent intro slots are toggled imperatively by GrayboxBook. Invisible
-    // slots must not keep solving 32 bones on every frame.
-    if (!visible || groupRef.current?.parent?.visible === false ||
-        !bonesRef.current?.length) return
+    // slots must not keep solving on every frame.
+    if (!visible || groupRef.current?.parent?.visible === false || !groupRef.current) return
 
+    const s = state.current
     const rawP = progressRef?.current !== undefined ? progressRef.current : progress
-    const p = THREE.MathUtils.clamp(rawP, 0, 1)
+    const p = clamp(rawP, 0, 1)
     const dirSign = direction >= 0 ? 1 : -1
-    const tease = THREE.MathUtils.clamp(cornerTease, 0, 1)
+    const tease = clamp(cornerTeaseRef?.current ?? cornerTease, 0, 1)
 
-    // =========================================================================
-    // 1. DYNAMIC HEIGHT COMPENSATION
-    // =========================================================================
-    // hStart: elevation of the page stack from which the page lifts
-    // hEnd:   elevation of the page stack where the page lands
-    // Forward (+1):  Right Block (rightHeight) -> Left Block (leftHeight)
-    // Backward (-1): Left Block (leftHeight)  -> Right Block (rightHeight)
+    // A fresh turn (progress leaves zero, or the direction changed) gets its
+    // own corner roll, so successive pages never curl identically.
+    if (!s.ready || (s.lastP <= 0.001 && p > 0.001) || dirSign !== s.lastDir) {
+      if (p > 0.001 || !s.ready) {
+        s.wobble = p > 0.001
+          ? { arc: Math.random(), angle: Math.random(), tilt: 2 * Math.random() - 1 }
+          : { arc: 0.5, angle: 0.5, tilt: 0 }
+        const c = cornerCurve(s.wobble, dirSign > 0)
+        s.target.curlArc = c.curlArc; s.target.curlAngleDeg = c.curlAngleDeg
+        s.curve.curlArc = c.curlArc; s.curve.curlAngleDeg = c.curlAngleDeg
+      }
+      s.ready = true
+    }
+    if (p <= 0.001 && tease > 0.001) {
+      const c = cornerCurve(s.wobble, dirSign > 0)
+      s.target.curlArc = c.curlArc; s.target.curlAngleDeg = c.curlAngleDeg
+    }
+    s.lastP = p; s.lastDir = dirSign
+
+    // Eased turn (upstream tween: cosine in time), plus the corner-tease lift.
+    const eased = 0.5 * (1 - Math.cos(Math.PI * p))
+    const lifted = p <= 0.001 ? tease * HOVER_PROGRESS : 0
+    const engine = dirSign > 0 ? eased + lifted : 1 - eased - lifted
+
+    const now = performance.now()
+    const dt = s.lastNow ? Math.min((now - s.lastNow) / 1000, 0.1) : 1 / 60
+    s.lastNow = now
+    const k = 1 - Math.pow(0.001, dt / CURL.curveSmoothTime)
+    s.curve.curlArc += (s.target.curlArc - s.curve.curlArc) * k
+    s.curve.curlAngleDeg += (s.target.curlAngleDeg - s.curve.curlAngleDeg) * k
+
+    // --- upstream applyUniforms ---
+    const r = engine * Math.PI
+    const bend = Math.sin(r) * Math.PI * s.curve.curlArc
+    const l = s.curve.curlAngleDeg * Math.PI / 180
+    const cs = Math.cos(l), sn = Math.sin(l)
+    const len = 1 - HALF * Math.sin(Math.abs(l)), startU = 1 - len
+    const m = Math.max(0, cs + sn * HALF * Math.sign(sn) - startU)
+    const pb = m / len * bend
+    const g = r + 0.5 * dirSign * (m * (Math.abs(pb) < 1e-4 ? 0 : (1 - Math.cos(pb)) / pb))
+    // The book's wings rest at +-wingTilt, not flat: squeeze the swing into it.
+    const gt = wingTilt + g * (Math.PI - 2 * wingTilt) / Math.PI
+
+    const u = uniforms
+    u.uFlipProgress.value = engine
+    u.uWrinkleSide.value = Math.sin(r)
+    u.uDirection.value = dirSign
+    u.uBendAngle.value = bend
+    u.uFold.value.set(cs, sn)
+    u.uCurl.value.set(startU, len)
+    u.uFlipRotation.value.set(Math.cos(gt), Math.sin(gt))
+
+    // --- hinge placement (gutter anchors, as for the old skinned leaf) ---
     const anchors = anchorsRef?.current
     const startAnchor = dirSign > 0 ? anchors?.right : anchors?.left
     const endAnchor = dirSign > 0 ? anchors?.left : anchors?.right
     const hStart = startAnchor?.y ?? (dirSign > 0 ? rightHeight : leftHeight)
     const hEnd = endAnchor?.y ?? (dirSign > 0 ? leftHeight : rightHeight)
-
-    // The static top sheet is the leaf's visible face; subtract half its
-    // physical 0.3mm thickness so either face lands flush at the handoff.
-    const stackTransition = p * p * (3 - 2 * p)
-    const hBase = hStart + (hEnd - hStart) * stackTransition -
-      (restingProfile ? PAGE_THICKNESS / 2 : 0)
-
-    // =========================================================================
-    // 2. ROOT BONE ROTATION & DELAYED CORNER PEEL ENVELOPE
-    // =========================================================================
-    // In authentic page turning, the outer corner peels first (p: 0 -> 0.28)
-    // before the spine root rotates. pRot models this initial physical hesitation.
-    // Accurately aligns with 167° obtuse wing tilt at both start and landing page stacks.
-    const pRot = flipRotationProgress(p)
-    const startAngle = dirSign > 0 ? wingTilt : Math.PI - wingTilt
-    const endAngle = dirSign > 0 ? Math.PI - wingTilt : wingTilt
-    const rootAngle = startAngle + (endAngle - startAngle) * pRot
-
-    // =========================================================================
-    // 3. ZERO-SHIFT GUTTER ALIGNMENT & SPINE ARCH LIFT
-    // =========================================================================
-    // Eliminates the 3mm initial and landing shift:
-    // When flipping forward (+1): root bone starts at +gutterOffset (matching RightPageBlock inner edge)
-    // and glides across the spine to -gutterOffset (matching LeftPageBlock inner edge).
-    // When flipping backward (-1): starts at -gutterOffset and glides to +gutterOffset.
     const xStart = startAnchor?.x ?? (dirSign > 0 ? gutterOffset : -gutterOffset)
     const xEnd = endAnchor?.x ?? (dirSign > 0 ? -gutterOffset : gutterOffset)
-    const rootX = xStart + (xEnd - xStart) * pRot
+    const swing = p * p * (3 - 2 * p)
+    // Ride LEAF_LIFT above the static crowns: flush they z-fought and the
+    // spread strobed between two photos at lift-off and landing.
+    const hBase = hStart + (hEnd - hStart) * swing - (restingProfile ? PAGE_THICKNESS / 2 : 0) + LEAF_LIFT
+    const liftY = 0.002 * Math.sin(Math.PI * p)
 
-    const rootLiftEnvelope = Math.sin(Math.pow(p, 0.92) * Math.PI)
-    const maxLift = 0.0035 // 3.5mm, keeps sewn hinge close to its gutter
-    const liftY = maxLift * Math.pow(Math.max(0, rootLiftEnvelope), 1.2)
-
-    const rootBone = bonesRef.current[0]
-    rootBone.position.set(rootX, hBase + liftY, 0)
-    rootBone.rotation.set(0, 0, rootAngle)
-
-    // The whole width follows a differentiable tangent profile. Previous
-    // per-bone ad-hoc bends had almost no visible distributed curvature and
-    // sometimes accumulated a triangular hinge at the photo edge.
-    const activeTease = tease * Math.max(0, 1 - p / 0.16)
-    const peelEnvelope = p < 0.32
-      ? Math.sin(Math.PI * p / 0.32) * Math.pow(1 - p / 0.32, 0.45)
-      : 0
-    const peelIntensity = Math.min(1, activeTease * 0.85 + peelEnvelope * 0.5)
-
-    for (let i = 1; i < NUM_BONES; i++) {
-      const bone = bonesRef.current[i]
-      const u = i / (NUM_BONES - 1)
-      const prevU = (i - 1) / (NUM_BONES - 1)
-
-      const baseProfile = restingProfile ? dirSign * (1 - 2 * pRot) : 0
-      const restingJoint = baseProfile *
-        (restingPageSlope(u) - restingPageSlope(prevU))
-      const activeJoint = turningLeafTangent(u, p, dirSign, activeTease, MOTION_SIGN, LEAF_SHAPE) -
-        turningLeafTangent(prevU, p, dirSign, activeTease, MOTION_SIGN, LEAF_SHAPE)
-
-      bone.rotation.z = restingJoint + activeJoint
-
-      // One distributed twist envelope, rather than adding a full roll
-      // at every joint and producing an unnatural kink near the lower cut.
-      bone.rotation.x = turningLeafRoll(u, p, dirSign, activeTease, MOTION_SIGN) -
-        turningLeafRoll(prevU, p, dirSign, activeTease, MOTION_SIGN)
-      bone.rotation.y = 0
-    }
-
-    if (meshRef.current) {
-      meshRef.current.visible = visible
-    }
+    groupRef.current.position.set(xStart + (xEnd - xStart) * eased, hBase + liftY, 0)
+    if (meshRef.current) meshRef.current.visible = visible
   })
 
   return (
-    <group ref={groupRef} visible={visible}>
-      <primitive
+    <group ref={groupRef} visible={visible} rotation={[-Math.PI / 2, 0, 0]} scale={PAGE_W}>
+      <mesh
         ref={meshRef}
-        object={skinnedMesh}
+        geometry={getSheetGeometry()}
+        material={material}
+        frustumCulled={false}
+        raycast={NO_RAYCAST}
         castShadow={castShadow}
         receiveShadow={receiveShadow}
       />

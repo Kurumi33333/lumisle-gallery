@@ -23,6 +23,7 @@ export function carveAuthoredCoverGeometry(geometry,options={}) {
   // P10 clears the formerly broken long-edge metal only when the replacement
   // side filigree is also mounted. Preserve the central relief and top/bottom.
   if(conf.clearSideBands)conf.maxAffectedFraction=0.78
+  if(conf.clearEndBands>0)conf.maxAffectedFraction=Math.max(conf.maxAffectedFraction,0.9)
   const positions=geometry?.getAttribute?.('position')
   const srcIndex=geometry?.index
   if(!positions||!srcIndex||srcIndex.count%3!==0)
@@ -38,6 +39,10 @@ export function carveAuthoredCoverGeometry(geometry,options={}) {
   const xmax=bounds.max.x-conf.sideFraction*rx
   const zmin=bounds.min.z+conf.endFraction*rz
   const zmax=bounds.max.z-conf.endFraction*rz
+  // Authored end rails poke through the replacement leather shell as dark
+  // rods on the open spread; cut the whole end strip, not just the corners.
+  const zlo=bounds.min.z+(conf.clearEndBands||0)*rz
+  const zhi=bounds.max.z-(conf.clearEndBands||0)*rz
   // Safety: coarse GLB extents must not have been normalized away by a loader.
   if(!(rx>.01&&rz>.01))throw Error('P8 sculpt has unexpected degenerate bounds')
   const clone=geometry.clone()
@@ -54,6 +59,7 @@ export function carveAuthoredCoverGeometry(geometry,options={}) {
       // The original 55% perimeter trim erased nearly all authored tooling.
       // This intersection retains the continuous patinated leather and
       // side filigree while freeing space for the new physical brass guards.
+      if(conf.clearEndBands>0&&(z<zlo||z>zhi)){preserve=false;break}
       const atSide=x<xmin||x>xmax
       const atEnd=z<zmin||z>zmax
       if(atSide && (conf.clearSideBands || atEnd)){

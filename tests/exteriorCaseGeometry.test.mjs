@@ -104,8 +104,8 @@ test('GLB trim must fail safe if bounds or artwork selection are incompatible',(
 
 test('rebuild uses authored front/back only and retains original spine and page bones',()=>{
   const f=readFileSync(new URL('../src/components/Book/GrayboxBook.jsx',import.meta.url),'utf8')
-  assert.match(f,/carveAuthoredCoverScene\(scene,'front',\{clearSideBands:FILIGREE_PASS\}\)/)
-  assert.match(f,/carveAuthoredCoverScene\(scene,'back',\{clearSideBands:FILIGREE_PASS\}\)/)
+  assert.match(f,/carveAuthoredCoverScene\(scene,'front',\{clearSideBands:FILIGREE_PASS,/)
+  assert.match(f,/carveAuthoredCoverScene\(scene,'back',\{clearSideBands:FILIGREE_PASS,/)
   assert.match(f,/name="P8FrontVisibleRebuiltExterior"/)
   assert.match(f,/name="P8BackVisibleRebuiltExterior"/)
   assert.match(f,/name="P8FrontLeatherShell"/)
