@@ -756,7 +756,9 @@ export function GrayboxBook({
 
     // 1. Cover Opening Kinematics (0° closed on right -> 167° open on left)
     const cClamped = THREE.MathUtils.clamp(c, 0, 1)
-    const cEase = cClamped < 0.5 ? 4 * cClamped * cClamped * cClamped : 1 - Math.pow(-2 * cClamped + 2, 3) / 2
+    // gsap already eases coverOpenRef; a second cubic here squeezed the middle
+    // ~70deg of the swing into a few frames, so use the value directly.
+    const cEase = cClamped
     const coverStage = introCoverVisibility(cEase)
     // The closed metal board may shadow the desk. As it swings upright,
     // disable its enormous photographic cast shadow until nearly settled.
@@ -805,14 +807,18 @@ export function GrayboxBook({
       closedBackCoverMesh.visible = !original
     }
     if (closedSpineRef.current) {
-      closedSpineRef.current.visible = cEase < 0.15
+      // Rounded spine sinks into the gutter instead of popping out at 0.15.
+      const sink = THREE.MathUtils.clamp((cEase - 0.04) / 0.3, 0, 1)
+      const k = 1 - sink * sink * (3 - 2 * sink)
+      closedSpineRef.current.visible = cEase < 0.36
+      closedSpineRef.current.scale.set(0.25 + 0.75 * k, 0.25 + 0.75 * k, 1)
     }
     if (closedGiltPaperRef.current) {
       closedGiltPaperRef.current.visible =
         cEase < CLOSED_GILT_EDGE.startHiddenAboveEase
     }
     if (openGutterRef.current) {
-      openGutterRef.current.visible = cEase >= 0.15
+      openGutterRef.current.visible = cEase >= 0.04
     }
     if (leftLinerRef.current) {
       leftLinerRef.current.visible = coverStage.leftStack
