@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { OliveSprigs } from './OliveSprigs'
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
+import { loadGate, compileForComposer } from '../utils/loadGate.js'
 
 /**
  * ScenePropsV2 — independent PBR props, native 1K material sets, grounded poses.
@@ -156,10 +157,10 @@ function usePropReveal(object) {
       for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
         guardPropShader(mat)
         fades.push({ mat, transparent: mat.transparent, opacity: mat.opacity })
-        mat.transparent = true
-        mat.opacity = 0
       }
     })
+    const restoreShadow = []
+    object.traverse((node) => { if (node.isMesh) restoreShadow.push(node) })
     const current = state.current
     current.fades = fades
     current.startedAt = 0
@@ -167,18 +168,41 @@ function usePropReveal(object) {
     object.visible = false
 
     let cancelled = false
+    let unsubscribe = null
+    loadGate.propPending()
     const reveal = () => {
       if (cancelled) return
       object.visible = true
-      current.startedAt = performance.now()
+      // Revealed behind the loading screen: no fade needed. Late arrivals
+      // (after the gate opened) still fade in so they never pop.
+      if (current.lateReveal) {
+        // Only a prop that arrives after the opening fades in (one recompile
+        // for the transparent variant); the normal path reveals untouched.
+        for (const { mat } of fades) { mat.transparent = true; mat.opacity = 0; mat.needsUpdate = true }
+        current.startedAt = performance.now()
+      } else {
+        for (const node of restoreShadow) node.castShadow = node.userData.revealCastShadow
+        current.done = true
+      }
       invalidate()
     }
-    const compile = gl.compileAsync
-      ? gl.compileAsync(object, camera, scene).catch(() => {})
-      : Promise.resolve()
-    Promise.race([compile, new Promise((r) => setTimeout(r, REVEAL_COMPILE_TIMEOUT_MS))]).then(reveal)
+    // Compiled and ready: hold hidden until the whole scene is ready together.
+    const settled = () => {
+      if (cancelled) return
+      current.lateReveal = loadGate.isOpen()
+      loadGate.propSettled()
+      if (loadGate.isOpen()) { reveal(); return }
+      unsubscribe = loadGate.subscribe(() => {
+        if (!loadGate.isOpen()) return
+        unsubscribe?.(); unsubscribe = null
+        reveal()
+      })
+    }
+    const compile = compileForComposer(gl, object, camera, scene)
+    Promise.race([compile, new Promise((r) => setTimeout(r, REVEAL_COMPILE_TIMEOUT_MS))]).then(settled)
     return () => {
       cancelled = true
+      unsubscribe?.()
       for (const { mat } of fades) mat.dispose()
     }
   }, [object, gl, camera, scene, invalidate])
@@ -221,6 +245,15 @@ function PBRAsset({ asset, names, orient = [0, 0, 0], fitAxis = 'maxHorizontal',
   return <primitive object={object} />
 }
 
+// Counts a prop as outstanding while its GLB/textures are still loading.
+function PropPending() {
+  useEffect(() => {
+    loadGate.propPending()
+    return () => loadGate.propSettled()
+  }, [])
+  return null
+}
+
 function StudioRig({ target, reference, pose, onPick, children }) {
   return (
     <group
@@ -234,7 +267,7 @@ function StudioRig({ target, reference, pose, onPick, children }) {
     >
       {/* Own boundary: each prop appears as soon as it is ready instead of
           the whole set waiting for the slowest GLB. */}
-      <Suspense fallback={null}>{children}</Suspense>
+      <Suspense fallback={<PropPending />}>{children}</Suspense>
     </group>
   )
 }
@@ -345,6 +378,7 @@ function OliveVase() {
 
 function AllPropsMounted({ onPropsReady }) {
   useEffect(() => {
+    loadGate.propsMounted()
     onPropsReady?.()
     if (window.__CODEC_BENCH__) {
       window.__CODEC_BENCH__.allPropsCommittedMs = Math.round(performance.now())

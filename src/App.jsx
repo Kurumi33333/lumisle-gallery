@@ -8,6 +8,7 @@ import { RenderPacer, FrameStatistics, AdaptiveResolution } from './components/R
 import { getRenderPolicy } from './utils/renderPolicy.js'
 import { useBookInteraction } from './hooks/useBookInteraction'
 import { useSceneStudio } from './hooks/useSceneStudio'
+import { useLoadGate, GATE_SOURCES } from './utils/loadGate.js'
 import { useIntroAnimation } from './hooks/useIntroAnimation'
 import { MOTION } from './utils/motion.js'
 import { SceneStudioPanel } from './components/Controls/SceneStudioPanel'
@@ -106,20 +107,13 @@ export default function App() {
       elapsedMs: Math.round(performance.now())
     }
   }, [bookReady, propsReady, sceneReady, assetLoaded, assetTotal])
-  const loadingPhase = '正在加载魔法书'
-  // Resource counts are discoverable while GLTFLoader resolves dependent files.
-  // Use two real load phases, weighted by task criticality. Unlike a simulated
-  // timer, the bar only moves as Three's LoadingManager reports completion.
-  const [bookPhaseLoaded, setBookPhaseLoaded] = useState(null)
+  // Real progress: bytes the loaders report, plus the milestones the load gate
+  // tracks (book, HDRI, desk, props, shader warm-up). Never promises 100 until
+  // the gate has actually opened, and never moves backwards.
+  const gate = useLoadGate()
   const [displayPercent, setDisplayPercent] = useState(0)
-  useEffect(() => {
-    if (bookReady && bookPhaseLoaded === null) setBookPhaseLoaded(assetLoaded)
-  }, [bookReady, bookPhaseLoaded, assetLoaded])
-  const rawPhasePercent = !bookReady
-    ? Math.min(59, Math.floor(assetProgress * 0.59))
-    : bookPhaseLoaded === null ? 60 :
-      Math.min(98, 60 + Math.floor(38 * Math.max(0, assetLoaded - bookPhaseLoaded) /
-        Math.max(1, assetTotal - bookPhaseLoaded)))
+  const milestone = gate.ready.filter((n) => GATE_SOURCES.includes(n)).length / GATE_SOURCES.length
+  const rawPhasePercent = Math.min(99, Math.floor(0.6 * assetProgress + 40 * milestone))
   useEffect(() => {
     setDisplayPercent((previous) => Math.max(previous, sceneReady ? 100 : rawPhasePercent))
   }, [sceneReady, rawPhasePercent])
@@ -136,14 +130,14 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [sceneReady])
   useEffect(() => {
-    if (!bookReady || sceneReady) return
-    // A visible, interactive main book must not wait for all decorative props.
-    // The secondary GLTF suspense boundary reveals the props together later.
+    if (!bookReady || !gate.open || sceneReady) return
+    // Lift the loading screen only when book, HDRI, desk, props and compiled
+    // shaders are all ready, so nothing pops in after the reveal.
     const a = requestAnimationFrame(() => {
       requestAnimationFrame(() => setSceneReady(true))
     })
     return () => cancelAnimationFrame(a)
-  }, [bookReady, sceneReady])
+  }, [bookReady, gate.open, sceneReady])
 
   const {
     page,
@@ -390,6 +384,7 @@ export default function App() {
         }}
         onCreated={({ scene, camera, gl }) => {
           window.__SCENE__ = scene
+          window.__GL__ = gl
           if (new URLSearchParams(window.location.search).get('qa') === '1') {
             window.__RENDER_QA__ = { scene, camera, gl }
           }
@@ -440,15 +435,17 @@ export default function App() {
 
       {/* A deliberately lightweight first paint while the detailed 3D book loads. */}
       <div
-        className={`scene-loading-screen${bookReady ? ' is-ready' : ''}`}
+        className={`scene-loading-screen${sceneReady ? ' is-ready' : ''}`}
         aria-live="polite"
-        aria-hidden={bookReady}
+        aria-hidden={sceneReady}
+        style={{ '--load-pct': assetPercent / 100 }}
       >
         <span className="scene-loading-ornament" aria-hidden="true">✦</span>
         <span className="scene-loading-title">Lumisle Gallery</span>
         <span className="scene-loading-rule" aria-hidden="true" />
         <span className="scene-loading-subtitle">正在准备魔法书 · Preparing the grimoire</span>
-        <span className="scene-loading-motion" aria-hidden="true" />
+        <span className="scene-loading-bar" aria-hidden="true"><i /></span>
+        <span className="scene-loading-percent">{assetPercent}%</span>
       </div>
 
       {/* Floating HUD Panel for Multi-Object 3D Gizmos & Studio Lighting */}

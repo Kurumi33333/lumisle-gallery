@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
@@ -38,10 +38,15 @@ const wandQuaternion = new THREE.Quaternion().setFromUnitVectors(yAxis, wandDire
  * Self-contained: no models, no extra textures, one point light and a handful
  * of additive sprites. Mounted only while the intro plays.
  */
-export function MagicWandIntro({ introAnimation }) {
+export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) {
   const { invalidate } = useThree()
   const wandRef = useRef()
-  const tipLightRef = useRef()
+  const ownTipLight = useRef()
+  // The light lives in SceneStage for the whole session: adding or removing a
+  // light changes every material's shader key and recompiles the entire scene
+  // (a visible hitch at the intro start and again when the wand leaves).
+  const tipLightRef = sharedTipLight || ownTipLight
+  useEffect(() => () => { if (tipLightRef.current) tipLightRef.current.intensity = 0 }, [tipLightRef])
   const tipGlowRef = useRef()
   const shockRef = useRef()
   const glow = useMemo(makeGlowTexture, [])
@@ -172,7 +177,7 @@ export function MagicWandIntro({ introAnimation }) {
           depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
 
-      <pointLight ref={tipLightRef} color="#ffc27a" intensity={0} distance={0.4} decay={2} />
+      {!sharedTipLight && <pointLight ref={ownTipLight} color="#ffc27a" intensity={0} distance={0.4} decay={2} />}
       <sprite ref={tipGlowRef} renderOrder={4}>
         <spriteMaterial map={glow} color={new THREE.Color(2.2, 1.5, 0.7)} transparent opacity={0}
           depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
