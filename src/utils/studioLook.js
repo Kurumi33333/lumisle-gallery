@@ -83,11 +83,13 @@ export const STUDIO_SHADOW = Object.freeze({
 
 // Contact shadow right under the book: small, dark, tight.
 export const STUDIO_CONTACT = Object.freeze({
-  resolution: 1024,
+  // 512 px over ~1 m is ~2 mm per texel: soft enough that the blurred edge of
+  // the layered page cut doesn't read as a ragged dark band under the book.
+  resolution: 512,
   scale: 1.05,
-  blur: 2.6,
+  blur: 3.6,
   far: 0.28,
-  opacity: 0.9,
+  opacity: 0.6,
 })
 
 // A radial pool of light on the oak: a transparent black overlay whose
