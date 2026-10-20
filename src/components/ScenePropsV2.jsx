@@ -77,16 +77,56 @@ function buildAssetPivot(scene, selection, orient, fitAxis, targetSize) {
   model.traverse((object) => {
     if (!object.isMesh) return
     object.castShadow = true
-    object.receiveShadow = true
+    // The camera body self-shadows into a hatched acne pattern under the key
+    // (bright/dark stripes on its underside); it is too small to need it.
+    object.receiveShadow = object.material?.name !== 'Camera_01_body'
+    // The authored flame is an opaque black card with a flame photo on it.
+    // Lit, the black card catches the key light and reads as a grey square;
+    // additive and unlit, only the flame itself remains.
+    if (object.material?.name === 'brass_candleholders_flame') {
+      object.material = new THREE.MeshBasicMaterial({
+        name: 'brass_candleholders_flame',
+        map: object.material.map,
+        side: THREE.DoubleSide,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      })
+      object.castShadow = false
+      object.receiveShadow = false
+      return
+    }
     // Preserve GLTF PBR materials, baseColor, roughness, alpha and textures.
     for (const mat of (Array.isArray(object.material) ? object.material : [object.material])) {
       if (!mat) continue
+      // A mirror-smooth GGX lobe under the studio key/HDRI blows out to flat
+      // white patches (camera strap, lens, flame holder); keep a floor.
+      if (mat.roughness !== undefined) {
+        mat.roughness = Math.max(mat.roughness, MIN_PROP_ROUGHNESS)
+      }
       for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
         if (mat[key]) mat[key].anisotropy = Math.min(8, mat[key].anisotropy || 8)
       }
     }
   })
   return oriented
+}
+
+const MIN_PROP_ROUGHNESS = 0.3
+// Material.clone() does not carry onBeforeCompile, so this runs on the clones.
+function guardPropShader(mat) {
+  if (mat.roughness === undefined || mat.isMeshBasicMaterial) return
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      // roughness is a multiplier of the roughnessMap; floor the product too.
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+ roughnessFactor = max(roughnessFactor, ${MIN_PROP_ROUGHNESS.toFixed(3)});`
+      )
+  }
+  mat.customProgramCacheKey = () => 'guard' + MIN_PROP_ROUGHNESS
 }
 
 const REVEAL_MS = 650
@@ -114,6 +154,7 @@ function usePropReveal(object) {
         ? node.material.map((m) => m.clone())
         : node.material.clone()
       for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+        guardPropShader(mat)
         fades.push({ mat, transparent: mat.transparent, opacity: mat.opacity })
         mat.transparent = true
         mat.opacity = 0

@@ -363,14 +363,14 @@ export function GrayboxBook({
       frontCoverMesh: (() => {
         const scene=tunePart(frontCoverGltf.scene)
         if(EXTERIOR_PASS && typeof window!=='undefined') {
-          window.__P8_FRONT_CARVE__=carveAuthoredCoverScene(scene,'front',{clearSideBands:FILIGREE_PASS})
+          window.__P8_FRONT_CARVE__=carveAuthoredCoverScene(scene,'front',{clearSideBands:FILIGREE_PASS,clearEndBands:Number(new URLSearchParams(location.search).get('endband')??0.06)})
         }
         return scene
       })(),
       backCoverMesh: (() => {
         const scene=tunePart(backCoverGltf.scene)
         if(EXTERIOR_PASS && typeof window!=='undefined') {
-          window.__P8_BACK_CARVE__=carveAuthoredCoverScene(scene,'back',{clearSideBands:FILIGREE_PASS})
+          window.__P8_BACK_CARVE__=carveAuthoredCoverScene(scene,'back',{clearSideBands:FILIGREE_PASS,clearEndBands:Number(new URLSearchParams(location.search).get('endband')??0.06)})
         }
         return scene
       })(),

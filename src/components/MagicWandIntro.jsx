@@ -182,7 +182,7 @@ export function MagicWandIntro({ introAnimation }) {
       <group ref={wandRef} visible={false}>
         <group quaternion={wandQuaternion}>
           {/* tapered shaft: thin end at the tip (local -Y), handle at +Y */}
-          <mesh position={[0, WAND_BODY.length / 2, 0]} castShadow>
+          <mesh position={[0, WAND_BODY.length / 2, 0]}>
             <cylinderGeometry args={[0.0058, 0.0022, WAND_BODY.length, 16]} />
             <meshStandardMaterial color="#4a2c18" roughness={0.45} metalness={0.05}
               transparent userData={{ wand: true }} />

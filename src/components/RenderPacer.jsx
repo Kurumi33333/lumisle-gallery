@@ -54,3 +54,32 @@ export function FrameStatistics({ targetFps = 0 }) {
   })
   return null
 }
+
+// Weak GPUs: when the average frame stays well over budget, lower the pixel
+// ratio in proportion to the overshoot (cost scales ~ with pixel count), never
+// below 1 and never back up, so it cannot oscillate. Ignores the first
+// seconds and outlier frames (shader compiles, tab switches).
+export function AdaptiveResolution({ targetFps = 60, minDpr = 1 }) {
+  const gl = useThree(state => state.gl)
+  const setDpr = useThree(state => state.setDpr)
+  const ref = useRef({ last: 0, sum: 0, n: 0, born: performance.now() })
+  useFrame(() => {
+    const st = ref.current, now = performance.now()
+    const dt = st.last ? now - st.last : 0
+    st.last = now
+    if (now - st.born < 3000 || dt <= 0 || dt > 250) return
+    st.sum += dt
+    st.n++
+    if (st.n < 30) return
+    const mean = st.sum / st.n
+    st.sum = 0
+    st.n = 0
+    const budget = 1000 / Math.max(1, targetFps)
+    const current = gl.getPixelRatio()
+    if (mean > budget * 1.5 && current > minDpr + 0.01) {
+      const next = current * Math.sqrt((budget * 1.15) / mean)
+      setDpr(Math.max(minDpr, Math.min(current - 0.1, Math.round(next * 20) / 20)))
+    }
+  })
+  return null
+}
