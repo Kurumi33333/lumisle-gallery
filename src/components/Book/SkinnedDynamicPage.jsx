@@ -359,7 +359,14 @@ export function SkinnedDynamicPage({
 
     const rootBone = bonesRef.current[0]
     rootBone.position.set(rootX, hBase + liftY, 0)
-    rootBone.rotation.set(0, 0, rootAngle)
+    // The bone joints below only carry slope *differences*, so the chain starts
+    // at the gutter with the wing tilt alone while the crown it rests on leaves
+    // the gutter already climbing at restingPageSlope(0) (~20 deg). Without this
+    // term the leaf drooped up to 5 cm below the crown at lift-off and landing,
+    // and the crown cut through it (the page content strobing under the leaf).
+    const gutterSlope = restingProfile
+      ? dirSign * (1 - 2 * pRot) * restingPageSlope(0) : 0
+    rootBone.rotation.set(0, 0, rootAngle + gutterSlope)
 
     // The whole width follows a differentiable tangent profile. Previous
     // per-bone ad-hoc bends had almost no visible distributed curvature and
