@@ -101,6 +101,7 @@ export function GrayboxBook({
   isFlipping = false,
   isDragging = false,
   flipDirection = 1, // 1 = forward (1->2), -1 = backward
+  cornerTeaseRef,
   cornerTease = 0,   // 0 to 1 hover corner lift factor
   currentPage = 1,   // Base page index
   onFlip,            // Interactive page click handler
@@ -1414,6 +1415,7 @@ export function GrayboxBook({
         leftHeight={dynamicLeftHeight}
         rightHeight={dynamicRightHeight}
         cornerTease={cornerTease}
+        cornerTeaseRef={cornerTeaseRef}
         castShadow={false}
         receiveShadow
       />

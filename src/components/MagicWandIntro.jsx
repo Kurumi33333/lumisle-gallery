@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
-  WAND_CIRCLE, WAND_BODY, circlePoint, trailBrightness,
+  WAND_BODY, WAND_TOUCH, circlePoint, trailBrightness,
 } from '../utils/wandIntro.js'
 
 const TRAIL_POINTS = 520
@@ -31,8 +31,8 @@ const yAxis = new THREE.Vector3(0, 1, 0)
 const wandQuaternion = new THREE.Quaternion().setFromUnitVectors(yAxis, wandDirection)
 
 /**
- * A wand traces a glowing circle on the desk around the closed album, then a
- * shockwave rolls outward. Everything is driven by `introAnimation.wandRef`
+ * A wand traces a glowing sigil in the air above the closed album, then taps
+ * towards the cover with a flash of light. It never touches the desk or the book. Everything is driven by `introAnimation.wandRef`
  * (written by the GSAP timeline): appear / draw / ring / shock, each 0..1.
  *
  * Self-contained: no models, no extra textures, one point light and a handful
@@ -48,7 +48,7 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
   const tipLightRef = sharedTipLight || ownTipLight
   useEffect(() => () => { if (tipLightRef.current) tipLightRef.current.intensity = 0 }, [tipLightRef])
   const tipGlowRef = useRef()
-  const shockRef = useRef()
+  const flashRef = useRef()
   const glow = useMemo(makeGlowTexture, [])
 
   const trailPositions = useMemo(() => {
@@ -119,7 +119,15 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
     sparkGeometry.attributes.color.needsUpdate = true
 
     // --- wand + tip ----------------------------------------------------
-    const tip = circlePoint(Math.max(draw, 0))
+    // Stroke first; then a quick tap down towards the cover (stopping above it)
+    // and back, which is where the flash blooms.
+    const stroke = circlePoint(Math.max(draw, 0))
+    const strike = shock > 0 && shock < 1 ? Math.sin(Math.min(1, shock * 4) * Math.PI) : 0
+    const tip = [
+      stroke[0] + (WAND_TOUCH.point[0] - stroke[0]) * strike,
+      stroke[1] + (WAND_TOUCH.point[1] - stroke[1]) * strike,
+      stroke[2] + (WAND_TOUCH.point[2] - stroke[2]) * strike,
+    ]
     if (wandRef.current) {
       // Before the stroke it hovers at the start point; afterwards it rises
       // away (appear -> 0) while keeping its orientation.
@@ -142,18 +150,18 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
       tipGlowRef.current.material.opacity = appear
     }
 
-    // --- shockwave -----------------------------------------------------
-    if (shockRef.current) {
-      const r = WAND_CIRCLE.radius * (1 + shock * 0.9)
-      shockRef.current.visible = shock > 0.001 && shock < 0.999
-      shockRef.current.scale.set(r, r, r)
-      shockRef.current.material.opacity = (1 - shock) * 0.9
+    // --- flash: a soft bloom of light hovering over the cover -----------
+    if (flashRef.current) {
+      const on = shock > 0.001 && shock < 0.999
+      flashRef.current.visible = on
+      const k = Math.sin(Math.min(1, shock) * Math.PI)
+      flashRef.current.scale.setScalar(0.04 + shock * 0.22)
+      flashRef.current.material.opacity = on ? k : 0
     }
 
     invalidate()
   })
 
-  const [cx, cy, cz] = WAND_CIRCLE.centre
   return (
     <group name="MagicWandIntro">
       <points geometry={trailGeometry} renderOrder={3} frustumCulled={false}>
@@ -169,13 +177,10 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
         />
       </points>
 
-      {/* Outward-rolling flash on the desk plane when the circle closes. */}
-      <mesh ref={shockRef} position={[cx, cy, cz]} rotation={[-Math.PI / 2, 0, 0]}
-        renderOrder={3} visible={false}>
-        <ringGeometry args={[0.96, 1, 128]} />
-        <meshBasicMaterial color={new THREE.Color(2.6, 1.7, 0.7)} transparent opacity={0}
-          depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
-      </mesh>
+      <sprite ref={flashRef} position={WAND_TOUCH.point} renderOrder={4} visible={false}>
+        <spriteMaterial map={glow} color={new THREE.Color(2.6, 1.7, 0.7)} transparent opacity={0}
+          depthWrite={false} depthTest={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      </sprite>
 
       {!sharedTipLight && <pointLight ref={ownTipLight} color="#ffc27a" intensity={0} distance={0.4} decay={2} />}
       <sprite ref={tipGlowRef} renderOrder={4}>

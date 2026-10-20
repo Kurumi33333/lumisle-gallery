@@ -151,6 +151,7 @@ export default function App() {
     isDragging,
     flipDirection,
     cornerTease,
+    cornerTeaseRef,
     triggerFlip,
     flipNext,
     flipPrev,
@@ -404,6 +405,7 @@ export default function App() {
             isDragging={isDragging}
             flipDirection={flipDirection}
             cornerTease={cornerTease}
+            cornerTeaseRef={cornerTeaseRef}
             currentPage={page}
             onFlip={triggerFlip}
             rightBlockProps={rightBlockProps}

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  wandIntroEnabled, wandBookOffset, WAND_TIMELINE, WAND_CIRCLE, circlePoint, trailBrightness,
+  wandIntroEnabled, wandBookOffset, WAND_TIMELINE, WAND_CIRCLE, WAND_TOUCH, circlePoint, trailBrightness,
 } from '../src/utils/wandIntro.js'
 
 test('wand opening is on by default and ?wand=0 restores the original timing', () => {
@@ -17,15 +17,21 @@ test('the book only starts rising after the circle is closed and the flash has b
   assert.ok(w.flashAt < w.bookOffset + 0.3) // levitation starts 0.3s into the original timeline
 })
 
-test('the stroke is a closed circle of constant radius around the album', () => {
-  const [cx, , cz] = WAND_CIRCLE.centre
+test('the sigil is a closed circle of constant radius hanging clear above the album', () => {
+  const [cx, cy, cz] = WAND_CIRCLE.centre
   const start = circlePoint(0)
   const end = circlePoint(1)
-  assert.ok(Math.hypot(start[0] - end[0], start[2] - end[2]) < 1e-9)
-  for (let t = 0; t <= 1; t += 0.05) {
+  assert.ok(Math.hypot(start[0] - end[0], start[1] - end[1], start[2] - end[2]) < 1e-9)
+  let lowest = Infinity
+  for (let t = 0; t <= 1; t += 0.01) {
     const p = circlePoint(t)
-    assert.ok(Math.abs(Math.hypot(p[0] - cx, p[2] - cz) - WAND_CIRCLE.radius) < 1e-9)
+    // constant radius ignoring the tiny hand wobble
+    assert.ok(Math.abs(Math.hypot(p[0] - cx, p[1] - cy, p[2] - cz) - WAND_CIRCLE.radius) < 0.004)
+    lowest = Math.min(lowest, p[1])
   }
+  // Closed album top is y=0.047: the stroke must clear it by at least 2 cm.
+  assert.ok(lowest > 0.047 + 0.02, `stroke dips to ${lowest}`)
+  assert.ok(WAND_TOUCH.point[1] > 0.047 + 0.01)
 })
 
 test('trail is dark ahead of the pen, hottest at the head, cooler behind', () => {

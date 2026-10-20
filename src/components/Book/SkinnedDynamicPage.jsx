@@ -50,6 +50,7 @@ export function SkinnedDynamicPage({
   leftHeight = 0.0268,  // Elevation of left page block (e.g. 0.0268m)
   rightHeight = 0.0268, // Elevation of right page block (e.g. 0.0268m)
   gutterOffset = 0.010, // 10mm gutter offset from spine centerline
+  cornerTeaseRef,
   cornerTease = 0,    // 0 to 1: subtle hover lift of corner while idle
   castShadow = false, // Deliberately disable large, razor-edged sun shadow on photo page.
   receiveShadow = true,
@@ -307,7 +308,7 @@ export function SkinnedDynamicPage({
     const rawP = progressRef?.current !== undefined ? progressRef.current : progress
     const p = THREE.MathUtils.clamp(rawP, 0, 1)
     const dirSign = direction >= 0 ? 1 : -1
-    const tease = THREE.MathUtils.clamp(cornerTease, 0, 1)
+    const tease = THREE.MathUtils.clamp(cornerTeaseRef?.current ?? cornerTease, 0, 1)
 
     // =========================================================================
     // 1. DYNAMIC HEIGHT COMPENSATION

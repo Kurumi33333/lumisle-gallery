@@ -409,6 +409,7 @@ export function SceneStage({
   isDragging = false,
   flipDirection = 1,
   cornerTease = 0,
+  cornerTeaseRef,
   currentPage = 1,
   onFlip,
   rightBlockProps,
@@ -762,6 +763,7 @@ export function SceneStage({
             isDragging={isDragging}
             flipDirection={flipDirection}
             cornerTease={cornerTease}
+            cornerTeaseRef={cornerTeaseRef}
             currentPage={currentPage}
             onFlip={onFlip}
             rightBlockProps={rightBlockProps}
