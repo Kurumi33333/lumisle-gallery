@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useEffect } from 'react'
+import React, { useMemo, useRef, useEffect, useLayoutEffect } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { flipRotationProgress } from '../../utils/flipKinematics.js'
@@ -95,8 +95,10 @@ export function SkinnedDynamicPage({
     side: THREE.FrontSide,
   }), [])
 
-  // Keep textures in sync without rebuilding geometry or skeletal hierarchy
-  useEffect(() => {
+  // Keep textures in sync without rebuilding geometry or skeletal hierarchy.
+  // Layout effects: they must land in the same commit that shows the leaf,
+  // otherwise a queued flip lifts off for a frame with the previous photos.
+  useLayoutEffect(() => {
     if (frontTexture && frontMat.map !== frontTexture) {
       const hadMap = !!frontMat.map
       frontMat.map = frontTexture
@@ -105,7 +107,7 @@ export function SkinnedDynamicPage({
     }
   }, [frontTexture, frontMat])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (backTexture && backMat.map !== backTexture) {
       const hadMap = !!backMat.map
       backMat.map = backTexture

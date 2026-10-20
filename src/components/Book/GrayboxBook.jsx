@@ -538,6 +538,10 @@ export function GrayboxBook({
   const leftHoldTex = useMemo(() => resolveTexture(currentLeftTex), [currentLeftTex, resolveTexture])
   const rightHoldTex = useMemo(() => resolveTexture(currentRightTex), [currentRightTex, resolveTexture])
   const LIFT_REVEAL_AT = 0.03
+  const LAND_SWAP_AT = 0.88
+  const landLatchRef = useRef({ on: false, page: 0 })
+  const leftLandTex = useMemo(() => resolveTexture(targetLeftTex), [targetLeftTex, resolveTexture])
+  const rightLandTex = useMemo(() => resolveTexture(targetRightTex), [targetRightTex, resolveTexture])
 
   const leftTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
@@ -675,11 +679,12 @@ export function GrayboxBook({
   // flickering at the end of every flip.
   useLayoutEffect(() => {
     if (introAnimation?.introState === 'playing') return
-    const moving = isFlipping || isDragging
-    leftTopMat.map = moving && flipDirection < 0 ? leftHoldTex : leftSurfaceTex
-    rightTopMat.map = moving && flipDirection > 0 ? rightHoldTex : rightSurfaceTex
-  }, [leftTopMat, rightTopMat, leftSurfaceTex, rightSurfaceTex, leftHoldTex, rightHoldTex,
-      isFlipping, isDragging, flipDirection, introAnimation?.introState])
+    // While a leaf is in the air the per-frame pass below owns the maps.
+    if (isFlipping || isDragging) return
+    leftTopMat.map = leftSurfaceTex
+    rightTopMat.map = rightSurfaceTex
+  }, [leftTopMat, rightTopMat, leftSurfaceTex, rightSurfaceTex,
+      isFlipping, isDragging, introAnimation?.introState])
 
   const dynamicPageVisible =
     isFlipping ||
@@ -910,8 +915,20 @@ export function GrayboxBook({
       }
       const moving = isFlipping || isDragging
       const lifted = motionP > LIFT_REVEAL_AT
-      const wantLeft = moving && flipDirection < 0 && !lifted ? leftHoldTex : leftSurfaceTex
-      const wantRight = moving && flipDirection > 0 && !lifted ? rightHoldTex : rightSurfaceTex
+      // The landing side switches to the leaf's own photo just before touchdown:
+      // the leaf settles under the bound crown for the last frames, and the old
+      // spread must not show through there (A flashing before B).
+      const landing = motionP > LAND_SWAP_AT
+      // Once the landing photo is down it stays down until the new page has
+      // committed, even if the 60fps progress ref is zeroed a tick earlier.
+      const latch = landLatchRef.current
+      if (!moving || latch.page !== currentPage) latch.on = false
+      if (moving && landing) { latch.on = true; latch.page = currentPage }
+      const landed = landing || latch.on
+      const wantLeft = moving && flipDirection < 0 && !lifted && !latch.on ? leftHoldTex
+        : moving && flipDirection > 0 && landed ? leftLandTex : leftSurfaceTex
+      const wantRight = moving && flipDirection > 0 && !lifted && !latch.on ? rightHoldTex
+        : moving && flipDirection < 0 && landed ? rightLandTex : rightSurfaceTex
       if (leftTopMat.map !== wantLeft) {
         leftTopMat.map = wantLeft
         // The map is always non-null, so this does not change the shader variant.
