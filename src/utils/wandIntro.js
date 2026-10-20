@@ -72,6 +72,22 @@ export const WAND_CIRCLE = Object.freeze({
   v: Object.freeze(PLANE_V),
 })
 
+/**
+ * The same sigil, re-seated so it is dead centre on screen and a true circle:
+ * its centre sits on the camera's view axis at the album's depth and its plane
+ * faces the lens exactly (u = camera right, v = camera up). Vectors are plain
+ * [x, y, z] arrays so this stays free of three.js.
+ */
+export function wandCircleForCamera(position, right, up, forward, base = WAND_CIRCLE) {
+  const depth = [0, 1, 2].reduce((sum, i) => sum + (base.centre[i] - position[i]) * forward[i], 0)
+  return Object.freeze({
+    ...base,
+    centre: Object.freeze([0, 1, 2].map((i) => position[i] + forward[i] * depth)),
+    u: Object.freeze([...right]),
+    v: Object.freeze([...up]),
+  })
+}
+
 // Where the finishing touch lands: just above the cover, never on it.
 export const WAND_TOUCH = Object.freeze({
   point: Object.freeze([WAND_ALBUM.centre[0], WAND_ALBUM.centre[1] + 0.03, WAND_ALBUM.centre[2]]),

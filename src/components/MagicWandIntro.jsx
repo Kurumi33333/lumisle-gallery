@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
-  WAND_BODY, WAND_TOUCH, WAND_CIRCLE, WAND_ALBUM, WAND_PLANE_NORMAL,
-  circlePoint, wandHandDirection,
+  WAND_BODY, WAND_ALBUM, WAND_CIRCLE,
+  circlePoint, wandHandDirection, wandCircleForCamera,
 } from '../utils/wandIntro.js'
 
 const TRAIL_POINTS = 260
@@ -11,6 +11,17 @@ const SPARK_COUNT = 150
 const MOTE_COUNT = 110
 const DESK_Y = 0.004
 const noRaycast = () => null
+
+// The sigil is modelled in its own plane (x = across, y = up, z = towards the
+// lens) and a rig group seats that plane on the camera's view axis every frame.
+const LOCAL_CIRCLE = Object.freeze({
+  centre: [0, 0, 0], radius: WAND_CIRCLE.radius, startAngle: WAND_CIRCLE.startAngle, u: [1, 0, 0], v: [0, 1, 0],
+})
+const _axis = new THREE.Vector3()
+const _m = new THREE.Matrix4()
+const _u = new THREE.Vector3()
+const _v = new THREE.Vector3()
+const _n = new THREE.Vector3()
 
 const HOT = new THREE.Vector3(2.6, 1.9, 0.95) // >1: survives tone mapping into bloom
 const COOL = new THREE.Vector3(1.5, 0.62, 0.2)
@@ -295,7 +306,7 @@ const POINT_FRAGMENT = /* glsl */`
   }
 `
 
-function pointMaterial(mode, color, size) {
+function pointMaterial(mode, color, size, circle) {
   return new THREE.ShaderMaterial({
     vertexShader: POINT_VERTEX,
     fragmentShader: POINT_FRAGMENT,
@@ -303,11 +314,11 @@ function pointMaterial(mode, color, size) {
       uTime: { value: 0 }, uDraw: { value: 0 }, uFade: { value: 1 },
       uPx: { value: 800 }, uSize: { value: size }, uMode: { value: mode },
       uShock: { value: 0 },
-      uC: { value: new THREE.Vector3(...WAND_CIRCLE.centre) },
-      uU: { value: new THREE.Vector3(...WAND_CIRCLE.u) },
-      uV: { value: new THREE.Vector3(...WAND_CIRCLE.v) },
-      uR: { value: WAND_CIRCLE.radius },
-      uStart: { value: WAND_CIRCLE.startAngle },
+      uC: { value: new THREE.Vector3(...circle.centre) },
+      uU: { value: new THREE.Vector3(...circle.u) },
+      uV: { value: new THREE.Vector3(...circle.v) },
+      uR: { value: circle.radius },
+      uStart: { value: circle.startAngle },
       uBase: { value: new THREE.Vector3(WAND_ALBUM.centre[0], WAND_ALBUM.centre[1] + 0.005, WAND_ALBUM.centre[2]) },
       uColor: { value: color },
     },
@@ -364,6 +375,8 @@ const tipTmp = new THREE.Vector3()
  */
 export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) {
   const { invalidate } = useThree()
+  const circle = LOCAL_CIRCLE
+  const rigRef = useRef()
   const wandRef = useRef()
   const ownTipLight = useRef()
   // The light lives in SceneStage for the whole session: adding or removing a
@@ -385,27 +398,19 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
   const star = useMemo(makeStarTexture, [])
 
   const ringGeometry = useMemo(() => {
-    const pts = Array.from({ length: TRAIL_POINTS }, (_, i) => circlePoint(i / (TRAIL_POINTS - 1)))
+    const pts = Array.from({ length: TRAIL_POINTS }, (_, i) => circlePoint(i / (TRAIL_POINTS - 1), circle))
     return buildRibbonGeometry([{ points: pts, start: 0, span: 1 }])
-  }, [])
+  }, [circle])
   const ringMaterial = useMemo(() => ribbonMaterial({ width: 0.0036, floor: 0.4 }), [])
 
-  const sigilGeometry = useMemo(() => buildRibbonGeometry(buildSigilStrokes(WAND_CIRCLE.radius)), [])
+  const sigilGeometry = useMemo(() => buildRibbonGeometry(buildSigilStrokes(circle.radius)), [circle])
   const sigilMaterial = useMemo(() => ribbonMaterial({ width: 0.0016, floor: 0.82 }), [])
-  const sigilQuaternion = useMemo(() => {
-    const u = new THREE.Vector3(...WAND_CIRCLE.u)
-    const v = new THREE.Vector3(...WAND_CIRCLE.v)
-    const n = new THREE.Vector3(...WAND_PLANE_NORMAL)
-    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, n))
-  }, [])
-
   const sparkGeometry = useMemo(() => seededPoints(SPARK_COUNT, 0.0), [])
-  const sparkMaterial = useMemo(() => pointMaterial(0, new THREE.Vector3(2.6, 1.6, 0.7), 0.014), [])
+  const sparkMaterial = useMemo(() => pointMaterial(0, new THREE.Vector3(2.6, 1.6, 0.7), 0.009, circle), [circle])
   const moteGeometry = useMemo(() => seededPoints(MOTE_COUNT, 0.37), [])
-  const moteMaterial = useMemo(() => pointMaterial(1, new THREE.Vector3(1.9, 1.25, 0.55), 0.011), [])
+  const moteMaterial = useMemo(() => pointMaterial(1, new THREE.Vector3(1.9, 1.25, 0.55), 0.011, circle), [circle])
 
   const shaftGeometry = useMemo(() => wandShaftGeometry(WAND_BODY.length), [])
-  const origin = useMemo(() => circlePoint(0), [])
 
   useEffect(() => () => {
     for (const d of [ringGeometry, ringMaterial, sigilGeometry, sigilMaterial, sparkGeometry,
@@ -419,6 +424,27 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
     const { appear = 0, draw = 0, sigil = 0, ring = 1, shock = 0 } = wand
     const time = state.clock.getElapsedTime()
     const cam = state.camera
+    cam.updateMatrixWorld()
+    const world = wandCircleForCamera(
+      cam.position.toArray(),
+      _axis.set(1, 0, 0).transformDirection(cam.matrixWorld).toArray(),
+      _axis.set(0, 1, 0).transformDirection(cam.matrixWorld).toArray(),
+      _axis.set(0, 0, -1).transformDirection(cam.matrixWorld).toArray(),
+    )
+    const touch = world.centre
+    const origin = circlePoint(0, world)
+    if (rigRef.current) {
+      _u.fromArray(world.u); _v.fromArray(world.v); _n.crossVectors(_u, _v)
+      rigRef.current.position.fromArray(world.centre)
+      rigRef.current.quaternion.setFromRotationMatrix(_m.makeBasis(_u, _v, _n))
+    }
+    for (const m of [sparkMaterial, moteMaterial]) {
+      m.uniforms.uC.value.fromArray(world.centre)
+      m.uniforms.uU.value.fromArray(world.u)
+      m.uniforms.uV.value.fromArray(world.v)
+    }
+    if (flashRef.current) flashRef.current.position.fromArray(touch)
+    if (burstRef.current) burstRef.current.position.fromArray(touch)
     const px = (state.size.height * state.viewport.dpr) / (2 * Math.tan((cam.fov * Math.PI) / 360))
 
     // --- strokes, embers, motes: uniforms only -------------------------
@@ -443,12 +469,12 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
 
     // --- wand + tip -----------------------------------------------------
     // Stroke first; then a flick down towards the cover (stopping above it).
-    const stroke = circlePoint(Math.max(draw, 0))
+    const stroke = circlePoint(Math.max(draw, 0), world)
     const strike = shock > 0 && shock < 1 ? Math.sin(Math.min(1, shock * 4) * Math.PI) : 0
     const tip = [
-      stroke[0] + (WAND_TOUCH.point[0] - stroke[0]) * strike,
-      stroke[1] + (WAND_TOUCH.point[1] - stroke[1]) * strike,
-      stroke[2] + (WAND_TOUCH.point[2] - stroke[2]) * strike,
+      stroke[0] + (touch[0] - stroke[0]) * strike,
+      stroke[1] + (touch[1] - stroke[1]) * strike,
+      stroke[2] + (touch[2] - stroke[2]) * strike,
     ]
     // The hand brings the wand in from the lower right and takes it back out.
     const enter = (1 - appear) * (1 - appear)
@@ -517,9 +543,8 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
 
   return (
     <group name="MagicWandIntro">
-      <mesh geometry={ringGeometry} material={ringMaterial} renderOrder={3} frustumCulled={false} raycast={noRaycast} />
-
-      <group position={WAND_CIRCLE.centre} quaternion={sigilQuaternion}>
+      <group ref={rigRef}>
+        <mesh geometry={ringGeometry} material={ringMaterial} renderOrder={3} frustumCulled={false} raycast={noRaycast} />
         <group ref={sigilSpinRef} visible={false}>
           <mesh geometry={sigilGeometry} material={sigilMaterial} renderOrder={3} frustumCulled={false} raycast={noRaycast} />
         </group>
@@ -537,11 +562,11 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
         </mesh>
       ))}
 
-      <sprite ref={flashRef} position={WAND_TOUCH.point} renderOrder={4} visible={false}>
+      <sprite ref={flashRef} renderOrder={4} visible={false}>
         <spriteMaterial map={glow} color={new THREE.Color(2.6, 1.7, 0.7)} opacity={0}
           depthTest={false} {...additive} />
       </sprite>
-      <sprite ref={burstRef} position={WAND_TOUCH.point} renderOrder={4} visible={false}>
+      <sprite ref={burstRef} renderOrder={4} visible={false}>
         <spriteMaterial map={star} color={new THREE.Color(2.8, 1.9, 0.9)} opacity={0}
           depthTest={false} {...additive} />
       </sprite>

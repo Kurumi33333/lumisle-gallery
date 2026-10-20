@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  wandIntroEnabled, wandBookOffset, WAND_TIMELINE, WAND_CIRCLE, WAND_TOUCH, circlePoint, trailBrightness, wandHandDirection,
+  wandIntroEnabled, wandBookOffset, WAND_TIMELINE, WAND_CIRCLE, WAND_TOUCH, circlePoint, trailBrightness, wandHandDirection, wandCircleForCamera,
 } from '../src/utils/wandIntro.js'
 
 test('wand opening is on by default and ?wand=0 restores the original timing', () => {
@@ -53,4 +53,22 @@ test('trail is dark ahead of the pen, hottest at the head, cooler behind', () =>
   const head = trailBrightness(49, n, 0.5)
   const tail = trailBrightness(2, n, 0.5)
   assert.ok(head > tail && tail > 0)
+})
+
+test('the sigil can be seated on the view axis, facing the lens, so it sits dead centre', () => {
+  const cam = [0, 0.54, 0.88]
+  const f = [0, -0.5, -0.866]
+  const r = [1, 0, 0]
+  const up = [0, 0.866, -0.5]
+  const c = wandCircleForCamera(cam, r, up, f)
+  const off = [0, 1, 2].map((i) => c.centre[i] - cam[i])
+  const len = Math.hypot(...off)
+  // centre lies along the forward axis (no lateral offset) ...
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(off[i] / len - f[i]) < 1e-3)
+  // ... and every stroke point is the same distance from it in a plane facing the camera
+  for (let t = 0; t < 1; t += 0.1) {
+    const p = circlePoint(t, c)
+    const d = [0, 1, 2].map((i) => p[i] - c.centre[i])
+    assert.ok(Math.abs(d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) < 0.004)
+  }
 })
