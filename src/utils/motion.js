@@ -27,6 +27,7 @@ export const MOTION = Object.freeze({
   wand: Object.freeze({
     appearEase: 'power3.out',
     drawEase: 'sine.inOut',
+    sigilEase: 'power2.out',
     flashEase: 'expo.out',
     burstUpEase: 'expo.out',
     burstDownEase: 'power2.in',

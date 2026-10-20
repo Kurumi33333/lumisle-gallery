@@ -11,19 +11,23 @@ export function wandIntroEnabled(search = '') {
 }
 
 // Seconds the wand sequence adds in front of the original timeline.
+// appear: the hand brings the wand in; draw: the outer ring is traced; sigil:
+// the inner runes ignite from the closed ring; flash: the shockwave and burst.
 export const WAND_TIMELINE = Object.freeze({
   appearAt: 0.15,
-  appearFor: 0.45,
-  drawAt: 0.5,
+  appearFor: 0.55,
+  drawAt: 0.55,
   drawFor: 1.5,
-  flashAt: 2.0,
-  flashFor: 0.9,
-  leaveAt: 2.05,
-  leaveFor: 0.5,
-  ringFadeAt: 2.35,
-  ringFadeFor: 1.1,
+  sigilAt: 1.75,
+  sigilFor: 1.1,
+  flashAt: 2.15,
+  flashFor: 1.2,
+  leaveAt: 2.25,
+  leaveFor: 0.6,
+  ringFadeAt: 2.9,
+  ringFadeFor: 1.3,
   // The original timeline (levitate / cover / cascade) starts this much later.
-  bookOffset: 2.0,
+  bookOffset: 2.2,
 })
 
 export function wandBookOffset(enabled = true) {
@@ -38,8 +42,8 @@ export const WAND_ALBUM = Object.freeze({
   centre: Object.freeze([0.067, 0.047, 0.18]), // middle of the cover's top face
 })
 
-const SIGIL_RADIUS = 0.042
-const SIGIL_HEIGHT = 0.118 // centre height above the desk
+const SIGIL_RADIUS = 0.05
+const SIGIL_HEIGHT = 0.125 // centre height above the desk
 const CAMERA_DIR = (() => {
   const v = [-0.07, 0.5, 0.7]
   const n = Math.hypot(...v)
@@ -99,8 +103,37 @@ export function trailBrightness(i, n, drawn, floor = 0.35) {
   return floor + (1 - floor) * Math.pow(1 - Math.min(1, age), 2.2)
 }
 
+// Normal of the sigil plane (towards the camera) in the same basis as u / v.
+export const WAND_PLANE_NORMAL = Object.freeze([
+  PLANE_U[1] * PLANE_V[2] - PLANE_U[2] * PLANE_V[1],
+  PLANE_U[2] * PLANE_V[0] - PLANE_U[0] * PLANE_V[2],
+  PLANE_U[0] * PLANE_V[1] - PLANE_U[1] * PLANE_V[0],
+])
+
 export const WAND_BODY = Object.freeze({
-  // Unit vector from the tip towards the hand, up and towards the camera.
-  direction: Object.freeze([0.5, 0.78, 0.38]),
-  length: 0.17,
+  // Unit vector from the tip towards the hand when held: pointing away from
+  // the wrist, the way a wand is actually gripped (tip a little above the hand,
+  // hand towards the viewer and to the right), not standing up like a pen.
+  direction: Object.freeze((() => {
+    const v = [0.6, -0.35, 0.72]
+    const n = Math.hypot(...v)
+    return v.map((x) => x / n)
+  })()),
+  length: 0.2,
+  // How much the wrist follows the tip: 0 = fixed hand, 1 = rigid pen. A wand is
+  // turned from the wrist, so the grip drifts only a little as the tip circles.
+  wristFollow: 0.35,
 })
+
+/**
+ * Direction from the tip towards the hand for a tip at `tip`, given where the
+ * stroke began (`origin`). The wrist stays near its resting spot and moves a
+ * fraction of the tip's travel, so the wand pivots instead of translating.
+ */
+export function wandHandDirection(tip, origin, body = WAND_BODY) {
+  const wrist = [0, 1, 2].map((i) =>
+    origin[i] + body.direction[i] * body.length + (tip[i] - origin[i]) * body.wristFollow)
+  const d = [0, 1, 2].map((i) => wrist[i] - tip[i])
+  const n = Math.hypot(...d) || 1
+  return d.map((x) => x / n)
+}

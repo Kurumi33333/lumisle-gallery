@@ -5,7 +5,7 @@ import { WAND_TIMELINE, wandIntroEnabled, wandBookOffset } from '../utils/wandIn
 import { MOTION } from '../utils/motion.js'
 
 const WAND_ENABLED = typeof window === 'undefined' || wandIntroEnabled(window.location.search)
-const WAND_REST = Object.freeze({ appear: 0, draw: 0, ring: 1, shock: 0 })
+const WAND_REST = Object.freeze({ appear: 0, draw: 0, sigil: 0, ring: 1, shock: 0 })
 
 export const TARGET_BOOK_POSE = {
   posX: 12.3,
@@ -41,7 +41,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   // The presented sheet's progress follows the target without skipping large
   // intervals when WebGL frames stall. Only the book render loop writes it.
   const displayedCascadeRef = useRef({ val: 0 })
-  // Wand opening: appear / draw / ring / shock, each 0..1, read by MagicWandIntro.
+  // Wand opening: appear / draw / sigil / ring / shock, each 0..1, read by MagicWandIntro.
   const wandRef = useRef({ ...WAND_REST })
 
   const timelineRef = useRef(null)
@@ -142,6 +142,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       const wand = wandRef.current
       tl.to(wand, { appear: 1, duration: w.appearFor, ease: MOTION.wand.appearEase }, w.appearAt)
       tl.to(wand, { draw: 1, duration: w.drawFor, ease: MOTION.wand.drawEase }, w.drawAt)
+      tl.to(wand, { sigil: 1, duration: w.sigilFor, ease: MOTION.wand.sigilEase }, w.sigilAt)
       tl.to(wand, { shock: 1, duration: w.flashFor, ease: MOTION.wand.flashEase }, w.flashAt)
       tl.to(burstRef.current, { val: 1, duration: 0.18, ease: MOTION.wand.burstUpEase }, w.flashAt)
       tl.to(burstRef.current, { val: 0, duration: 0.75, ease: MOTION.wand.burstDownEase }, w.flashAt + 0.18)
