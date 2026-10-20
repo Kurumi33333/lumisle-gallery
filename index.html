@@ -23,6 +23,7 @@
   try {
     var q = new URLSearchParams(location.search)
     if (q.has('codec') || q.has('leather') || q.get('perf') === 'classic') return
+    var leatherSize = window.matchMedia('(max-width: 768px)').matches ? '1k' : '2k'
     var add = function (href, as, type) {
       var l = document.createElement('link')
       l.rel = 'preload'; l.href = href; l.as = as; l.crossOrigin = 'anonymous'
@@ -33,8 +34,8 @@
       add('/models/variants/grimoire_clean_' + n + '.meshopt.glb', 'fetch', 'model/gltf-binary')
     })
     ;['/textures/album/page_01.jpg', '/textures/album/page_02.jpg', '/textures/album/gilded_deckle_edge.jpg',
-      '/textures/pbr_leather/leather_diff_1k.jpg', '/textures/pbr_leather/leather_nor_gl_1k.jpg',
-      '/textures/pbr_leather/leather_rough_1k.jpg'].forEach(function (u) { add(u, 'image') })
+      '/textures/pbr_leather/leather_diff_' + leatherSize + '.jpg', '/textures/pbr_leather/leather_nor_gl_' + leatherSize + '.jpg',
+      '/textures/pbr_leather/leather_rough_' + leatherSize + '.jpg'].forEach(function (u) { add(u, 'image') })
   } catch (e) { /* never block boot */ }
 })()
 </script></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>

@@ -11,7 +11,7 @@ export const HEIRLOOM_PAGE = Object.freeze({
   width:864,height:1152,
   sourcePhoto:Object.freeze([.118,.116,.766,.441]),
   photoRect:Object.freeze([52,154,760,640]),
-  color:'#e7d6b9',ink:'#433025',gold:'#91754d'
+  color:'#f0e5cf',ink:'#433025',gold:'#91754d'
 })
 
 // Keep the physical album below the heading and above the bottom pager on
@@ -41,9 +41,9 @@ export function createHeirloomPage(texture,pageNum){
 
   // Paper has warmth and fine grain, not transparent/glass or digital UI.
   const paper=ctx.createLinearGradient(0,0,w,h)
-  paper.addColorStop(0,'#f0e4cd')
+  paper.addColorStop(0,'#f8f1e3')
   paper.addColorStop(.45,HEIRLOOM_PAGE.color)
-  paper.addColorStop(1,'#d4bc93')
+  paper.addColorStop(1,'#e2d2b4')
   ctx.fillStyle=paper
   ctx.fillRect(0,0,w,h)
   ctx.fillStyle='rgba(86,55,28,.055)'

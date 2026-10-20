@@ -9,6 +9,7 @@ import { getRenderPolicy } from './utils/renderPolicy.js'
 import { useBookInteraction } from './hooks/useBookInteraction'
 import { useSceneStudio } from './hooks/useSceneStudio'
 import { useIntroAnimation } from './hooks/useIntroAnimation'
+import { MOTION } from './utils/motion.js'
 import { SceneStudioPanel } from './components/Controls/SceneStudioPanel'
 
 // Limit GSAP ticker animation updates to strictly 60 FPS
@@ -170,7 +171,7 @@ export default function App() {
     minPage: 1,
     maxPage: 47,
     step: 2,
-    flipDuration: 650,
+    flipDuration: MOTION.flip.clickMs,
     enabled: intro.introState !== 'playing',
   })
 

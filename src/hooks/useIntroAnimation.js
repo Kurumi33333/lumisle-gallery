@@ -1,6 +1,11 @@
 import { selectedBookRotation } from '../utils/bookStraightening.js'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import gsap from 'gsap'
+import { WAND_TIMELINE, wandIntroEnabled, wandBookOffset } from '../utils/wandIntro.js'
+import { MOTION } from '../utils/motion.js'
+
+const WAND_ENABLED = typeof window === 'undefined' || wandIntroEnabled(window.location.search)
+const WAND_REST = Object.freeze({ appear: 0, draw: 0, ring: 1, shock: 0 })
 
 export const TARGET_BOOK_POSE = {
   posX: 12.3,
@@ -36,6 +41,8 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
   // The presented sheet's progress follows the target without skipping large
   // intervals when WebGL frames stall. Only the book render loop writes it.
   const displayedCascadeRef = useRef({ val: 0 })
+  // Wand opening: appear / draw / ring / shock, each 0..1, read by MagicWandIntro.
+  const wandRef = useRef({ ...WAND_REST })
 
   const timelineRef = useRef(null)
   // -1 = not armed; 0..2 = genuine Three/R3F frames after final photo.
@@ -61,6 +68,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     coverOpenRef.current.val = 1.0
     flipCascadeRef.current.val = 3.0
     displayedCascadeRef.current.val = 3.0
+    wandRef.current = { ...WAND_REST }
     setActiveModel('open')
     setUiOpacity(1)
     setIntroState('completed')
@@ -97,6 +105,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     coverOpenRef.current.val = 0.0
     flipCascadeRef.current.val = 0.0
     displayedCascadeRef.current.val = 0.0
+    wandRef.current = { ...WAND_REST }
     setActiveModel('open')
     setUiOpacity(0)
     setIntroState('playing')
@@ -125,10 +134,27 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
       window.__DEBUG_INTRO_TL__ = tl
     }
 
-    // Stage 1: Resting on table (0.0s -> 0.3s)
-    tl.to({}, { duration: 0.3 })
+    // Stage 0: a wand draws a glowing circle around the closed album, a flash
+    // rolls outward, and only then does the original opening below begin.
+    const OFF = wandBookOffset(WAND_ENABLED)
+    if (WAND_ENABLED) {
+      const w = WAND_TIMELINE
+      const wand = wandRef.current
+      tl.to(wand, { appear: 1, duration: w.appearFor, ease: MOTION.wand.appearEase }, w.appearAt)
+      tl.to(wand, { draw: 1, duration: w.drawFor, ease: MOTION.wand.drawEase }, w.drawAt)
+      tl.to(wand, { shock: 1, duration: w.flashFor, ease: MOTION.wand.flashEase }, w.flashAt)
+      tl.to(burstRef.current, { val: 1, duration: 0.18, ease: MOTION.wand.burstUpEase }, w.flashAt)
+      tl.to(burstRef.current, { val: 0, duration: 0.75, ease: MOTION.wand.burstDownEase }, w.flashAt + 0.18)
+      tl.to(wand, { appear: 0, duration: w.leaveFor, ease: MOTION.wand.leaveEase }, w.leaveAt)
+      tl.to(wand, { ring: 0, duration: w.ringFadeFor, ease: MOTION.wand.ringFadeEase }, w.ringFadeAt)
+    }
 
-    // Stage 2: Gentle Anti-Gravity Levitation & 3D Tilt (0.3s -> 1.7s)
+    // Stage 1: Resting on table
+    const M = MOTION.intro
+    tl.to({}, { duration: M.rest + OFF })
+
+    // Stage 2: Anti-gravity levitation & 3D tilt. Long ease-out: the album
+    // has mass, so it arrives gently instead of stopping.
     tl.to(
       poseRef.current,
       {
@@ -137,70 +163,54 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
         rotX: TARGET_BOOK_POSE.rotX,
         rotY: TARGET_BOOK_POSE.rotY,
         rotZ: TARGET_BOOK_POSE.rotZ,
-        duration: 1.4,
-        ease: 'power2.out',
+        duration: M.hoverFor,
+        ease: M.hoverEase,
       },
-      0.3
+      M.hoverAt + OFF
     )
 
-    // Warm daylight gently illuminates floating grimoire
+    // Warm daylight gently illuminates the floating grimoire
     tl.to(
       lightFactorRef.current,
-      {
-        val: 1.0,
-        duration: 1.4,
-        ease: 'power1.inOut',
-      },
-      0.3
+      { val: 1.0, duration: M.lightFor, ease: M.lightEase },
+      M.hoverAt + OFF
     )
 
-    // Stage 3: Authentic Physical Cover Opening (1.2s -> 2.2s)
-    // Front cover rotates open from 0° closed to 167° open wing
+    // Stage 3: the front cover swings from 0° to 167°. It starts while the
+    // album is still rising so the two motions overlap rather than queue.
     tl.to(
       coverOpenRef.current,
-      {
-        val: 1.0,
-        duration: 1.0,
-        ease: 'power2.inOut',
-      },
-      1.2
+      { val: 1.0, duration: M.coverFor, ease: M.coverEase },
+      M.coverAt + OFF
     )
 
-    // Stage 4: Paper riffling waits for the opening cover to settle.
-    // Three backwards page turns (2.1s -> 4.0s)
-    // Three physically backward page turns move spreads 4 → 3 → 2 → 1
+    // Stage 4: three backwards leaf turns (spreads 4 -> 3 -> 2 -> 1). Linear
+    // on the timeline: each leaf applies its own ease, so every leaf takes
+    // the same ~0.8s as a click flip instead of the middle one rushing.
     tl.to(
       flipCascadeRef.current,
-      {
-        val: 3.0,
-        duration: 1.9,
-        ease: 'power1.inOut',
-      },
-      2.1
+      { val: 3.0, duration: M.cascadeFor, ease: M.cascadeEase },
+      M.cascadeAt + OFF
     )
 
-    // Stage 5: UI Reveal after the paper cascade (3.1s -> 3.85s)
+    // Stage 5: UI reveals while the last leaf settles.
     tl.to(
       ['.heroCopy', '.meta', '.pager'],
       {
         opacity: 1,
         y: 0,
-        duration: 0.75,
-        stagger: 0.1,
-        ease: 'power2.out',
+        duration: M.uiFor,
+        stagger: M.uiStagger,
+        ease: M.uiEase,
         onStart: () => setUiOpacity(1),
       },
-      3.1
+      M.uiAt + OFF
     )
 
     tl.to(
       '.intro-skip-hint',
-      {
-        opacity: 0,
-        duration: 0.4,
-        ease: 'power1.out',
-      },
-      3.25
+      { opacity: 0, duration: M.hintFadeFor, ease: M.hintEase },
+      M.hintFadeAt + OFF
     )
   }, [])
 
@@ -252,6 +262,7 @@ export function useIntroAnimation({ onTriggerOpeningPage } = {}) {
     coverOpenRef,
     flipCascadeRef,
     displayedCascadeRef,
+    wandRef,
     uiOpacity,
     playIntro,
     skipIntro,

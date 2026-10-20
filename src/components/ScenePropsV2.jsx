@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { OliveSprigs } from './OliveSprigs'
 import { useGLTF } from '@react-three/drei'
+import { useFrame, useThree } from '@react-three/fiber'
 
 /**
  * ScenePropsV2 — independent PBR props, native 1K material sets, grounded poses.
@@ -88,12 +89,90 @@ function buildAssetPivot(scene, selection, orient, fitAxis, targetSize) {
   return oriented
 }
 
+const REVEAL_MS = 650
+const REVEAL_COMPILE_TIMEOUT_MS = 3000
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
+
+/**
+ * Props used to appear in a single frame: every GLB suspended one shared
+ * boundary, then shaders compiled synchronously on first draw. Instead each
+ * prop now (1) compiles its shaders asynchronously while still hidden and
+ * (2) fades in, so nothing pops and the first-draw hitch is off the main path.
+ * Materials are cloned per instance because the GLTF cache shares them.
+ */
+function usePropReveal(object) {
+  const { gl, camera, scene, invalidate } = useThree()
+  const state = useRef({ startedAt: 0, fades: [], done: false })
+
+  useEffect(() => {
+    const fades = []
+    object.traverse((node) => {
+      if (!node.isMesh) return
+      node.userData.revealCastShadow ??= node.castShadow
+      node.castShadow = false
+      node.material = Array.isArray(node.material)
+        ? node.material.map((m) => m.clone())
+        : node.material.clone()
+      for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+        fades.push({ mat, transparent: mat.transparent, opacity: mat.opacity })
+        mat.transparent = true
+        mat.opacity = 0
+      }
+    })
+    const current = state.current
+    current.fades = fades
+    current.startedAt = 0
+    current.done = false
+    object.visible = false
+
+    let cancelled = false
+    const reveal = () => {
+      if (cancelled) return
+      object.visible = true
+      current.startedAt = performance.now()
+      invalidate()
+    }
+    const compile = gl.compileAsync
+      ? gl.compileAsync(object, camera, scene).catch(() => {})
+      : Promise.resolve()
+    Promise.race([compile, new Promise((r) => setTimeout(r, REVEAL_COMPILE_TIMEOUT_MS))]).then(reveal)
+    return () => {
+      cancelled = true
+      for (const { mat } of fades) mat.dispose()
+    }
+  }, [object, gl, camera, scene, invalidate])
+
+  useFrame(() => {
+    const current = state.current
+    if (current.done || !current.startedAt) return
+    const k = Math.min(1, (performance.now() - current.startedAt) / REVEAL_MS)
+    const eased = easeOutCubic(k)
+    for (const { mat, opacity } of current.fades) mat.opacity = opacity * eased
+    if (k >= 0.4) {
+      object.traverse((node) => {
+        if (node.isMesh && node.userData.revealCastShadow !== undefined) {
+          node.castShadow = node.userData.revealCastShadow
+        }
+      })
+    }
+    if (k >= 1) {
+      for (const { mat, transparent, opacity } of current.fades) {
+        mat.transparent = transparent
+        mat.opacity = opacity
+        mat.needsUpdate = true
+      }
+      current.done = true
+    }
+  })
+}
+
 function PBRAsset({ asset, names, orient = [0, 0, 0], fitAxis = 'maxHorizontal', size }) {
   const { scene } = useGLTF(asset)
   const object = useMemo(
     () => buildAssetPivot(scene, names, orient, fitAxis, size),
     [scene, names, orient[0], orient[1], orient[2], fitAxis, size]
   )
+  usePropReveal(object)
   useEffect(() => {
     const record = (window.__SCENE_PROPS_METRICS__ ||= {})
     record[names] = Math.round(performance.now())
@@ -112,7 +191,9 @@ function StudioRig({ target, reference, pose, onPick, children }) {
         onPick?.(target)
       }}
     >
-      {children}
+      {/* Own boundary: each prop appears as soon as it is ready instead of
+          the whole set waiting for the slowest GLB. */}
+      <Suspense fallback={null}>{children}</Suspense>
     </group>
   )
 }

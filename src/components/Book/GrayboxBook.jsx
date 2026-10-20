@@ -14,7 +14,7 @@ import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import { HEIRLOOM_PASS, createHeirloomPage } from '../../utils/heirloomPage.js'
 import {
   PAGE_WIDTH, PAGE_LENGTH, COVER_THICKNESS, TOTAL_BLOCK_THICKNESS,
-  MIN_BLOCK_THICKNESS, pageGutterAnchor, blockThicknessPair,
+  MIN_BLOCK_THICKNESS, INNER_BLOCK_MARGIN, pageGutterAnchor, blockThicknessPair,
 } from '../../utils/boundPageMath.js'
 import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 import { CASE_PASS, CASE_PROFILE, makeCaseAssembly } from '../../utils/physicalCaseGeometry.js'
@@ -43,10 +43,12 @@ const grimoireAsset = (name) => CODEC === 'combo'
     : CODEC === 'shared'
       ? `/models/variants/${name}.shared.gltf`
       : `/models/variants/${name}.${CODEC}.glb`
-// 1K is the default for cold visits. An explicit ?leather=2k restores the
-// exact original high-detail maps (no geometry or material parameter changes).
-const LEATHER_DETAIL = (typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('leather') === '2k') ? '2k' : '1k'
+// Desktop gets the 2K leather maps (the grain is the book's main surface and
+// 1K magnifies visibly at the hero zoom); compact screens and an explicit
+// ?leather=1k keep the lighter 1K set. Keep in sync with index.html preloads.
+const LEATHER_DETAIL = (typeof window === 'undefined' ||
+  new URLSearchParams(window.location.search).get('leather') === '1k' ||
+  window.matchMedia('(max-width: 768px)').matches) ? '1k' : '2k'
 const RELIC_LOOK = typeof window !== 'undefined' &&
   ['relic', 'hero'].includes(new URLSearchParams(window.location.search).get('look'))
 const PATINA_ACTIVE = typeof window !== 'undefined' && patinaEnabled(window.location.search)
@@ -476,7 +478,14 @@ export function GrayboxBook({
 
   // Antique dark grimoire leather material
   const coverMaterial = useMemo(() => {
-    return new THREE.MeshStandardMaterial({
+    return new THREE.MeshPhysicalMaterial({
+      // Worn leather: a soft fibre sheen on grazing angles and a very faint
+      // waxed clearcoat so it picks up the HDRI like real aged hide.
+      sheen: 0.45,
+      sheenRoughness: 0.55,
+      sheenColor: new THREE.Color('#8a5f3f'),
+      clearcoat: 0.14,
+      clearcoatRoughness: 0.55,
       map: leatherDiff,
       normalMap: leatherNor,
       normalScale: new THREE.Vector2(PATINA_ACTIVE ? PATINA_MATERIALS.leather.normalStrength : RELIC_LOOK ? 0.98 : 0.78, PATINA_ACTIVE ? PATINA_MATERIALS.leather.normalStrength : RELIC_LOOK ? 0.98 : 0.78),
@@ -1124,7 +1133,7 @@ export function GrayboxBook({
         {/* Left Page Block (Verso Stack) */}
         <group
           name="LeftPageBlock"
-          position={[-BLOCK_W / 2 - 0.003, 0, 0]}
+          position={[-BLOCK_W / 2 - INNER_BLOCK_MARGIN, 0, 0]}
           {...(leftBlockProps || {
             onClick: (e) => {
               e.stopPropagation()
@@ -1262,7 +1271,7 @@ export function GrayboxBook({
         {/* Right Page Block (Recto Stack) */}
         <group
           name="RightPageBlock"
-          position={[BLOCK_W / 2 + 0.003, 0, 0]}
+          position={[BLOCK_W / 2 + INNER_BLOCK_MARGIN, 0, 0]}
           {...(rightBlockProps || {
             onClick: (e) => {
               e.stopPropagation()

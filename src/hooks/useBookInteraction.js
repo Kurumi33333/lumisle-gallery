@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import * as THREE from 'three'
+import { MOTION } from '../utils/motion.js'
 
 /**
  * useBookInteraction
@@ -7,7 +8,7 @@ import * as THREE from 'three'
  * Physical Tactile Interaction Controller for Lumisle Gallery book flipping.
  * Features:
  *  - Interactive Drag-to-Peel with spring completion (>0.38 progress or fling velocity)
- *  - Click-to-Flip with authentic 600ms cubic paper curve
+ *  - Click-to-Flip, one unhurried leaf turn (easing lives in the page kinematics)
  *  - Corner Hover Tease: distance-based dynamic 3D peel lifting on right bottom corner
  *  - Rapid Click Buffering: queues flips clicked during late animation (>0.7)
  *  - Full R3F mesh event handlers and global pointer drag capture
@@ -139,10 +140,10 @@ export function useBookInteraction({
 
       if (Math.abs(current - target) > 0.002) {
         // Frame-rate independent responsive attack (speed 14) and smooth decay (speed 8)
-        const speed = target > current ? 14.0 : 8.0
+        const speed = target > current ? MOTION.tease.attack : MOTION.tease.decay
         const factor = 1.0 - Math.exp(-speed * dt)
         let next = THREE.MathUtils.lerp(current, target, factor)
-        if (target === 0 && next < 0.12) {
+        if (target === 0 && next < MOTION.tease.snapBelow) {
           next = 0.0
         }
         cornerTeaseRef.current = next
@@ -177,7 +178,7 @@ export function useBookInteraction({
 
       const startVal = flipProgressRef.current
       let startTime = null
-      const omega = 13.5 // Natural frequency for crisp, responsive page settle
+      const omega = MOTION.springOmega // Natural frequency of the release spring
       const c1 = startVal - targetVal
       const c2 = initialVelocity + omega * c1
 
@@ -235,21 +236,21 @@ export function useBookInteraction({
       setCornerTease(0.0)
 
       let startTime = null
-      // Rapid flipping duration: 360ms if user has queued flips waiting, normal flipDuration (650ms) if leisure single flip
-      const duration = flipQueueRef.current.length > 0 ? 360 : flipDuration
+      // Queued clicks run faster so rapid flipping stays snappy; a single
+      // flip takes the full, unhurried duration (a paper leaf takes ~0.9s).
+      const duration = flipQueueRef.current.length > 0 ? MOTION.flip.queuedMs : flipDuration
 
       const step = (now) => {
         if (startTime === null) startTime = now
         const elapsed = now - startTime
         const rawT = Math.min(1.0, elapsed / duration)
 
-        // Paper turn ease curve (accelerates off table, glides across apex, eases gently into stack)
-        const easedT =
-          rawT < 0.5
-            ? 4 * rawT * rawT * rawT
-            : 1 - Math.pow(-2 * rawT + 2, 3) / 2
-
-        setMotionProgress(easedT)
+        // Progress is deliberately LINEAR in time. SkinnedDynamicPage already
+        // eases the root rotation (flipRotationProgress is a smoothstep) and
+        // drives the curl and hinge lift with sin(pi*p); also easing here
+        // doubled it, so the leaf idled for the first and last quarter and
+        // then whipped across the spine in the middle 250ms.
+        setMotionProgress(rawT)
 
         if (rawT < 1.0) {
           animFrameRef.current = requestAnimationFrame(step)
