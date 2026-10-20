@@ -9,7 +9,6 @@ import {
 const TRAIL_POINTS = 260
 const SPARK_COUNT = 150
 const MOTE_COUNT = 110
-const DESK_Y = 0.004
 const noRaycast = () => null
 
 // The sigil is modelled in its own plane (x = across, y = up, z = towards the
@@ -390,8 +389,6 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
   const haloRef = useRef()
   const burstRef = useRef()
   const flashRef = useRef()
-  const waveRef = useRef()
-  const wave2Ref = useRef()
   const sigilSpinRef = useRef()
 
   const glow = useMemo(makeGlowTexture, [])
@@ -525,16 +522,6 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
       burstRef.current.material.opacity = on ? Math.pow(1 - Math.min(1, shock * 1.4), 1.6) : 0
       burstRef.current.material.rotation = shock * 0.8
     }
-    const wave = (ref, delay) => {
-      if (!ref.current) return
-      const s = Math.max(0, Math.min(1, (shock - delay) / (1 - delay)))
-      ref.current.visible = s > 0.001 && s < 0.999
-      const eased = 1 - Math.pow(1 - s, 3)
-      ref.current.scale.setScalar(0.03 + eased * 0.5)
-      ref.current.material.opacity = Math.pow(1 - s, 1.5) * 0.9
-    }
-    wave(waveRef, 0)
-    wave(wave2Ref, 0.14)
 
     invalidate()
   })
@@ -552,15 +539,6 @@ export function MagicWandIntro({ introAnimation, tipLightRef: sharedTipLight }) 
 
       <points geometry={sparkGeometry} material={sparkMaterial} renderOrder={3} frustumCulled={false} raycast={noRaycast} />
       <points geometry={moteGeometry} material={moteMaterial} renderOrder={3} frustumCulled={false} raycast={noRaycast} />
-
-      {/* Ripples of light running outwards across the desk from under the sigil. */}
-      {[waveRef, wave2Ref].map((ref, i) => (
-        <mesh key={i} ref={ref} visible={false} renderOrder={2} raycast={noRaycast}
-          position={[WAND_ALBUM.centre[0], DESK_Y, WAND_ALBUM.centre[2]]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.93, 1, 96]} />
-          <meshBasicMaterial color={new THREE.Color(2.4, 1.55, 0.65)} opacity={0} {...additive} />
-        </mesh>
-      ))}
 
       <sprite ref={flashRef} renderOrder={4} visible={false}>
         <spriteMaterial map={glow} color={new THREE.Color(2.6, 1.7, 0.7)} opacity={0}
