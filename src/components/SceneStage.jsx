@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { useThree, useFrame } from '@react-three/fiber'
 import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls, Environment } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
+import { createLeafProbe } from './Book/SkinnedDynamicPage'
 import { RelicStudioReflections } from './RelicStudioReflections'
 import { ScenePropsV2 } from './ScenePropsV2'
 import { introGlowIntensity, settledGlowIntensity } from '../utils/introLighting.js'
@@ -367,32 +368,20 @@ function GateWarmUp() {
     const compile = compileForComposer(gl, scene, camera, scene)
     Promise.race([compile, new Promise((r) => setTimeout(r, 4000))]).then(() => {
       if (cancelled) return
-      // The contact-shadow pass re-renders the scene with its own depth
-      // material, and its skinned variant would otherwise compile the first
-      // time a page leaf shows (the cover-open hitch). Park a throwaway skinned
-      // mesh in the scene for a few frames, behind the loading screen, so every
-      // pass draws it once and the programs exist before the opening.
-      const bone = new THREE.Bone()
-      const geometry = new THREE.BoxGeometry(0.002, 0.002, 0.002)
-      const count = geometry.attributes.position.count
-      geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(count * 4), 4))
-      const weights = new Float32Array(count * 4)
-      for (let i = 0; i < count; i++) weights[i * 4] = 1
-      geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4))
-      const material = new THREE.MeshStandardMaterial()
-      const probe = new THREE.SkinnedMesh(geometry, material)
-      probe.add(bone)
-      probe.bind(new THREE.Skeleton([bone]))
-      probe.frustumCulled = false
-      probe.position.set(0, 0.02, 0.1)
-      scene.add(probe)
+      // The turning leaf is invisible until its first turn, and its sheet
+      // shader would otherwise compile then (the cover-open hitch). Park a
+      // throwaway sheet that shares the leaf's program in the scene for a few
+      // frames, behind the loading screen, so every pass draws it once.
+      const probe = createLeafProbe(null)
+      probe.mesh.position.set(0, 0.02, 0.1)
+      scene.add(probe.mesh)
       let frames = 0
       const step = () => {
         if (cancelled) return
         invalidate()
         if (++frames < 4) { requestAnimationFrame(step); return }
-        scene.remove(probe)
-        geometry.dispose(); material.dispose()
+        scene.remove(probe.mesh)
+        probe.dispose()
         loadGate.mark('warm')
       }
       requestAnimationFrame(step)
