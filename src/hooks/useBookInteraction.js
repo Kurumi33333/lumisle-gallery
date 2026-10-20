@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import * as THREE from 'three'
+import { MOTION } from '../utils/motion.js'
 
 /**
  * useBookInteraction
@@ -139,10 +140,10 @@ export function useBookInteraction({
 
       if (Math.abs(current - target) > 0.002) {
         // Frame-rate independent responsive attack (speed 14) and smooth decay (speed 8)
-        const speed = target > current ? 14.0 : 8.0
+        const speed = target > current ? MOTION.tease.attack : MOTION.tease.decay
         const factor = 1.0 - Math.exp(-speed * dt)
         let next = THREE.MathUtils.lerp(current, target, factor)
-        if (target === 0 && next < 0.12) {
+        if (target === 0 && next < MOTION.tease.snapBelow) {
           next = 0.0
         }
         cornerTeaseRef.current = next
@@ -177,7 +178,7 @@ export function useBookInteraction({
 
       const startVal = flipProgressRef.current
       let startTime = null
-      const omega = 13.5 // Natural frequency for crisp, responsive page settle
+      const omega = MOTION.springOmega // Natural frequency of the release spring
       const c1 = startVal - targetVal
       const c2 = initialVelocity + omega * c1
 
@@ -237,7 +238,7 @@ export function useBookInteraction({
       let startTime = null
       // Queued clicks run faster so rapid flipping stays snappy; a single
       // flip takes the full, unhurried duration (a paper leaf takes ~0.9s).
-      const duration = flipQueueRef.current.length > 0 ? 520 : flipDuration
+      const duration = flipQueueRef.current.length > 0 ? MOTION.flip.queuedMs : flipDuration
 
       const step = (now) => {
         if (startTime === null) startTime = now
