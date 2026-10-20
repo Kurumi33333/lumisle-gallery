@@ -208,6 +208,10 @@ function cornerCurve(w, forward) {
   return { curlArc: Math.min(CURL.curlArc * (1 - w.arc * CURL.curlArcJitter), cornerRollLimit(deg)), curlAngleDeg: deg }
 }
 
+// The sheet is deformed on the GPU, so a CPU raycast would test the flat plane
+// (11k triangles) on every pointer event for nothing; the page blocks take the hits.
+const NO_RAYCAST = () => null
+
 export function SkinnedDynamicPage({
   progress = 0,       // 0 to 1
   progressRef,        // Optional ref for 60fps GPU animation
@@ -346,6 +350,7 @@ export function SkinnedDynamicPage({
         geometry={getSheetGeometry()}
         material={material}
         frustumCulled={false}
+        raycast={NO_RAYCAST}
         castShadow={castShadow}
         receiveShadow={receiveShadow}
       />

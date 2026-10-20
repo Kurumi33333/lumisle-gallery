@@ -1,7 +1,7 @@
 import React, { Suspense, useMemo, useEffect, useRef, useState, useCallback } from 'react'
 import * as THREE from 'three'
 import { useThree, useFrame } from '@react-three/fiber'
-import { useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls, Environment } from '@react-three/drei'
+import { Bvh, useTexture, ContactShadows, useGLTF, TransformControls, OrbitControls, Environment } from '@react-three/drei'
 import { GrayboxBook } from './Book/GrayboxBook'
 import { createLeafProbe } from './Book/SkinnedDynamicPage'
 import { RelicStudioReflections } from './RelicStudioReflections'
@@ -744,6 +744,7 @@ export function SceneStage({
             setSelectedTarget?.('book')
           }}
         >
+          <Bvh firstHitOnly>
           {/* Unified High-Definition 3D Grimoire Album: starts closed on desk, smoothly opens with cascading page riffle */}
           <GrayboxBook
             flipProgress={flipProgress}
@@ -760,6 +761,7 @@ export function SceneStage({
             introAnimation={introAnimation}
             onIntroAssetsStatus={setIntroAssetsStatus}
           />
+          </Bvh>
         </group>
       </FloatingMagicBookRig>
 
@@ -768,6 +770,7 @@ export function SceneStage({
       {/* Defer the 22MB props model until the main book is mounted. */}
       <Suspense fallback={null}>
         {loadProps && !disableProps && (
+          <Bvh firstHitOnly>
           <ScenePropsV2
             cameraRigRef={cameraRigRef}
             bookStackRigRef={bookStackRigRef}
@@ -778,6 +781,7 @@ export function SceneStage({
             objects={objects}
             onPropsReady={onPropsReady}
           />
+          </Bvh>
         )}
       </Suspense>
 
