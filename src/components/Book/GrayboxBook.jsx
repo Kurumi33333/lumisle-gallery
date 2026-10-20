@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState, useEffect } from 'react'
+import React, { useMemo, useRef, useState, useEffect, useLayoutEffect } from 'react'
 import * as THREE from 'three'
 import { useTexture, useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -532,6 +532,13 @@ export function GrayboxBook({
     return resolveTexture(currentRightTex)
   }, [isFlipping, isDragging, flipDirection, targetRightTex, currentRightTex, resolveTexture])
 
+  // Until the leaf has visibly lifted, the surface it is about to reveal keeps
+  // the spread it still shows: the leaf's first drawn frame lands one tick
+  // after the commit, and the revealed photo must not pop in ahead of it.
+  const leftHoldTex = useMemo(() => resolveTexture(currentLeftTex), [currentLeftTex, resolveTexture])
+  const rightHoldTex = useMemo(() => resolveTexture(currentRightTex), [currentRightTex, resolveTexture])
+  const LIFT_REVEAL_AT = 0.03
+
   const leftTopMat = useMemo(() => {
     return new THREE.MeshStandardMaterial({
       map: album01,
@@ -661,6 +668,18 @@ export function GrayboxBook({
       paperDeckleMaterial, // -Z (back edge)
     ]
   }, [paperDeckleMaterial, rightTopMat])
+
+  // Bind the resting page surfaces in the SAME commit that shows/hides the
+  // turning leaf. Doing it later in useFrame left the old spread visible for a
+  // few frames after the leaf landed (A, then B), which read as page content
+  // flickering at the end of every flip.
+  useLayoutEffect(() => {
+    if (introAnimation?.introState === 'playing') return
+    const moving = isFlipping || isDragging
+    leftTopMat.map = moving && flipDirection < 0 ? leftHoldTex : leftSurfaceTex
+    rightTopMat.map = moving && flipDirection > 0 ? rightHoldTex : rightSurfaceTex
+  }, [leftTopMat, rightTopMat, leftSurfaceTex, rightSurfaceTex, leftHoldTex, rightHoldTex,
+      isFlipping, isDragging, flipDirection, introAnimation?.introState])
 
   const dynamicPageVisible =
     isFlipping ||
@@ -889,12 +908,16 @@ export function GrayboxBook({
         rightBlockMeshRef.current.scale.y = frameRightThick
         rightBlockMeshRef.current.position.y = COVER_THICK / 2 + frameRightThick / 2
       }
-      if (leftTopMat.map !== leftSurfaceTex) {
-        leftTopMat.map = leftSurfaceTex
+      const moving = isFlipping || isDragging
+      const lifted = motionP > LIFT_REVEAL_AT
+      const wantLeft = moving && flipDirection < 0 && !lifted ? leftHoldTex : leftSurfaceTex
+      const wantRight = moving && flipDirection > 0 && !lifted ? rightHoldTex : rightSurfaceTex
+      if (leftTopMat.map !== wantLeft) {
+        leftTopMat.map = wantLeft
         // The map is always non-null, so this does not change the shader variant.
       }
-      if (rightTopMat.map !== rightSurfaceTex) {
-        rightTopMat.map = rightSurfaceTex
+      if (rightTopMat.map !== wantRight) {
+        rightTopMat.map = wantRight
         // Texture uniform change only: no shader recompilation per photo.
       }
     }

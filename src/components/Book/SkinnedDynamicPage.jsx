@@ -35,6 +35,8 @@ const LEAF_SHAPE = typeof window !== 'undefined' &&
  *  - Corner Tease Mode (p = 0, cornerTease > 0): tactile 3-6mm curl on bottom-right corner when hovered
  *  - Bidirectional Symmetry: identical mirroring for forward (+1) and backward (-1) flips
  */
+const LEAF_LIFT = 0.0012
+
 export function SkinnedDynamicPage({
   progress = 0,       // 0 to 1
   progressRef,        // Optional ref for 60fps GPU animation
@@ -321,8 +323,11 @@ export function SkinnedDynamicPage({
     // The static top sheet is the leaf's visible face; subtract half its
     // physical 0.3mm thickness so either face lands flush at the handoff.
     const stackTransition = p * p * (3 - 2 * p)
+    // The leaf rides LEAF_LIFT above the stack. Flush with the static crowns it
+    // z-fought them: at lift-off the revealed page (different photo) won and
+    // at landing the old page won, so spreads strobed between two photos.
     const hBase = hStart + (hEnd - hStart) * stackTransition -
-      (restingProfile ? PAGE_THICKNESS / 2 : 0)
+      (restingProfile ? PAGE_THICKNESS / 2 : 0) + LEAF_LIFT
 
     // =========================================================================
     // 2. ROOT BONE ROTATION & DELAYED CORNER PEEL ENVELOPE

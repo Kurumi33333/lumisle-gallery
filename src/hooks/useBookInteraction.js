@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { flushSync } from 'react-dom'
 import * as THREE from 'three'
 import { MOTION } from '../utils/motion.js'
 
@@ -273,9 +274,19 @@ export function useBookInteraction({
    */
   const handleFlipComplete = useCallback(
     (dir) => {
-      // 1. Synchronously advance page
-      setPage((p) => (dir > 0 ? Math.min(maxPage, p + step) : Math.max(minPage, p - step)))
-      setFlipProgress(0.0)
+      // 1. Commit the new page and the reset progress together, and only then
+      // zero the 60fps ref. The leaf keeps its landed pose (identical to the
+      // new resting page) until the static surfaces carry the new spread, so
+      // the old spread is never exposed for a frame.
+      flushSync(() => {
+        setPage((p) => (dir > 0 ? Math.min(maxPage, p + step) : Math.max(minPage, p - step)))
+        setFlipProgressState(0.0)
+        if (flipQueueRef.current.length === 0) {
+          setIsFlippingState(false)
+          setIsDraggingState(false)
+        }
+      })
+      flipProgressRef.current = 0.0
 
       // 2. Process queued rapid clicks
       if (flipQueueRef.current.length > 0) {
