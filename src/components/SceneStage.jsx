@@ -44,6 +44,9 @@ const BASE_VFOV = 19.805 // Degrees, 58mm lens on 36x20.25mm 16:9 gate
  * Supports interactive camera optical zoom.
  */
 const MATTE_DESK = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('desk') !== 'classic'
+// Offline-rendered desk plate (Blender Cycles) behind the realtime book. ?plate=0 restores the live desk and props.
+const PLATE_BG = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('plate') !== '0'
+const PLATE_ASPECT = 16 / 9
 const HERO_LOOK = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('look') === 'hero'
 const RELIC_LOOK = typeof window !== 'undefined' && ['relic', 'hero'].includes(new URLSearchParams(window.location.search).get('look'))
 
@@ -336,6 +339,55 @@ function DeskLightPool() {
   )
 }
 
+/**
+ * The plate is rendered from the master camera, so it hangs on the camera and
+ * "covers" the view at any aspect. A ShadowMaterial plane on the desk lets the
+ * realtime book still cast its shadow onto the pre-rendered wood.
+ */
+function PlateBackdrop() {
+  const tex = useTexture('/textures/desk_plate.webp')
+  const front = useRef()
+  const back = useRef()
+  const { camera, scene } = useThree()
+  useMemo(() => { tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8 }, [tex])
+  const DIST = 20
+  useFrame(() => {
+    const f = front.current, bk = back.current
+    if (!f || !bk) return
+    if (camera.parent !== scene) scene.add(camera)
+    if (f.parent !== camera) { camera.add(f); camera.add(bk) }
+    const h = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / (camera.zoom || 1)
+    const w = h * camera.aspect
+    // The camera locks its horizontal FOV, which is the plate's own, so the plate
+    // always fits the width. Taller screens get a dark wood-toned fill behind it.
+    f.scale.set(w, w / PLATE_ASPECT, 1)
+    const cover = Math.max(w / PLATE_ASPECT, h)
+    bk.scale.set(cover * PLATE_ASPECT * 1.15, cover * 1.15, 1)
+  })
+  useEffect(() => () => { for (const m of [front.current, back.current]) m?.parent?.remove(m) }, [])
+  return (
+    <>
+      <mesh ref={back} position={[0, 0, -DIST - 0.01]} renderOrder={-1001} frustumCulled={false}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial color="#2e180d" toneMapped={false} depthWrite={false} depthTest={false} />
+      </mesh>
+      <mesh ref={front} position={[0, 0, -DIST]} renderOrder={-1000} frustumCulled={false}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial map={tex} toneMapped={false} depthWrite={false} depthTest={false} />
+      </mesh>
+    </>
+  )
+}
+
+function PlateShadowCatcher() {
+  return (
+    <mesh position={[0, 0.0006, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <planeGeometry args={[5, 5]} />
+      <shadowMaterial transparent opacity={0.42} color="#1a0d05" />
+    </mesh>
+  )
+}
+
 function DeskFallback({ lighting }) {
   return (
     <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -409,11 +461,12 @@ export function SceneStage({
   introAnimation,
   performanceMode = 'classic',
   disableSunShadows = false,
-  disableProps = false,
+  disableProps: disablePropsProp = false,
   onBookReady,
   onPropsReady,
 }) {
   const { gl } = useThree()
+  const disableProps = disablePropsProp || PLATE_BG
 
   const {
     selectedTarget = 'book',
@@ -704,12 +757,20 @@ export function SceneStage({
       {/* SCENE SURFACES & SHADOWS */}
       {/* ========================================================= */}
       {/* Do not block the hero book on 2K desk map decoding. */}
+      {PLATE_BG ? (
+        <Suspense fallback={null}>
+          <PlateBackdrop />
+          <PlateShadowCatcher />
+          <GateReady name="desk" />
+        </Suspense>
+      ) : (
       <Suspense fallback={<DeskFallback lighting={lighting} />}>
         <DeskSurface lighting={lighting} />
         <GateReady name="desk" />
       </Suspense>
+      )}
       <GateWarmUp />
-      {STUDIO_ACTIVE && <DeskLightPool />}
+      {STUDIO_ACTIVE && !PLATE_BG && <DeskLightPool />}
       {STUDIO_ACTIVE && performanceMode !== 'classic' && <StudioAtmosphere />}
 
       {/* Soft warm contact shadows under floating book on desk */}
