@@ -14,7 +14,7 @@ import { reframeFirstSpread } from '../../utils/reframeFirstSpread'
 import { HEIRLOOM_PASS, createHeirloomPage } from '../../utils/heirloomPage.js'
 import {
   PAGE_WIDTH, PAGE_LENGTH, COVER_THICKNESS, TOTAL_BLOCK_THICKNESS,
-  MIN_BLOCK_THICKNESS, pageGutterAnchor, blockThicknessPair,
+  MIN_BLOCK_THICKNESS, INNER_BLOCK_MARGIN, pageGutterAnchor, blockThicknessPair,
 } from '../../utils/boundPageMath.js'
 import { makeBoundPhotoCrown, makeLayeredPageBlock } from './pageGeometry.js'
 import { CASE_PASS, CASE_PROFILE, makeCaseAssembly } from '../../utils/physicalCaseGeometry.js'
@@ -1133,7 +1133,7 @@ export function GrayboxBook({
         {/* Left Page Block (Verso Stack) */}
         <group
           name="LeftPageBlock"
-          position={[-BLOCK_W / 2 - 0.003, 0, 0]}
+          position={[-BLOCK_W / 2 - INNER_BLOCK_MARGIN, 0, 0]}
           {...(leftBlockProps || {
             onClick: (e) => {
               e.stopPropagation()
@@ -1271,7 +1271,7 @@ export function GrayboxBook({
         {/* Right Page Block (Recto Stack) */}
         <group
           name="RightPageBlock"
-          position={[BLOCK_W / 2 + 0.003, 0, 0]}
+          position={[BLOCK_W / 2 + INNER_BLOCK_MARGIN, 0, 0]}
           {...(rightBlockProps || {
             onClick: (e) => {
               e.stopPropagation()

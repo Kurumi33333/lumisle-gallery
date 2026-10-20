@@ -6,7 +6,10 @@ export const PAGE_THICKNESS = 0.0003
 export const COVER_THICKNESS = 0.008
 export const PAGE_PHOTO_GAP = 0.0005
 export const WING_PIVOT_X = 0.010
-export const INNER_BLOCK_MARGIN = 0.003
+// Negative: the paper blocks reach past the wing pivot towards the spine, so the
+// open spread has a narrow crease (about 4 mm at album scale) instead of a
+// 13 mm slot with the hinge plate visible.
+export const INNER_BLOCK_MARGIN = -0.0065
 export const MIN_BLOCK_THICKNESS = 0.003
 export const TOTAL_BLOCK_THICKNESS = 0.024
 
