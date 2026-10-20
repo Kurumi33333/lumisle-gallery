@@ -14,6 +14,7 @@ import { HEIRLOOM_PASS, heirloomCameraScale } from '../utils/heirloomPage.js'
 const OBLIQUE_CAMERA_ACTIVE = typeof window !== 'undefined' && isObliqueCamera(window.location.search)
 const FRONT_CAMERA_ACTIVE = typeof window !== 'undefined' && isFrontCamera(window.location.search)
 import { CinematicPostFX } from './CinematicPostFX'
+import { StudioAtmosphere } from './StudioAtmosphere'
 import { ArcaneFX } from './ArcaneFX'
 import { MagicWandIntro } from './MagicWandIntro'
 import { lightingPassEnabled, P1_SHADOW, P1_BOUNCE, P2_BOUNCE, P2_KICKER } from '../utils/p1Lighting.js'
@@ -648,6 +649,7 @@ export function SceneStage({
         <DeskSurface lighting={lighting} />
       </Suspense>
       {STUDIO_ACTIVE && <DeskLightPool />}
+      {STUDIO_ACTIVE && performanceMode !== 'classic' && <StudioAtmosphere />}
 
       {/* Soft warm contact shadows under floating book on desk */}
       <ContactShadows
