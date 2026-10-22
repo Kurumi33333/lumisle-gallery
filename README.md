@@ -53,6 +53,3 @@ npm run preview
 
 See `docs/ARCHITECTURE.md` for the code ownership boundaries and cleanup rules.
 
-## Historical notes
-
-`TECH_INTEGRATION_REPORT.md` is a Phase 1.5 technical snapshot. It documents an earlier integration gate and should not be treated as a live benchmark for the current build.
