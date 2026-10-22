@@ -52,3 +52,14 @@ public/codec-ab-report.json
 
 # WorkBuddy workspace data
 .workbuddy/
+
+# AI tool config and local state (kept on disk, not published)
+/.claude/
+/.agents/
+/.codex/
+/.impeccable/
+/AGENTS.md
+/CLAUDE.md
+/skills-lock.json
+/.codebuffignore
+/.freebuffignore
