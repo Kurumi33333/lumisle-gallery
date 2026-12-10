@@ -1,58 +1,33 @@
-# Lumisle Gallery
+# Lumisle Gallery · 可以翻动的 3D 相册
 
-Interactive 3D photo-album prototype built with React, React Three Fiber, Three.js and GSAP.
+按住书页向旁边拖，纸张会沿着手势弯曲；松手后，它会翻过去，或落回书脊原来的一侧。Lumisle 把网页相册做成桌上的一本书：封面、纸张、环境光和照片都在同一个 Three.js 场景里。
 
-## Current runtime
+![Lumisle 运行画面：桌面上的立体相册与照片](qa/visual-compare-p1-p2/atelier.jpg)
 
-The active application path is:
+*项目视觉验收中保留的 Atelier 场景画面。*
 
-```
-src/main.jsx
-  -> src/App.jsx
-     -> src/components/SceneStage.jsx
-        -> src/components/Book/GrayboxBook.jsx
-           -> src/components/Book/SkinnedDynamicPage.jsx
-```
+## 翻一页，实际上发生了什么？
 
-Page state and gestures live in `src/hooks/useBookInteraction.js`. Album content and texture handoff rules live in `src/data/albumData.js`.
+1. **识别读者的动作。** [交互控制器](src/hooks/useBookInteraction.js)处理点击、拖动、甩页和连续翻页请求；向前和向后共用同一套页序。
+2. **让纸弯起来。** [动态书页](src/components/Book/SkinnedDynamicPage.jsx)用骨骼变形表达卷曲，而不是旋转一张硬平面。
+3. **接住下一张照片。** [相册数据](src/data/albumData.js)协调静态跨页、运动中的纸张正反面和最终落页的纹理。原型有 48 页翻阅空间，其中 8 页是独立内容，其余复用以测试连续翻动。
 
-The old `Scene.jsx / ModelBookCover / BookPages / TurningPage` prototype chain has been retired and is not part of the current app.
+场景由 React Three Fiber 组织，Three.js 负责渲染，GSAP 编排入场。想看镜头、灯光和桌面道具如何组合，直接从 [SceneStage](src/components/SceneStage.jsx) 开始。
 
-## Features
+## 本地打开
 
-- Real R3F / Three.js scene
-- Physical bidirectional page turning
-- Skinned dynamic page with bone deformation
-- Drag-to-peel, fling completion, click navigation and queued turns
-- Static -> dynamic -> static texture handoff
-- PBR desk / props / lighting
-- Responsive calibrated camera
-- Intro animation and scene studio controls
-
-## Run locally
-
-Requires Node.js 20+.
+需要 Node.js 20+。在仓库根目录运行：
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal. On Windows, `START_DEMO.bat` is also available.
+打开终端显示的 Vite 地址。点击或拖动书页体验翻页；在地址末尾加 `?studio=1` 可打开场景调试面板。
 
-## Build
-
-```bash
-npm run build
-npm run preview
-```
-
-## Album data status
-
-`TOTAL_PAGES` is currently 48, but only pages 1-8 have unique authored album entries and textures. Pages 9-48 intentionally cycle the eight master pages while the interaction engine is being validated.
-
-See `docs/ARCHITECTURE.md` for the code ownership boundaries and cleanup rules.
-
-## Historical notes
-
-`TECH_INTEGRATION_REPORT.md` is a Phase 1.5 technical snapshot. It documents an earlier integration gate and should not be treated as a live benchmark for the current build.
+| 想做什么 | 命令 / 入口 |
+| --- | --- |
+| 检查翻页运动和几何约束 | `npm run test:logic` |
+| 预览生产构建 | `npm run build`，然后 `npm run preview`；构建包含测试和素材准备 |
+| 了解各模块职责 | [架构说明](docs/ARCHITECTURE.md) |
+| 核对模型及第三方素材来源 | [第三方素材声明](THIRD_PARTY_NOTICES.md) |
