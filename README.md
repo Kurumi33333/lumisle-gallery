@@ -1,6 +1,9 @@
 # Lumisle Gallery
 
 基于 React Three Fiber 的 3D 相册原型，支持双向翻页、可变形书页和响应式桌面场景。
+ 
+
+[在线演示](https://gallery.theoryu.me/)
 
 ![Lumisle Gallery 的 3D 相册与桌面场景](qa/visual-compare-p1-p2/atelier.jpg)
 
